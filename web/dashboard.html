@@ -286,8 +286,21 @@
                                 <span id="node-fqdn" class="font-bold text-slate-900">...</span>
                             </div>
                             <div class="flex justify-between items-center text-xs">
-                                <span class="text-slate-500 font-medium">TLS Mode</span>
-                                <span class="font-bold text-slate-900">mTLS 1.3 (Enforced)</span>
+                                <span class="text-slate-500 font-medium">Node role</span>
+                                <span id="node-role" class="font-bold text-slate-900">...</span>
+                            </div>
+                            <div class="flex justify-between items-center text-xs">
+                                <span class="text-slate-500 font-medium">Registry</span>
+                                <span id="registry-state" class="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Checking...</span>
+                            </div>
+                            <div class="flex justify-between items-center text-xs">
+                                <span class="text-slate-500 font-medium">Snapshot valid until</span>
+                                <span id="registry-valid-until" class="font-bold text-slate-900">...</span>
+                            </div>
+                            <div id="registry-problem" class="hidden p-3 bg-red-50 border border-red-100 rounded-lg text-[10px] font-bold text-red-600 leading-relaxed"></div>
+                            <div class="flex justify-between items-center text-xs">
+                                <span class="text-slate-500 font-medium">Peer trust</span>
+                                <span class="font-bold text-slate-900 text-right">Signed messages, keys from the registry</span>
                             </div>
                         </div>
                     </div>
@@ -342,6 +355,33 @@
                 const result = await response.json();
                 if (result.success) updateUI(result.data);
             } catch (err) { console.error("Data fetch failed", err); }
+            fetchRegistryStatus();
+        }
+
+        // The registry is this node's only trust source. When no valid snapshot is held every peer call is refused
+        // (fail closed), so that state is shown plainly and in red.
+        async function fetchRegistryStatus() {
+            try {
+                const r = await fetch('/api/admin/partners', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ _func: "registry_status" }) });
+                const s = await r.json();
+                const state = document.getElementById('registry-state');
+                const until = document.getElementById('registry-valid-until');
+                const problem = document.getElementById('registry-problem');
+                if (!s || s.configured === false) {
+                    document.getElementById('node-role').innerText = '---';
+                    state.innerText = 'Not configured: peer calls refused';
+                    state.className = 'font-bold text-red-600 uppercase tracking-widest text-[10px]';
+                    until.innerText = '---';
+                    if (s && s.problem) { problem.innerText = s.problem; problem.classList.remove('hidden'); }
+                    return;
+                }
+                document.getElementById('node-role').innerText = s.node_role;
+                const ok = s.snapshot_state === 'valid';
+                state.innerText = ok ? `Valid, snapshot #${s.seq} (${s.environment})` : 'No valid snapshot: peer calls refused';
+                state.className = 'font-bold uppercase tracking-widest text-[10px] ' + (ok ? 'text-green-600' : 'text-red-600');
+                until.innerText = ok ? new Date(s.valid_until).toLocaleString() : (s.snapshot_state || '---');
+                if (s.problem) { problem.innerText = s.problem; problem.classList.remove('hidden'); } else problem.classList.add('hidden');
+            } catch (e) { /* the rest of the dashboard still loads */ }
         }
 
         function updateUI(data) {

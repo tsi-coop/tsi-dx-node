@@ -146,8 +146,15 @@ public class SyncEngine {
                 JSONObject rawResponse  = (JSONObject) responseBody.get("response_payload");
                 if (rawResponse == null) rawResponse = new JSONObject();
 
-                // 6. The receiver already applied L2 to its response. Verify it did (no schema validation -
-                //    the response structure differs from the request) rather than transforming it a second time.
+                // 6. The receiver already applied L2 to its response. Check the reply against the response schema the
+                //    contract declares (C7, L1 on replies), then verify L2 was applied rather than transforming it twice.
+                try {
+                    TransferEngine.getInstance().validateResponse(rawResponse, metadata, true, correlationOf(governedRequest));
+                } catch (InvalidReplyException bad) {
+                    errorDetail = "Partner reply rejected: " + bad.getMessage();
+                    logStatus   = "ERROR";
+                    throw bad;                      // a bad answer, not an unreachable partner: the breaker is not touched
+                }
                 try {
                     TransferEngine.getInstance().requireAnonymisedFields(rawResponse, metadata);
                 } catch (IllegalArgumentException v) {
@@ -159,6 +166,11 @@ public class SyncEngine {
 
                 resetCircuitBreaker(partnerFqdn);
                 logStatus = "SUCCESS";
+            } else if (response.statusCode() == 502 && response.body() != null && response.body().contains(InvalidReplyException.CODE)) {
+                // The partner's own responder answered outside the contract's response schema: report it as such.
+                errorDetail = "Partner responded HTTP 502: " + response.body();
+                logStatus   = "ERROR";
+                throw new InvalidReplyException("the partner's responder replied outside the contract's response schema");
             } else {
                 errorDetail = "Partner responded HTTP " + response.statusCode() + ": " + response.body();
                 logStatus   = "ERROR";
@@ -284,6 +296,16 @@ public class SyncEngine {
             }
 
             JSONObject rawResponse = (JSONObject) new JSONParser().parse(responderResp.body());
+
+            // C7: the responder's reply must match the response schema the contract declares, before L2 changes anything.
+            try {
+                TransferEngine.getInstance().validateResponse(rawResponse, metadata, false, correlationOf(rawRequest));
+            } catch (InvalidReplyException bad) {
+                errorDetail = bad.getMessage();
+                logStatus   = "ERROR";
+                OutputProcessor.errorResponse(res, 502, "Invalid Responder Reply", errorDetail, req.getRequestURI());
+                return;
+            }
 
             // 5. Apply L2 PII governance to the responder's output (no schema validation — response structure differs from request)
             byte[] respBytes         = rawResponse.toJSONString().getBytes(StandardCharsets.UTF_8);
@@ -502,6 +524,12 @@ public class SyncEngine {
     // -------------------------------------------------------------------------
     // CIRCUIT BREAKER
     // -------------------------------------------------------------------------
+
+    /** The request's correlation_id when it has one (an enveloped request), otherwise null. */
+    private static String correlationOf(JSONObject request) {
+        Object c = request == null ? null : request.get("correlation_id");
+        return c instanceof String ? (String) c : null;
+    }
 
     private void checkCircuitBreaker(String fqdn) throws Exception {
         AtomicInteger count = failureCount.get(fqdn);

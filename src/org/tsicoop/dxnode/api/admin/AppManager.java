@@ -56,6 +56,10 @@ public class AppManager implements Action {
                 case "generate_api_key":
                     OutputProcessor.send(res, 201, generateApiKey(extractUuid(input, "app_id"), req));
                     break;
+
+                case "set_webhook":
+                    OutputProcessor.send(res, 200, setWebhook(extractUuid(input, "id"), (String) input.get("webhook_url")));
+                    break;
                     
                 default:
                     OutputProcessor.errorResponse(res, 400, "Bad Request", "Unknown function: " + func, req.getRequestURI());
@@ -71,6 +75,41 @@ public class AppManager implements Action {
     }
 
     /**
+     * Sets or clears the application's webhook. A new URL gets a new signing secret, returned once: the node signs each
+     * webhook body with HMAC-SHA256 (X-DX-Signature) so the application can authenticate it. An empty URL turns the
+     * webhook off; arrivals can still be collected.
+     */
+    private JSONObject setWebhook(UUID appId, String url) throws SQLException {
+        if (appId == null) throw new IllegalArgumentException("id required.");
+        String u = url == null ? "" : url.trim();
+        if (!u.isEmpty() && !u.startsWith("http://") && !u.startsWith("https://")) {
+            throw new IllegalArgumentException("webhook_url must be an http:// or https:// URL.");
+        }
+        String secret = null;
+        if (!u.isEmpty()) {
+            byte[] b = new byte[32];
+            new java.security.SecureRandom().nextBytes(b);
+            StringBuilder sb = new StringBuilder();
+            for (byte x : b) sb.append(String.format("%02x", x));
+            secret = sb.toString();
+        }
+        PoolDB pool = new PoolDB(); Connection conn = null; PreparedStatement ps = null;
+        try {
+            conn = pool.getConnection();
+            ps = conn.prepareStatement("UPDATE apps SET webhook_url = ?, webhook_secret = ?, updated_at = NOW() WHERE id = ?");
+            ps.setString(1, u.isEmpty() ? null : u);
+            ps.setString(2, secret);
+            ps.setObject(3, appId);
+            if (ps.executeUpdate() == 0) throw new IllegalArgumentException("Application not found.");
+        } finally { pool.cleanup(null, ps, conn); }
+        JSONObject out = new JSONObject();
+        out.put("success", true);
+        out.put("webhook_url", u.isEmpty() ? null : u);
+        if (secret != null) { out.put("webhook_secret", secret); out.put("note", "Store the secret now; it is not shown again."); }
+        return out;
+    }
+
+    /**
      * Retrieves the application registry.
      * Uses a JSON aggregation subquery to fetch names of authorized contracts.
      */
@@ -79,7 +118,7 @@ public class AppManager implements Action {
         Connection conn = null; PreparedStatement pstmt = null; ResultSet rs = null; PoolDB pool = new PoolDB();
         try {
             conn = pool.getConnection();
-            String sql = "SELECT a.id, a.name, a.description, a.status, a.created_at, " +
+            String sql = "SELECT a.id, a.name, a.description, a.status, a.created_at, a.webhook_url, " +
                          "(SELECT json_agg(c.name) FROM app_contracts ac " +
                          " JOIN data_contracts c ON ac.contract_id = c.contract_id " +
                          " WHERE ac.app_id = a.id) as authorized_contracts " +
@@ -93,6 +132,7 @@ public class AppManager implements Action {
                 app.put("name", rs.getString("name"));
                 app.put("description", rs.getString("description"));
                 app.put("status", rs.getString("status"));
+                app.put("webhook_url", rs.getString("webhook_url"));
                 app.put("created_at", rs.getTimestamp("created_at").toString());
                 
                 String contractsJson = rs.getString("authorized_contracts");

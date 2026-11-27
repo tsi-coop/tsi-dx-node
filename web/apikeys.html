@@ -129,6 +129,7 @@
                                     <th class="px-6 py-4">Application Name</th>
                                     <th class="px-6 py-4">Authorized Contracts</th>
                                     <th class="px-6 py-4">Status</th>
+                                    <th class="px-6 py-4">Webhook (arrivals)</th>
                                     <th class="px-6 py-4">Created On</th>
                                     <th class="px-6 py-4 text-right">Actions</th>
                                 </tr>
@@ -182,19 +183,19 @@
     <div id="credentialModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
         <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden">
             <div class="px-8 py-6 bg-slate-900">
-                <h3 class="text-xl font-black text-white uppercase tracking-tight">API Credentials Generated</h3>
-                <p class="text-[10px] text-orange-400 font-bold uppercase mt-1">Security Warning: Copy these now. You will not see the secret again.</p>
+                <h3 id="credTitle" class="text-xl font-black text-white uppercase tracking-tight">API Credentials Generated</h3>
+                <p id="credNote" class="text-[10px] text-orange-400 font-bold uppercase mt-1">Security Warning: Copy these now. You will not see the secret again.</p>
             </div>
             <div class="p-8 space-y-6">
                 <div>
-                    <label class="block text-[10px] font-black text-slate-500 uppercase mb-2">API Key</label>
+                    <label id="credLabel1" class="block text-[10px] font-black text-slate-500 uppercase mb-2">API Key</label>
                     <div class="secret-field">
                         <span id="resApiKey" class="mono-text text-sm font-bold text-slate-700"></span>
                         <button onclick="copyToClipboard('resApiKey')" class="text-blue-500 text-[10px] font-black uppercase hover:underline">Copy</button>
                     </div>
                 </div>
                 <div>
-                    <label class="block text-[10px] font-black text-slate-500 uppercase mb-2">API Secret</label>
+                    <label id="credLabel2" class="block text-[10px] font-black text-slate-500 uppercase mb-2">API Secret</label>
                     <div class="secret-field">
                         <span id="resApiSecret" class="mono-text text-sm font-bold text-slate-700"></span>
                         <button onclick="copyToClipboard('resApiSecret')" class="text-blue-500 text-[10px] font-black uppercase hover:underline">Copy</button>
@@ -255,10 +256,12 @@
                         </td>
                         <td class="px-6 py-4 max-w-xs">${contractTags}</td>
                         <td class="px-6 py-4"><span class="px-2 py-0.5 rounded text-[9px] font-black uppercase ${app.status === 'ACTIVE' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}">${app.status}</span></td>
+                        <td class="px-6 py-4 text-[11px] max-w-[14rem] truncate" title="${esc(app.webhook_url || '')}">${app.webhook_url ? `<span class="font-mono text-slate-600">${esc(app.webhook_url)}</span>` : '<span class="text-slate-300 italic uppercase text-[9px]">None: collect only</span>'}</td>
                         <td class="px-6 py-4 text-[11px] text-slate-500">${new Date(app.created_at).toLocaleDateString()}</td>
                         <td class="px-6 py-4 text-right">
                             <div class="flex justify-end gap-2">
                                 <button onclick="generateKey('${app.id}')" class="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-[9px] font-black uppercase shadow-sm hover:bg-slate-800">New Key</button>
+                                <button onclick="setWebhook('${app.id}', '${esc(app.webhook_url || '')}')" class="px-3 py-1.5 bg-white text-slate-700 border border-slate-200 rounded-lg text-[9px] font-black uppercase shadow-sm hover:bg-slate-50">Webhook</button>
                                 <button onclick="deleteApp('${app.id}')" class="p-2 text-slate-400 hover:text-red-600 transition-colors"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>
                             </div>
                         </td>
@@ -323,6 +326,31 @@
             }
         }
 
+        function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+        // The webhook is a nudge: the node posts a signed notice (X-DX-Signature, HMAC-SHA256 with this secret) when an async
+        // transfer arrives for the application. Arrivals are always held for the application to collect and acknowledge
+        // through the Client API, so a webhook that is down loses nothing.
+        async function setWebhook(appId, current) {
+            const url = prompt("Webhook URL for new arrivals (http:// or https://). Leave empty to turn the webhook off; arrivals can still be collected.", current || "");
+            if (url === null) return;
+            const res = await callApi(API_APPS, "set_webhook", { id: appId, webhook_url: url.trim() });
+            if (res && res.success) {
+                if (res.webhook_secret) {
+                    document.getElementById('credTitle').innerText = 'Webhook Signing Secret';
+                    document.getElementById('credNote').innerText = 'Security Warning: Copy this now. You will not see the secret again.';
+                    document.getElementById('credLabel1').innerText = 'Webhook URL';
+                    document.getElementById('credLabel2').innerText = 'Signing Secret';
+                    document.getElementById('resApiKey').innerText = res.webhook_url;
+                    document.getElementById('resApiSecret').innerText = res.webhook_secret;
+                    document.getElementById('credentialModal').classList.remove('hidden');
+                } else {
+                    showFeedback("Webhook turned off. Arrivals can still be collected.", "bg-blue-50 text-blue-700 border-blue-100");
+                }
+                fetchApps();
+            }
+        }
+
         async function deleteApp(id) {
             if (confirm("Delete this application? All associated API keys will be revoked immediately and all RBAC mappings purged.")) {
                 const res = await callApi(API_APPS, "delete_app", { id: id });
@@ -380,7 +408,14 @@
 
         function openAppModal() { populateContractSelection(); document.getElementById('appModal').classList.remove('hidden'); }
         function closeAppModal() { document.getElementById('appModal').classList.add('hidden'); document.getElementById('appForm').reset(); }
-        function closeCredentialModal() { document.getElementById('credentialModal').classList.add('hidden'); }
+        function closeCredentialModal() {
+            document.getElementById('credentialModal').classList.add('hidden');
+            // put the credential wording back (the same dialog also shows a webhook secret)
+            document.getElementById('credTitle').innerText = 'API Credentials Generated';
+            document.getElementById('credNote').innerText = 'Security Warning: Copy these now. You will not see the secret again.';
+            document.getElementById('credLabel1').innerText = 'API Key';
+            document.getElementById('credLabel2').innerText = 'API Secret';
+        }
         function toggleSidebar() { document.getElementById('sidebar').classList.toggle('collapsed'); }
         function logout() {
             // Expire the server-side session cookie, then drop client state.

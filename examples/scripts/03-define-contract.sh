@@ -46,11 +46,14 @@ define() {   # kind name
     ok "Already exists on Node B ($cid)"
   else
     if [ "$kind" = sync ]; then
+      # response_schema: replies are checked against it on both nodes (C7); a reply outside it is refused (502).
       body="$(jq -n --arg n "$name" --argjson s "$(cat "$PAYLOADS/sync-contract-schema.json")" \
+              --argjson rs "$(cat "$PAYLOADS/sync-response-schema.json")" \
               --arg url "$SYNC_RESPONDER_URL" --argjson t "$SYNC_TIMEOUT_MS" '{
         _func:"create_contract", name:$n, description:"Created by examples/scripts",
         interaction_type:"sync", schema_definition:$s,
         metadata:{format:"json", sync_responder_url:$url, sync_timeout_ms:$t,
+                  response_schema:$rs,
                   governance_rules:{pii_anonymization:{mobile:"MASK"}}},
         pii_fields:["mobile"]}')"
     else

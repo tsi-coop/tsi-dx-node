@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "_func": {
+      "type": "string",
+      "const": "set_webhook"
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "webhook_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "_func",
+    "id"
+  ],
+  "additionalProperties": false
+}

@@ -44,7 +44,7 @@ The file's `role` is the **owner** of every service in it. `profile_version` and
 
 - Unknown fields are refused, at the top level and in a service.
 - `id` is unique within the file. The contract id is `UUIDv5(99f8fe07-6f09-5ea5-8ff1-cb63ce471299, "<profile_version>|<service>|<owner node_id>")`.
-- `lane` is `sync` or `async`. A sync service needs `response_schema` and a positive `timeout_ms`. An async service has neither; it may have `retry`.
+- `lane` is `sync` or `async`. A sync service needs `response_schema` and a positive `timeout_ms`. **A reply is an envelope too** (spec 5.2: every profile message body, both lanes), tied to its request by the same `correlation_id`, with artefacts in `artefacts[]`. So `response_schema` describes the whole envelope and constrains its `body`. The node checks the reply in two steps, as for requests: a valid envelope first, then the whole reply against `response_schema`. (A data contract's reply is not enveloped: the data leg is `dpdp_ref` and `payload`.) An async service has neither; it may have `retry`.
 - `caller_roles` has exactly one role, the one the relationship rule requires.
 - `request_schema` is JSON Schema. A CM's schemas must be closed (`additionalProperties: false` at every object level), or the node refuses to create the contract.
 
@@ -60,8 +60,12 @@ The file's `role` is the **owner** of every service in it. `profile_version` and
 
 The first, third and fourth are in the specification text. The second and fifth are additions the node needs so that a fiduciary can call its CM and its processor; please confirm them or give the intended wording.
 
-## Questions for the author
+## Answered by the author (27 Nov 2026)
+
+- Replies are enveloped on profile contracts, so `response_schema` describes the whole envelope (see the rule on sync services above). A data contract's reply is not enveloped.
+
+## Still to confirm
 
 1. Is one owner role per file, with one caller role per service, the intended shape? A service several roles may call would need `caller_roles` to hold more than one and the rule to be per caller role.
 2. `ordering` and `idempotency_key` are stored but not yet acted on. What values are allowed?
-3. Where does a sync service get its `sync_responder_url` (the internal service the node forwards to)? The node keeps that out of the profile, since it is local; confirm.
+3. A sync service's `sync_responder_url` (the internal service the node forwards to) is local, so the node keeps it out of the profile. Confirm.

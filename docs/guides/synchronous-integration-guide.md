@@ -17,6 +17,7 @@ On the **receiving** node (the one that hosts the service), create a contract wi
 | `metadata.governance_rules.pii_anonymization` | contract | Per-field L2 rules applied to the request and the response |
 | `metadata.sync_responder_url` | contract, receiver only | Internal endpoint the request is forwarded to |
 | `metadata.sync_timeout_ms` | contract | Per-call budget in milliseconds. Default `10000` |
+| `metadata.response_schema` | contract | Optional JSON Schema for the **reply**. A reply outside it is refused with `502` and `ERR_INVALID_RESPONSE`, checked on both nodes. Sync contracts only |
 
 The responder URL is mandatory: a sync contract without one is refused at creation. You can change it later, and the timeout, with **Edit** on the contract (receiver only); the URL is never sent to callers.
 
@@ -45,7 +46,9 @@ curl -s -X POST http://<node>/api/client/dx \
   -d '{
     "_func": "execute_sync_request",
     "contract_id": "<sync-contract-uuid>",
-    "request_payload": { "customer_id": "C-001", "mobile": "9876543210", "product": "loan" },
+    "request_payload": { "dpdp_ref": { "basis": { "type": "CONSENT", "artefact_id": "pca_1" },
+                         "subject_ref": { "scheme": "CM_TOKEN", "id": "sub_0123456789ab" }, "purpose_code": "ELIGIBILITY" },
+                         "payload": { "customer_id": "C-001", "mobile": "9876543210", "product": "loan" } },
     "idempotency_key": "order-7731"
   }'
 ```
@@ -57,7 +60,7 @@ curl -s -X POST http://<node>/api/client/dx \
 | Input | Required | Notes |
 |---|---|---|
 | `contract_id` | yes | An **Active** `sync` contract bound to the application, with this node an Active participant |
-| `request_payload` | yes | JSON object; validated against the contract schema before it leaves your node |
+| `request_payload` | yes | JSON object; for a data contract a data-leg message (`dpdp_ref` with an opaque subject token, and `payload`), validated against the contract schema before it leaves your node. PII rules apply inside `payload` |
 | `idempotency_key` | no | Makes the call safe to retry (below) |
 
 The returned `response_payload` is the governed response: PII fields are already masked per the contract.

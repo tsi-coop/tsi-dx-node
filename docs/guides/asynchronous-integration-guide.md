@@ -6,7 +6,7 @@ How an application sends data over the async (batch) lane: set up a contract, su
 
 ## 1. Prerequisites
 
-1. The two nodes are registered partners and the handshake is complete (partners `Active` on both).
+1. Both nodes are listed in the signed registry with roles that may call each other (see the [Registry and Profile Guide](registry-and-profile-guide.md)): partners show `Active` on both. A CM node cannot hold a data contract.
 2. The **receiving** node has created a contract with `interaction_type: async`, invited your node, and your node has accepted. The contract is `Active` on both.
 3. On **your** node an application exists, is bound to that contract, and has an API key and secret.
 
@@ -16,12 +16,25 @@ Created on the receiving node:
 
 | Field | Meaning |
 |---|---|
-| `schema_definition` | JSON Schema (draft-07) for `json`; a `fields` list of column names for `csv` |
+| `schema_definition` | JSON Schema (draft-07) for `json`; a `fields` list of column names for `csv`. A JSON data contract carries **data-leg messages** (section 2a), so the schema describes `dpdp_ref` and `payload` |
 | `metadata.format` | `json` (default) or `csv` |
 | `metadata.governance_rules.pii_anonymization` | Map of field/column name → `MASK`, `HASH`, `TOKENIZE` or `NONE` |
 | `retention_policy_days` | Days a finished payload is kept before the purge deletes it. Omit to keep indefinitely; `0` purges at the next maintenance run |
 
 The receiver can change a contract's name and retention later with **Edit**. Schema and anonymisation rules can only be edited while the contract is a Draft nobody has been invited to.
+
+### 2a. The message: `dpdp_ref` and `payload`
+
+For a JSON data contract the file you submit is a data-leg message:
+
+```json
+{ "dpdp_ref": { "basis": { "type": "CONSENT", "artefact_id": "pca_..." },
+                "subject_ref": { "scheme": "CM_TOKEN", "id": "sub_0123456789ab" },
+                "purpose_code": "LOAN_PROCESSING" },
+  "payload": { "applicant_id": "A-1001", "mobile": "9876543210" } }
+```
+
+`subject_ref` is the opaque subject token (scheme `CM_TOKEN` or `FID_ID`, id `sub_` plus 12 to 64 hex digits), never the person's handle. Both nodes refuse a message with a handle (`ERR_INVALID_REQUEST`), without a `dpdp_ref` (`ERR_BASIS_MISSING`), or with extra top-level fields. **Governance applies to `payload`**: the PII rules name fields inside it, and `dpdp_ref` is passed unchanged. CSV data contracts are not checked for this shape (a known limitation).
 
 `MASK` keeps the last four characters (`****1234`), `HASH` is SHA-256 hex, `TOKENIZE` is a deterministic token. CSV contracts require the header row to match the schema's field list exactly.
 
@@ -62,6 +75,8 @@ The call returns as soon as the package is staged. Governance, sequencing and de
 | `initiate_transfer` | Submit a package (above) |
 | `get_transfer_status` | Status and failure reason for a `transfer_id` |
 | `view_forensic_payload` | The governed payload as sent or received; the access is audit-logged |
+| `collect` | The application's waiting **arrivals** (receiving side), oldest first; see section 7 |
+| `acknowledge` | Mark arrivals handled, by `arrival_seq` |
 
 Administrators can do the same in the console under **Transfer Logs → Async**, with All / Pending / Completed / Failed filters and counts (Pending includes in-flight and retrying transfers; Completed includes `Delivered` on the sender and `Received` on the receiver), where each transfer shows direction, counterparty, status and failure reason and its governed payload can be inspected.
 
@@ -92,7 +107,40 @@ curl -s -X POST http://<node>/api/client/dx -H "Content-Type: application/json" 
 
 A retry never re-applies governance and never creates a duplicate on the receiver.
 
-## 6. Operating notes
+## 6. Receiving: collect and acknowledge
+
+On the **receiving** node, each application bound to the contract gets an **arrival** for every package that is stored. The application collects them through its own node and acknowledges the ones it has handled.
+
+```bash
+curl -s -X POST http://<receiver>/api/client/dx -H "Content-Type: application/json" \
+  -H "X-API-Key: <api-key>" -H "X-API-Secret: <api-secret>" \
+  -d '{"_func":"collect","limit":50}'
+```
+
+```json
+{ "arrivals": [ { "arrival_seq": 41, "transfer_id": "…", "contract_id": "…", "contract_name": "Weekly Loan Applications",
+                  "sender_node_id": "NODE-A-SOUTH", "file_name": "loans.json", "file_size_bytes": 330,
+                  "received_at": "2026-11-27T10:00:01Z" } ],
+  "count": 1, "next_cursor": 41 }
+```
+
+Fetch the content with `view_forensic_payload` and the `transfer_id`, then acknowledge:
+
+```bash
+-d '{"_func":"acknowledge","arrival_seqs":[41]}'     # → {"acknowledged":1}
+```
+
+| Rule | Detail |
+|---|---|
+| Redelivery | An arrival is returned by every `collect` until it is acknowledged, so a crash between the two loses nothing. Make handling idempotent by `transfer_id` |
+| `cursor` | Pages only (pass the returned `next_cursor`); it never removes an arrival |
+| `acknowledge` | By `arrival_seq` only; there is no "up to". A repeat, or an id that belongs to another application, changes nothing |
+| Duplicates | The same transfer arriving twice is one arrival |
+| Who gets one | Each active application bound to the contract **at the moment the transfer is stored**. An application bound later gets no earlier arrivals, so create the receiving application before the first transfer |
+
+**Webhook (optional).** On the **API Keys** screen, **Webhook** sets a URL for an application. The node then POSTs a short notice per arrival (`event`, `arrival_seq`, `transfer_id`, `contract_id`, `sender_node_id`, `file_name`, `file_size_bytes`, `received_at`) with `X-DX-Signature: sha256=<HMAC-SHA256 of the body, keyed with the webhook secret>` and `X-DX-Delivery`. The secret is shown once when the URL is set. Answer with any 2xx. The node retries after 30 s, 2 min, 8 min, 32 min, then hourly, and marks the webhook `Failed` after 8 attempts. It is delivered **at least once**, so tolerate repeats. A webhook is only a nudge: the arrival is held for `collect` whatever happens to it, and the Transfers screen's **Arrivals** tab shows what is waiting and the webhook state.
+
+## 7. Operating notes
 
 - **Order.** Transfers on one contract to one receiver are sent one at a time, in order.
 - **Clocks.** Keep node clocks synchronised (NTP): messages more than 5 minutes off are refused.

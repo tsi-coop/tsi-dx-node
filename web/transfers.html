@@ -126,6 +126,7 @@
 
             <div class="mb-2 border-b border-slate-200 flex gap-8">
                 <button onclick="fetchTransfers(currentFilter)" id="lane-async" class="tab-btn active px-1 py-4 text-xs font-black uppercase">Async</button>
+                <button onclick="fetchArrivals()" id="lane-arrivals" class="tab-btn px-1 py-4 text-xs font-black uppercase text-slate-400" title="Received transfers waiting for an application to collect and acknowledge them">Arrivals</button>
                 <button onclick="fetchSyncCalls()" id="lane-sync" class="tab-btn px-1 py-4 text-xs font-black uppercase text-slate-400">Sync</button>
             </div>
             <div id="async-filters" class="mb-6 flex items-center gap-2 flex-wrap">
@@ -150,6 +151,28 @@
                             </tr>
                         </thead>
                         <tbody id="transfer-table-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div id="arrivals-panel" class="hidden card overflow-hidden">
+                <div class="px-6 py-3 text-[10px] text-slate-500 bg-slate-50 border-b flex items-center justify-between gap-4">
+                    <span>Received async transfers waiting for an application to <b>collect</b> and <b>acknowledge</b> them through the Client API. A webhook is only a nudge; a failed one loses nothing.</span>
+                    <label class="flex items-center gap-2 font-bold uppercase whitespace-nowrap"><input type="checkbox" id="arrivals-all" onchange="fetchArrivals()"> Include acknowledged</label>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead>
+                            <tr class="text-[10px] font-bold text-slate-400 uppercase tracking-widest bg-slate-50 border-b">
+                                <th class="px-6 py-4">#</th>
+                                <th class="px-6 py-4">Received</th>
+                                <th class="px-6 py-4">Application</th>
+                                <th class="px-6 py-4">Contract / file</th>
+                                <th class="px-6 py-4">From</th>
+                                <th class="px-6 py-4">Status</th>
+                                <th class="px-6 py-4">Webhook</th>
+                            </tr>
+                        </thead>
+                        <tbody id="arrivals-body" class="divide-y divide-slate-100"></tbody>
                     </table>
                 </div>
             </div>
@@ -301,19 +324,53 @@
         }
 
         function showLane(lane) {
-            const isAsync = lane === 'async';
-            document.getElementById('lane-async').classList.toggle('active', isAsync);
-            document.getElementById('lane-async').classList.toggle('text-slate-400', !isAsync);
-            document.getElementById('lane-sync').classList.toggle('active', !isAsync);
-            document.getElementById('lane-sync').classList.toggle('text-slate-400', isAsync);
-            document.getElementById('async-filters').classList.toggle('hidden', !isAsync);
-            document.getElementById('transfers-table-card').classList.toggle('hidden', !isAsync);
-            document.getElementById('sync-calls-panel').classList.toggle('hidden', isAsync);
+            ['async', 'sync', 'arrivals'].forEach(l => {
+                const on = l === lane;
+                document.getElementById('lane-' + l).classList.toggle('active', on);
+                document.getElementById('lane-' + l).classList.toggle('text-slate-400', !on);
+            });
+            document.getElementById('async-filters').classList.toggle('hidden', lane !== 'async');
+            document.getElementById('transfers-table-card').classList.toggle('hidden', lane !== 'async');
+            document.getElementById('arrivals-panel').classList.toggle('hidden', lane !== 'arrivals');
+            document.getElementById('sync-calls-panel').classList.toggle('hidden', lane !== 'sync');
         }
 
         function refreshCurrentLane() {
             if (document.getElementById('lane-sync').classList.contains('active')) fetchSyncCalls();
+            else if (document.getElementById('lane-arrivals').classList.contains('active')) fetchArrivals();
             else fetchTransfers(currentFilter);
+        }
+
+        function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+        async function fetchArrivals() {
+            showLane('arrivals');
+            const all = document.getElementById('arrivals-all').checked;
+            const res = await callApi(API, { _func: "list_arrivals", pending_only: !all });
+            const rows = Array.isArray(res) ? res : (res && res.data ? res.data : []);
+            const tbody = document.getElementById('arrivals-body');
+            tbody.innerHTML = '';
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-6 py-24 text-center"><p class="text-[10px] text-slate-400 font-black uppercase italic tracking-widest">${all ? 'No arrivals recorded' : 'Nothing is waiting to be collected'}</p></td></tr>`;
+                return;
+            }
+            rows.forEach(a => {
+                const acked = !!a.acknowledged_at;
+                const hookColor = { Delivered: 'text-green-600', Pending: 'text-orange-500', Failed: 'text-red-600', None: 'text-slate-300' }[a.webhook_status] || 'text-slate-500';
+                const hook = a.webhook_status === 'None' ? 'none' :
+                    `${esc(a.webhook_status)} (${a.webhook_attempts} attempt${a.webhook_attempts === 1 ? '' : 's'})` + (a.webhook_last_error ? `<div class="text-[9px] font-normal normal-case text-red-500">${esc(a.webhook_last_error)}</div>` : '');
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition-colors';
+                tr.innerHTML = `
+                    <td class="px-6 py-4 text-xs font-mono text-slate-500">${a.arrival_seq}</td>
+                    <td class="px-6 py-4 text-[10px] font-bold text-slate-600">${formatTimestamp(a.received_at)}</td>
+                    <td class="px-6 py-4 text-xs font-bold text-slate-900">${esc(a.app_name)}</td>
+                    <td class="px-6 py-4 text-xs text-slate-600">${esc(a.contract_name)}<div class="text-[10px] font-mono text-slate-400">${esc(a.file_name)} (${a.file_size_bytes} B)</div></td>
+                    <td class="px-6 py-4 text-xs font-bold text-slate-700 uppercase">${esc(a.sender_node_id)}</td>
+                    <td class="px-6 py-4 text-[10px] font-black uppercase ${acked ? 'text-green-600' : 'text-orange-500'}">${acked ? 'Acknowledged' : 'Waiting'}</td>
+                    <td class="px-6 py-4 text-[10px] font-black uppercase ${hookColor}">${hook}</td>`;
+                tbody.appendChild(tr);
+            });
         }
 
         function showFilter(status) {

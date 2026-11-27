@@ -84,18 +84,19 @@ expect_status() {
 # --- helpers --------------------------------------------------------------------------------
 b64s() { printf '%s' "$1" | base64 | tr -d '\n'; }
 
-new_contract() {   # kind name [responder_url] [timeout_ms] [retention_days] [rules_json]  -> prints contract_id
-  local kind="$1" name="$2" url="${3:-}" tmo="${4:-10000}" ret="${5:-30}" body cid rules="${6:-}"
+new_contract() {   # kind name [responder_url] [timeout_ms] [retention_days] [rules_json] [response_schema_json]  -> prints contract_id
+  local kind="$1" name="$2" url="${3:-}" tmo="${4:-10000}" ret="${5:-30}" body cid rules="${6:-}" rschema="${7:-null}"
   if [ -z "$rules" ]; then
     if [ "$kind" = sync ]; then rules='{"mobile":"MASK"}'; else rules='{"applicant_id":"HASH","mobile":"MASK"}'; fi
   fi
   if [ "$kind" = sync ]; then
     body="$(jq -n --arg n "$name" --argjson s "$(cat "$PAYLOADS/sync-contract-schema.json")" \
-            --arg url "$url" --argjson t "$tmo" --argjson r "$rules" '{
+            --arg url "$url" --argjson t "$tmo" --argjson r "$rules" --argjson rs "$rschema" '{
       _func:"create_contract", name:$n, description:"Created by 06-negative-tests.sh",
       interaction_type:"sync", schema_definition:$s,
-      metadata:{format:"json", sync_responder_url:$url, sync_timeout_ms:$t,
-                governance_rules:{pii_anonymization:$r}}, pii_fields:($r|keys)}')"
+      metadata:({format:"json", sync_responder_url:$url, sync_timeout_ms:$t,
+                governance_rules:{pii_anonymization:$r}} + (if $rs == null then {} else {response_schema:$rs} end)),
+      pii_fields:($r|keys)}')"
   else
     body="$(jq -n --arg n "$name" --argjson s "$(cat "$PAYLOADS/async-contract-schema.json")" \
             --argjson r "$rules" --argjson d "$ret" '{
@@ -169,13 +170,15 @@ C_SYNC_DEAD="$(new_contract sync  "Negative Test Sync Dead Responder $RUN_ID" "h
 C_SYNC_SLOW="$(new_contract sync  "Negative Test Sync Timeout $RUN_ID" "http://10.255.255.1:8099/none" 2000)" || exit 1
 C_ASYNC_RET="$(new_contract async "Negative Test Async Retention $RUN_ID" "" 10000 0)" || exit 1
 C_ASYNC_PEER="$(new_contract async "Negative Test Async Peer $RUN_ID")" || exit 1
+C_SYNC_RESP_OK="$(new_contract sync  "Negative Test Sync Reply Ok $RUN_ID" "http://mock-responder:8099/eligibility" 10000 30 '' "$(cat "$PAYLOADS/sync-response-schema.json")")" || exit 1
+C_SYNC_RESP_BAD="$(new_contract sync "Negative Test Sync Reply Bad $RUN_ID" "http://mock-responder:8099/eligibility" 10000 30 '' '{"type":"object","required":["eligible"],"properties":{"eligible":{"type":"boolean"}}}')" || exit 1
 C_SYNC_HASH="$(new_contract sync  "Negative Test Sync Hash $RUN_ID" "http://mock-responder:8099/eligibility" 10000 30 '{"customer_id":"HASH","mobile":"MASK"}')" || exit 1
 C_SYNC_PEER="$(new_contract sync  "Negative Test Sync Peer $RUN_ID" "http://mock-responder:8099/eligibility")" || exit 1
 # an application that is authorised for nothing
 new_app "negative-tests-noauth-$RUN_ID" || exit 1; NOAUTH_KEY="$APP_KEY"; NOAUTH_SECRET="$APP_SECRET"
 new_app "negative-tests-$RUN_ID" "$ASYNC_CID" "$SYNC_CID" "$C_ASYNC_LIFE" "$C_SYNC_LIFE" "$C_SYNC_DEAD" "$C_SYNC_SLOW" \
-        "$C_ASYNC_RET" "$C_ASYNC_PEER" "$C_SYNC_HASH" "$C_SYNC_PEER" || exit 1
-ok "8 extra contracts, 2 applications"
+        "$C_ASYNC_RET" "$C_ASYNC_PEER" "$C_SYNC_HASH" "$C_SYNC_PEER" "$C_SYNC_RESP_OK" "$C_SYNC_RESP_BAD" || exit 1
+ok "10 extra contracts, 2 applications"
 RANDOM_UUID="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen)"
 
 # =============================== ASYNC LANE ===================================================
@@ -354,6 +357,22 @@ call_sync "$SYNC_CID" "$VALID_SYNC" "$NOAUTH_KEY" "$NOAUTH_SECRET"
 expect S08 "application not authorised for the contract" 403
 call_sync "$SYNC_CID" "$VALID_SYNC"
 expect S09 "control: a valid call still succeeds" 200 "ok"
+
+step "Sync lane - the reply is checked against the response schema (C7)"
+call_sync "$C_SYNC_RESP_OK" "$VALID_SYNC"
+expect S30 "reply matches the declared response schema (control)" 200 "ok"
+call_sync "$C_SYNC_RESP_BAD" "$VALID_SYNC"
+expect S31 "the responder replies outside the declared response schema" 502 "ERR_INVALID_RESPONSE"
+call_sync "$C_SYNC_RESP_BAD" "$VALID_SYNC"
+expect S32 "and again: a bad reply is a refusal, not an outage" 502 "ERR_INVALID_RESPONSE"
+call_sync "$C_SYNC_RESP_OK" "$VALID_SYNC"
+expect S33 "a bad reply on one contract leaves the other contract working" 200 "ok"
+post_json "$NODE_B_URL/api/admin/contracts" "$(jq -n --arg n "Negative Test Async RS $RUN_ID" --argjson s "$(cat "$PAYLOADS/async-contract-schema.json")" \
+  '{_func:"create_contract",name:$n,interaction_type:"async",schema_definition:$s,metadata:{format:"json",response_schema:{type:"object"}}}')" "Authorization: Bearer $TOKEN_B"
+expect E16 "response_schema on an async contract" 400 "sync contracts only"
+post_json "$NODE_B_URL/api/admin/contracts" "$(jq -n --arg n "Negative Test Bad RS $RUN_ID" --argjson s "$(cat "$PAYLOADS/sync-contract-schema.json")" \
+  '{_func:"create_contract",name:$n,interaction_type:"sync",schema_definition:$s,metadata:{format:"json",sync_responder_url:"http://mock-responder:8099/x",response_schema:"not a schema"}}')" "Authorization: Bearer $TOKEN_B"
+expect E17 "response_schema that is not a JSON Schema object" 400 "response_schema"
 
 step "Sync lane - idempotency keys and PII rules applied once"
 IDEM="neg-idem-$RUN_ID"

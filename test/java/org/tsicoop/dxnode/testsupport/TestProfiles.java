@@ -14,7 +14,12 @@ public final class TestProfiles {
     private TestProfiles() {}
 
     private static final String REQ = "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"purpose_code\"],\"properties\":{\"purpose_code\":{\"type\":\"string\"}}}";
-    private static final String RESP = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"decision\":{\"type\":\"string\"}}}";
+    // A reply is an envelope too (spec 5.2), so the response schema describes the whole envelope and constrains its body.
+    private static final String RESP = "{\"type\":\"object\",\"additionalProperties\":false,"
+            + "\"required\":[\"dpdp\",\"service\",\"message_id\",\"correlation_id\",\"sent_at\",\"artefacts\",\"body\"],"
+            + "\"properties\":{\"dpdp\":{\"type\":\"string\"},\"service\":{\"type\":\"string\"},\"message_id\":{\"type\":\"string\"},"
+            + "\"correlation_id\":{\"type\":\"string\"},\"sent_at\":{\"type\":\"string\"},\"artefacts\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},"
+            + "\"body\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"decision\"],\"properties\":{\"decision\":{\"type\":\"string\"}}}}}";
 
     private static String svc(String id, String callerRole, String rule, String lane, String extra) {
         String sync = lane.equals("sync") ? ",\"response_schema\":" + RESP + ",\"timeout_ms\":10000" : "";

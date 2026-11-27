@@ -4,6 +4,39 @@ All notable changes to TSI DX Node are recorded here. The format follows [Keep a
 
 Releases before 0.2.1 were not formally versioned and are not itemised.
 
+## [0.4.0] - Unreleased
+
+The node becomes the reference runtime for an open DPDP interoperability specification. **This is a clean break from 0.3: there is no upgrade path, no 0.3/0.4 interoperability, and a 0.3 database cannot be reused.** Initialise new nodes on new databases.
+
+### Added
+
+- **Node role.** Every node is a consent manager (CM), data fiduciary (DF) or data processor (DP), chosen at setup with no default and **immutable**, enforced by the database (`db/06_node_role.sql`).
+- **Signed registry as the only trust source.** The node verifies a signed snapshot (signer pinned in a trust-root file, validity of at most 24 hours, strictly increasing sequence, test/production environment), caches it, fails closed when it expires, and checks status on every call. Partners are derived from it. Settings: `TSI_DX_NODE_MODE`, `TSI_DX_NODE_REGISTRY_FILE`, `TSI_DX_NODE_REGISTRY_TRUST_ROOT`, `TSI_DX_NODE_PROFILE_DIR`, `TSI_DX_NODE_REGISTRY_POLL_SECONDS`, `TSI_DX_NODE_PEER_SCHEME`. See the [Registry and Profile Guide](docs/guides/registry-and-profile-guide.md).
+- **Role lock.** A role policy decides who may call whom from registry entries only, enforced at contract create, invitation, send and receive, each by its own guard. A CM can never create, host or accept a data contract and must use closed schemas. Refusals are `ERR_ROLE_NOT_PERMITTED`.
+- **Profile loader and reconcile loop.** Versioned profile files create the node's service contracts and read-only partner copies; contract ids are UUID v5 over `<profile_version>|<service>|<owner node_id>`; terms are frozen and a new version makes new contracts. Contracts can now be `Retired`.
+- **Message formats.** Profile messages are envelopes (including replies, tied to their request by `correlation_id`); data-leg messages are `dpdp_ref` plus `payload`, with an opaque subject token (`sub_` and 12 to 64 hex digits, scheme `CM_TOKEN` or `FID_ID`) and never the person's handle. See the [Message Formats Guide](docs/guides/message-formats-guide.md). PII rules apply to the fields inside `payload`.
+- **`DPDP-ARTEFACTS`.** A built-in async contract every node owns; it carries signed artefacts with an empty, closed body.
+- **Artefact library.** JCS (RFC 8785), JWS with EdDSA or ES256 only (RS256, `none` and others refused), sign by key id, `exp`/`nbf`/`iat` with 300 s skew, `jti` replay check. The node does not yet sign artefacts through any API; keys and the replay cache are in memory.
+- **Inbound delivery.** Client API `collect` and `acknowledge`, per-application arrivals (`db/07_inbound_arrivals.sql`), and an optional signed webhook with retry. The console shows arrivals and webhook state and sets the webhook URL.
+- **Response schema on sync contracts.** `metadata.response_schema` is checked on both nodes; a reply outside it is `502` `ERR_INVALID_RESPONSE` (maps to `ERR_INVALID_REQUEST`).
+- **Console.** Role chosen at setup; a read-only **Registry** screen (replacing Partner Nodes) with refresh; registry status and role on the dashboard; profile contracts labelled and read-only; Arrivals tab; webhook setting; response schema in the contract wizard.
+- **Tests and tooling.** A JUnit 5 suite (`mvn test`, embedded Postgres, a controllable clock, a mock registry) and `examples/scripts/stack.sh`.
+
+### Changed
+
+- Node-to-node calls must be signed, with no exception. `DX-P2P-SIG-V1` is unchanged and the node binding carries no `DPDP-*` headers.
+- The registry lists an **EC P-256** transport key; the example scripts now generate EC identities.
+- `examples/scripts` is rewritten around the registry (steps 01 to 06; `run-all.sh` passes against two nodes built from this branch). The Local P2P Testing Guide follows.
+
+### Removed
+
+- The **partnership handshake**, manual partner registration and termination, and the unsigned `probe` and `receive_partnership_proposal` bootstrap calls. The `TSI_DX_NODE_P2P_SIGNATURES=optional` setting no longer exists.
+- The **CEF consent channel**: the `CEF-EVENTS` contract, the Consent Channel screen, `07-consent-exchange.sh`, and the Consent Exchange Format, CEF-to-CMS mapping and Consent and Erasure guides. A CEF document is now refused on every contract.
+
+### Known limits
+
+CSV data contracts are not checked for the data-leg shape. Share artefacts are not implemented. The registry source is a file only. Artefact chain and receipt verification is not built. The outbound TLS client still trusts any certificate if its setup fails, and mTLS at the connector is not enforced (planned). Identity keys are stored as plain PEM. Retry is not yet configurable and a failed async transfer cannot be resent. The circuit breaker is per partner, not per service. The console still lacks a resend action, breaker state, a test-mode banner and a trace view. `docs/design/TSI DX Node.pdf` describes 0.3.
+
 ## [0.3.0] - 2026-10-18
 
 Adds the consent channel: nodes can now exchange consent and erasure events as well as data, which extends the node from data exchange into consent-aware data exchange. No database migration; existing data contracts and transfers are unchanged.

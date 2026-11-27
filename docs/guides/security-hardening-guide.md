@@ -46,13 +46,12 @@ The admin console pages (`dashboard`, `contracts`, `partners`, `transfers`, `api
 
 For `/api/admin/*`, the token is verified before any request body is parsed or schema-validated, so an unauthenticated caller receives `401` and cannot map request schemas from validation errors. Only login, password reset and initial setup are reachable without a token, by design. `/api/client/dx` requires `X-API-Key` and `X-API-Secret` before any payload handling.
 
-### 4. Peer handshake is limited to peer functions
+### 4. The peer header is limited to peer functions
 
 Node-to-node calls carry the `X-DX-P2P-HANDSHAKE` header instead of an admin token. It is honoured only for the inbound peer functions on the route that serves each one:
 
 | Route | Functions accepted with the handshake header |
 |---|---|
-| `/api/admin/partners` | `probe`, `receive_partnership_proposal`, `receive_termination_request`, `receive_termination_finalization` |
 | `/api/admin/contracts` | `receive_contract_invitation`, `confirm_invitation`, `decline_invitation`, `notify_participant_suspended`, `notify_contract_suspended`, `receive_contract_update` |
 | `/api/admin/transfers` | `receive_transfer_stream`, `receive_sync_request` |
 
@@ -64,8 +63,8 @@ The header is a fixed protocol marker, not a secret: it only routes a request to
 
 Every node-to-node request carries `X-DX-NODE-ID`, `X-DX-TARGET-NODE-ID`, `X-DX-TIMESTAMP`, `X-DX-REQUEST-ID` and `X-DX-SIGNATURE`: a signature, made with the sender's identity key, over `DX-P2P-SIG-V1`, the sender id, target id, function, timestamp, request id and the SHA-256 of the body. The receiver verifies it against the public key registered for that partner and refuses with `401` when:
 
-- the request is unsigned (only `probe` and `receive_partnership_proposal`, which arrive before the sender is a known partner, may be unsigned; they only create `Pending` records an administrator must accept);
-- the signer is not a registered partner, or the relationship is `Terminated`/`Inactive`;
+- the request is unsigned (there is no exception: no unsigned bootstrap and no optional mode);
+- the signer is not a partner, or is `Inactive`. Partners come from the signed registry only, so a node the registry does not list, or lists as suspended, is refused;
 - the signature does not verify, or the timestamp is more than 5 minutes off;
 - the request id was already used (a captured request cannot be replayed);
 - the target is another node;

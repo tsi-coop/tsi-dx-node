@@ -239,6 +239,19 @@ public class DataContract implements Action {
         String interactionType = getString(input, "interaction_type");
         if (!interactionType.equals("sync") && !interactionType.equals("async")) interactionType = "async";
 
+        // C7: a declared response schema must be an object that compiles, and it belongs to sync contracts only.
+        Object declaredMeta = input.get("metadata");
+        if (declaredMeta instanceof JSONObject && ((JSONObject) declaredMeta).containsKey("response_schema")) {
+            Object rs = ((JSONObject) declaredMeta).get("response_schema");
+            if (!interactionType.equals("sync")) throw new IllegalArgumentException("metadata.response_schema applies to sync contracts only.");
+            if (!(rs instanceof JSONObject)) throw new IllegalArgumentException("metadata.response_schema must be a JSON Schema object.");
+            try {
+                com.networknt.schema.JsonSchemaFactory.getInstance(com.networknt.schema.SpecVersion.VersionFlag.V7).getSchema(((JSONObject) rs).toJSONString());
+            } catch (Exception e) {
+                throw new IllegalArgumentException("metadata.response_schema is not a valid JSON Schema: " + e.getMessage());
+            }
+        }
+
         // A sync contract without a responder can never answer a call, so refuse it up front rather than
         // letting it become Active and fail every request with 503.
         if (interactionType.equals("sync")) {

@@ -12,14 +12,19 @@ When two organisations exchange data (a lender and a loan service provider, a ba
 
 With TSI DX Node each organisation runs its own node. The two nodes agree a **data contract**, which the receiver writes: what fields are accepted and which personal data must be masked or hashed before it leaves. Both nodes enforce it, and both keep the evidence. Nothing sits in the middle, and your data stays on your own infrastructure.
 
-The exchange can also be **consent aware**. Consent travels on its own channel beside the data: the sender shares each person's consent, any change or withdrawal, and any erasure request, and the receiver respects them and confirms back. Everyone in the chain works from the same record of what the person agreed to.
+Version 0.4 makes the node the **reference runtime for an open DPDP interoperability specification**. Each node has one fixed role (consent manager, data fiduciary or data processor) and trusts only the nodes listed in a **signed registry**. A consent manager carries consent and never data: the node refuses to let a CM hold a data contract, and refuses calls the role policy does not allow, at both ends. Data messages carry an opaque subject token and the consent basis, never the person's handle. The node never judges whether a consent is valid or whether data may be processed; that stays with the receiving application. A passing run shows the protocol behaved as specified, not that data was erased.
+
+> **0.4 is a clean break from 0.3.** There is no upgrade path and no 0.3/0.4 interoperability. The partnership handshake, the unsigned bootstrap calls and the CEF consent channel are removed. See the [Changelog](CHANGELOG.md).
 
 ## Key Features
 
 - **Contracts the receiver defines.** The organisation that receives the data states the schema and the anonymisation rules. Senders are invited to take part and do not write the terms.
 - **Enforced at both ends.** The sender validates and anonymises at source, so raw personal data does not leave. The receiver checks again against its own copy of the contract and never trusts the sender's word.
 - **Batch and real-time.** Push governed packages for loan files and reconciliations, or make governed request/response calls for eligibility, KYC and OTP checks.
-- **Consent and erasure travel with the relationship.** A built-in channel carries consent, consent changes and erasure requests, and the confirmations back, in an open JSON format, separate from the data. See [Consent Exchange Format](docs/guides/consent-exchange-format.md).
+- **Trust from a signed registry, and a role lock.** No handshake and no manual partners. A node, and the role it may play, exists only if the registry says so; a suspension takes effect on the next refresh, and an expired registry fails closed. See the [Registry and Profile Guide](docs/guides/registry-and-profile-guide.md).
+- **Signed artefacts carried unchanged.** A library for JCS and JWS (EdDSA, ES256 only) and a built-in `DPDP-ARTEFACTS` contract that carries signed artefacts through governance without altering them. See the [Message Formats Guide](docs/guides/message-formats-guide.md).
+- **Inbound delivery to the application.** Received packages are held as arrivals for the application to collect and acknowledge, with an optional signed webhook; a dead webhook loses nothing.
+- **Replies are checked.** A sync reply is validated against the contract's response schema on both nodes.
 - **Signed, replay-protected messages** between nodes, using identity keys each node already holds.
 - **Reliable delivery.** Retry with backoff, duplicate suppression, ordered sequence numbers and a configurable retention period for stored payloads.
 - **Evidence you can stand behind.** An immutable audit trail and a transfer log on both nodes, with the governed payload inspectable.
@@ -28,30 +33,30 @@ In short: governed, auditable exchange between organisations, without an interme
 
 ## Functional Walkthrough
 
-Setting up two nodes, the partner handshake, a data contract, async and sync exchange, the consent channel, and the audit trail.
+Setting up two nodes, a data contract, async and sync exchange, and the audit trail. **The recording shows the 0.3 flow** (partner handshake and consent channel); setup and trust are different in 0.4, see the Quick Start and the guides.
 
 [Watch the functional walkthrough](https://youtu.be/dEHe4t-Cb-E)
 
 ## Quick Start
 
-You need Docker with Docker Compose v2, and a terminal. The scripted route below takes two fresh nodes through setup, partner handshake, a data contract, an async transfer, a sync call and the consent channel in a few minutes.
+You need Docker with Docker Compose v2, and a terminal. The scripted route below takes two fresh nodes through setup, registry trust, a data contract, an async transfer with receiver-side collect, a sync call and about a hundred negative checks in a few minutes. It needs Maven and a local build, because 0.4 has no published image yet.
 
 1. Clone the repository:
    ```bash
    git clone https://github.com/tsi-coop/tsi-dx-node.git tsi-dx-node-eval
    cd tsi-dx-node-eval
    ```
-2. Start two nodes (details, ports and the setup token are in [Getting Started](#getting-started) below):
+2. Build the image and start two nodes (Node A is a data fiduciary, Node B its processor; details in [Getting Started](#getting-started) below):
    ```bash
+   mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.4-dev .
    docker network create tsi-p2p-net      # once; ignore "already exists"
-   docker compose -f docker-compose.yml -f docker-compose.p2p.yml --project-name node-a --env-file .env.node-a up --build -d
-   docker compose -f docker-compose.yml -f docker-compose.p2p.yml --project-name node-b --env-file .env.node-b up --build -d
+   cd examples/scripts && ./stack.sh up
    ```
-3. Run the example scripts (needs `curl`, `jq`, `openssl` and `base64`):
+3. Run the example scripts (needs `curl`, `jq`, `openssl`, `base64` and `mvn`):
    ```bash
-   cd examples/scripts && ./run-all.sh
+   ./run-all.sh
    ```
-4. Open Node A at <http://localhost:8082> and Node B at <http://localhost:8083>, sign in as `admin@example.org` with the example password from the scripts README, and look at **Partner Nodes**, **Data Contracts**, **Transfer Logs** and **Consent Channel**.
+4. Open Node A at <http://localhost:8082> and Node B at <http://localhost:8083>, sign in as `admin@example.org` with the example password from the scripts README, and look at **Registry**, **Data Contracts**, **Transfer Logs** (including **Arrivals**) and **API Keys**.
 
 ## Developer Guides
 
@@ -65,8 +70,8 @@ New here? Work down this table in order.
 | | Choose between batch and real-time | [Two Exchange Lanes](#two-exchange-lanes) |
 | **3. Integrate** | Send governed packages from my application | [Asynchronous Integration Guide](docs/guides/asynchronous-integration-guide.md) |
 | | Make real-time governed calls | [Synchronous Integration Guide](docs/guides/synchronous-integration-guide.md) |
-| **4. Share consent** | Send consent, withdrawals and erasure requests, and act on them | [Consent and Erasure Guide](docs/guides/consent-and-erasure-guide.md) |
-| | Build to the consent format, or map it from a CMS | [CEF spec](docs/guides/consent-exchange-format.md), [CEF to CMS Mapping](docs/guides/cef-cms-mapping.md) |
+| **4. Trust and messages** | Configure the registry, trust root and profile; understand roles | [Registry and Profile Guide](docs/guides/registry-and-profile-guide.md) |
+| | Build to the message shapes and error codes | [Message Formats Guide](docs/guides/message-formats-guide.md) |
 | **5. Production** | Set the setup token and JWT secret, and review the deployment checklist | [Security Hardening Guide](docs/guides/security-hardening-guide.md) |
 | **Reference** | See what changed and how to upgrade | [Changelog](CHANGELOG.md) |
 
@@ -74,7 +79,7 @@ New here? Work down this table in order.
 
 Every exchange is either batch or real time. Choose per contract.
 
-Every exchange runs under a receiver-authored data contract with the same mTLS transport, L1 structural validation, L2 PII anonymization and immutable audit trail. What differs is the delivery lane, chosen per contract:
+Every exchange runs under a receiver-authored data contract with the same signed-message transport, L1 structural validation, L2 PII anonymization and immutable audit trail. What differs is the delivery lane, chosen per contract:
 
 | | Async lane (batch) | Sync lane (real-time) |
 |---|---|---|
@@ -92,7 +97,8 @@ The Quick Start above in full: prerequisites, the setup token, and what each com
 
 ### 1. Prerequisites
 
-- Docker with Docker Compose v2 (the node is built and run in containers; no local Java or Maven needed)
+- Docker with Docker Compose v2 (the node runs in containers)
+- JDK 17 and Maven, to build the 0.4 image and run the unit tests (`mvn test`; the first run downloads an embedded Postgres)
 - `curl`, `jq`, `openssl` and `base64` on the host, for the example scripts
 - Free host ports `8082`, `8083`, `8443`, `9443`, `5434` and `5435` (the two local nodes and their databases)
 
@@ -113,26 +119,22 @@ export SETUP_TOKEN_A=<value from .env.node-a> SETUP_TOKEN_B=<value from .env.nod
 
 ### 3. Start two nodes
 
-From the repository root:
+From the repository root, build the image from your checkout and start the stack:
 
 ```bash
+mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.4-dev .
 docker network create tsi-p2p-net      # once; ignore "already exists"
-
-docker compose -f docker-compose.yml -f docker-compose.p2p.yml \
-  --project-name node-a --env-file .env.node-a up --build -d
-
-docker compose -f docker-compose.yml -f docker-compose.p2p.yml \
-  --project-name node-b --env-file .env.node-b up --build -d
+cd examples/scripts && ./stack.sh up
 ```
 
-Always pass `--project-name` and `--env-file`; a plain `docker compose up` uses the default ports and collides with these. Node A is then on `http://localhost:8082` and Node B on `http://localhost:8083`. The first build takes a few minutes; both URLs should return `200` for `/index.html` when ready. Details: [Local Testing Guide](docs/guides/local-testing-guide.md) sections 1-4.
+`stack.sh` starts both nodes with their own databases and a mock responder, in **test mode**, and mounts the registry directory they read. Node A is on `http://localhost:8082` and Node B on `http://localhost:8083`. The nodes start before a registry exists and wait for it; the scripts create one for the local run. `./stack.sh down` stops them and keeps the data; `./stack.sh reset` also deletes their 0.4 volumes. Use a new volume, never a 0.3 one: a 0.3 database cannot be upgraded.
 
 ### 4. Run the exchange
 
-Either run the [example scripts](examples/scripts/README.md), which take two fresh nodes through setup, partner handshake, a data contract, an async transfer and a sync call:
+Either run the [example scripts](examples/scripts/README.md), which take two fresh nodes through setup, identity and registry, data contracts, an async transfer, a sync call and the negative checks:
 
 ```bash
-cd examples/scripts && ./run-all.sh
+./run-all.sh
 ```
 
 or follow the [**Local Testing Guide**](docs/guides/local-testing-guide.md) step by step through the console (use the setup token from step 2 on the setup page).

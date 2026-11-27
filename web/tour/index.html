@@ -76,7 +76,7 @@
           <td class="px-4 py-10">
             <div class="font-black text-slate-900 uppercase text-sm tracking-tight">Node A & Node B Bootstrap</div>
             <div class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1 italic">Context: /init.html</div>
-            <p class="text-sm text-slate-500 mt-3 max-w-lg leading-relaxed">Initialization of independent node instances. Setting the immutable Node ID, configuring the public FQDN, and establishing the root administrative identity.</p>
+            <p class="text-sm text-slate-500 mt-3 max-w-lg leading-relaxed">Initialization of independent node instances. Setting the immutable Node ID, choosing the node's permanent role (CM, DF or DP), configuring the public FQDN, and establishing the root administrative identity.</p>
           </td>
           <td class="px-6 py-10"><span class="status-badge bg-slate-100 text-slate-600">Bootstrap</span></td>
           <td class="px-10 py-10 text-right">
@@ -87,9 +87,9 @@
         <tr class="tour-row group">
           <td class="px-10 py-10 w-24"><span class="step-number">02</span></td>
           <td class="px-4 py-10">
-            <div class="font-black text-slate-900 uppercase text-sm tracking-tight">Partner Handshake & Trust</div>
+            <div class="font-black text-slate-900 uppercase text-sm tracking-tight">Registry & Trust</div>
             <div class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1 italic">Context: /partners.html</div>
-            <p class="text-sm text-slate-500 mt-3 max-w-lg leading-relaxed">Executing the bidirectional identity protocol. Exchanging public keys, verifying mTLS endpoints, and establishing the verified link between independent nodes.</p>
+            <p class="text-sm text-slate-500 mt-3 max-w-lg leading-relaxed">In v0.4 there is no partner handshake. A node trusts the nodes listed in the signed registry and nothing else; partners, their keys and their roles come from it. The recorded walkthrough for this step shows the earlier handshake flow.</p>
           </td>
           <td class="px-6 py-10"><span class="status-badge bg-indigo-100 text-indigo-700">Identity</span></td>
           <td class="px-10 py-10 text-right">

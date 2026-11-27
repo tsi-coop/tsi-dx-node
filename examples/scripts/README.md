@@ -198,6 +198,12 @@ How the script works:
 | S12 | The failed call appears in the caller's `sync_audit_log` as `ERROR` / `TIMEOUT` | present |
 | S13 | A healthy contract still works after two failures (a success resets the breaker) | `200` |
 | S14 | Contract suspended by the receiver, then a call is made | `403` |
+| S30 | Reply matches the contract's declared `response_schema` (control) | `200` |
+| S31 | The responder replies outside the declared response schema (C7) | `502` `ERR_INVALID_RESPONSE` |
+| S32 | The same again: a bad reply is a refusal, not an outage | `502` `ERR_INVALID_RESPONSE` |
+| S33 | A bad reply on one contract leaves another contract working | `200` |
+| E16 | `response_schema` on an async contract | `400` |
+| E17 | `response_schema` that is not a JSON Schema object | `400` |
 | S15a | First call with a new `idempotency_key` runs | `200` |
 | S15b | Same key, same request: the recorded answer is returned and the partner is not called again | `200` `idempotent_replay` |
 | S15c | Same key, different request | `400` |

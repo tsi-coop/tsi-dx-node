@@ -45,6 +45,10 @@ public class DXManager implements Action {
                     OutputProcessor.send(res, 200, listTransfersFromDb(input));
                     break;
 
+                case "list_arrivals":
+                    OutputProcessor.send(res, 200, listArrivals(input));
+                    break;
+
                 case "initiate_transfer":
                     JSONObject initResult = handleOutboundInitiation(input, req);
                     TransferEngine.getInstance().startTransfer(UUID.fromString((String) initResult.get("transfer_id")));
@@ -240,12 +244,15 @@ public class DXManager implements Action {
             try {
                 dupConn = dupPool.getConnection();
                 dupPs = dupConn.prepareStatement(
-                    "SELECT 1 FROM data_transfers WHERE transfer_id = ? AND sender_node_id = ? AND contract_id = ? AND status = 'Received'");
+                    "SELECT file_name, file_size_bytes FROM data_transfers WHERE transfer_id = ? AND sender_node_id = ? AND contract_id = ? AND status = 'Received'");
                 dupPs.setObject(1, UUID.fromString(transferId));
                 dupPs.setString(2, senderNodeId);
                 dupPs.setObject(3, UUID.fromString(contractId));
                 dupRs = dupPs.executeQuery();
                 if (dupRs.next()) {
+                    // Record the arrival again (idempotent): if the first attempt stored the transfer but failed before
+                    // recording it, the sender's retry repairs that here and the application is not left unaware.
+                    org.tsicoop.dxnode.inbound.Arrivals.record(UUID.fromString(transferId), UUID.fromString(contractId), senderNodeId, dupRs.getString(1), dupRs.getLong(2));
                     OutputProcessor.send(res, 200, new JSONObject() {{ put("success", true); put("duplicate", true); }});
                     return;
                 }
@@ -343,6 +350,9 @@ public class DXManager implements Action {
             pstmt.setTimestamp(8, messageTimestamp != null ? Timestamp.valueOf(messageTimestamp) : new Timestamp(System.currentTimeMillis()));
             pstmt.executeUpdate();
 
+            // Make the arrival available to the applications authorised on this contract (Client API collect, webhook).
+            org.tsicoop.dxnode.inbound.Arrivals.record(UUID.fromString(transferId), UUID.fromString(contractId), senderNodeId, fileName, (long) data.length);
+
             JSONObject details = new JSONObject();
             details.put("sender", senderNodeId);
             details.put("file", fileName);
@@ -351,6 +361,43 @@ public class DXManager implements Action {
 
             OutputProcessor.send(res, 200, new JSONObject() {{ put("success", true); }});
         } finally { pool.cleanup(rs, pstmt, conn); }
+    }
+
+    /**
+     * What is waiting for each application to collect, and the state of its webhook. Read-only; the application
+     * collects and acknowledges through the Client API. {@code pending_only} (default true) hides acknowledged arrivals.
+     */
+    private JSONArray listArrivals(JSONObject input) throws SQLException {
+        boolean pendingOnly = !(input != null && Boolean.FALSE.equals(input.get("pending_only")));
+        int limit = input != null && input.get("limit") instanceof Number ? Math.max(1, Math.min(500, ((Number) input.get("limit")).intValue())) : 200;
+        JSONArray arr = new JSONArray();
+        Connection conn = null; PreparedStatement ps = null; ResultSet rs = null; PoolDB pool = new PoolDB();
+        try {
+            conn = pool.getConnection();
+            ps = conn.prepareStatement(
+                "SELECT a.arrival_seq, p.name AS app_name, d.name AS contract_name, a.sender_node_id, a.file_name, a.file_size_bytes, " +
+                "a.received_at, a.acknowledged_at, a.webhook_status, a.webhook_attempts, a.webhook_last_error " +
+                "FROM app_arrivals a JOIN apps p ON p.id = a.app_id JOIN data_contracts d ON d.contract_id = a.contract_id " +
+                (pendingOnly ? "WHERE a.acknowledged_at IS NULL " : "") + "ORDER BY a.arrival_seq DESC LIMIT ?");
+            ps.setInt(1, limit);
+            rs = ps.executeQuery();
+            while (rs.next()) {
+                JSONObject o = new JSONObject();
+                o.put("arrival_seq", rs.getLong("arrival_seq"));
+                o.put("app_name", rs.getString("app_name"));
+                o.put("contract_name", rs.getString("contract_name"));
+                o.put("sender_node_id", rs.getString("sender_node_id"));
+                o.put("file_name", rs.getString("file_name"));
+                o.put("file_size_bytes", rs.getLong("file_size_bytes"));
+                o.put("received_at", rs.getTimestamp("received_at").toInstant().toString());
+                o.put("acknowledged_at", rs.getTimestamp("acknowledged_at") == null ? null : rs.getTimestamp("acknowledged_at").toInstant().toString());
+                o.put("webhook_status", rs.getString("webhook_status"));
+                o.put("webhook_attempts", rs.getInt("webhook_attempts"));
+                o.put("webhook_last_error", rs.getString("webhook_last_error"));
+                arr.add(o);
+            }
+        } finally { pool.cleanup(rs, ps, conn); }
+        return arr;
     }
 
     private JSONObject listTransfersFromDb(JSONObject input) throws SQLException {

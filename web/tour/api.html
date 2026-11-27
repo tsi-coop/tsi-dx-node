@@ -139,6 +139,37 @@
 }
                 </div>
             </div>
+
+            <div class="section-card shadow-sm !p-8">
+                <span class="method-label">Receiving</span>
+                <h3 class="text-xl font-black text-slate-800 uppercase italic mb-4">collect</h3>
+                <p class="text-sm text-slate-500 mb-6 leading-relaxed">Returns the application's oldest unacknowledged arrivals: async transfers received on contracts the application is authorised for. An arrival is returned again until it is acknowledged, so a crash between <code>collect</code> and <code>acknowledge</code> loses nothing. <code>cursor</code> only pages (use the returned <code>next_cursor</code>); it never removes an arrival. Fetch the content with <code>view_forensic_payload</code>.</p>
+                <div class="code-block">
+{
+  "_func": "collect",
+  "cursor": 0,
+  "limit": 50
+}
+                </div>
+            </div>
+
+            <div class="section-card shadow-sm !p-8">
+                <span class="method-label">Receiving</span>
+                <h3 class="text-xl font-black text-slate-800 uppercase italic mb-4">acknowledge</h3>
+                <p class="text-sm text-slate-500 mb-6 leading-relaxed">Marks arrivals as handled, by <code>arrival_seq</code>. There is deliberately no "up to" form: sequence numbers can commit out of order, and a range could drop an arrival the application never saw. A repeat, or an id that belongs to another application, changes nothing.</p>
+                <div class="code-block">
+{
+  "_func": "acknowledge",
+  "arrival_seqs": [41, 42]
+}
+                </div>
+            </div>
+
+            <div class="section-card shadow-sm !p-8">
+                <span class="method-label">Receiving</span>
+                <h3 class="text-xl font-black text-slate-800 uppercase italic mb-4">Webhook (optional)</h3>
+                <p class="text-sm text-slate-500 leading-relaxed">Set a webhook URL for an application on the API Keys screen. The node then POSTs a short notice for each arrival, signed with <code>X-DX-Signature: sha256=&lt;HMAC-SHA256 of the body with the webhook secret&gt;</code>, and retries with backoff if your service does not answer 2xx. It is a nudge, delivered at least once. The arrival is held for <code>collect</code> either way, so a webhook that is down loses nothing.</p>
+            </div>
         </section>
 
         <!-- Forensics -->
@@ -171,7 +202,7 @@
                     <p class="text-sm text-blue-100 mt-2 font-medium">All API interactions are logged to the <code>audit_logs</code> table for DPDP Act 2023 accountability.</p>
                 </div>
                 <div class="flex flex-wrap justify-center gap-2">
-                    <span class="text-[9px] font-bold border border-blue-400/50 px-3 py-1.5 rounded-lg bg-blue-700">mTLS_ENFORCED</span>
+                    <span class="text-[9px] font-bold border border-blue-400/50 px-3 py-1.5 rounded-lg bg-blue-700">SIGNED_PEER_CALLS</span>
                     <span class="text-[9px] font-bold border border-blue-400/50 px-3 py-1.5 rounded-lg bg-blue-700">L1_SCHEMA_VAL</span>
                     <span class="text-[9px] font-bold border border-blue-400/50 px-3 py-1.5 rounded-lg bg-blue-700">L2_PII_ANON</span>
                 </div>

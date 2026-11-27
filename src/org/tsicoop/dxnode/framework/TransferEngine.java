@@ -476,6 +476,58 @@ public class TransferEngine implements ServletContextListener {
         }
     }
 
+    /**
+     * L1 on a sync reply (C7): checks it against the response schema the contract declares in
+     * {@code metadata.response_schema}. A contract that declares none is not checked. The reply is only read, never
+     * changed, so a signed artefact inside it passes through exactly as it arrived.
+     *
+     * @param relaxAnonymised true on the caller, whose reply has already been through the receiver's L2: a field the
+     *                        contract anonymises may then no longer match its original type, so its rules are lifted
+     * @throws InvalidReplyException when the reply does not match the schema
+     */
+    public void validateResponse(JSONObject response, JSONObject metadata, boolean relaxAnonymised) throws InvalidReplyException {
+        validateResponse(response, metadata, relaxAnonymised, null);
+    }
+
+    /**
+     * As above, for a reply on a profile (system) contract the check has two steps, as for requests: the reply must be a
+     * valid envelope tied to its request by {@code correlation_id}, then the whole reply must match the contract's
+     * {@code response_schema}, which describes the full envelope and constrains its body. A data contract's reply is
+     * not enveloped and gets the second step only.
+     *
+     * @param requestCorrelationId the request's correlation_id, or null
+     */
+    public void validateResponse(JSONObject response, JSONObject metadata, boolean relaxAnonymised, String requestCorrelationId) throws InvalidReplyException {
+        try {
+            org.tsicoop.dxnode.envelope.ProtocolChecks.checkReply(response, metadata, requestCorrelationId);
+        } catch (org.tsicoop.dxnode.envelope.EnvelopeException e) {
+            throw new InvalidReplyException("the reply is not a valid envelope: " + e.getMessage());
+        }
+        Object declared = metadata == null ? null : metadata.get("response_schema");
+        if (!(declared instanceof JSONObject)) return;
+        try {
+            JSONObject schema = (JSONObject) new JSONParser().parse(((JSONObject) declared).toJSONString());
+            if (relaxAnonymised) {
+                JSONObject anon = anonymisationRules(metadata);
+                Object props = schema.get("properties");
+                if (props instanceof JSONObject && anon != null) {
+                    for (Object field : anon.keySet()) if (((JSONObject) props).containsKey(field)) ((JSONObject) props).put(field, new JSONObject());
+                }
+            }
+            JsonSchema jsonSchema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7).getSchema(schema.toJSONString());
+            Set<ValidationMessage> problems = jsonSchema.validate(mapper.readTree(response == null ? "{}" : response.toJSONString()));
+            if (!problems.isEmpty()) {
+                StringBuilder sb = new StringBuilder("the reply does not match the contract's response schema: ");
+                for (ValidationMessage m : problems) sb.append("[").append(m.getMessage()).append("] ");
+                throw new InvalidReplyException(sb.toString().trim());
+            }
+        } catch (InvalidReplyException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new InvalidReplyException("the contract's response schema could not be applied: " + e.getMessage());
+        }
+    }
+
     /** A data-leg message carries dpdp_ref and the business fields under "payload" (see envelope.DataLeg). */
     private static boolean isDataLeg(Object parsed) {
         return parsed instanceof JSONObject && ((JSONObject) parsed).containsKey("dpdp_ref") && ((JSONObject) parsed).get("payload") instanceof JSONObject;

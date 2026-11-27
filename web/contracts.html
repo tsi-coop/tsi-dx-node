@@ -110,7 +110,7 @@
                 </div>
                 <div class="flex gap-3">
                     <button onclick="fetchContracts()" class="p-2.5 bg-slate-100 text-slate-600 rounded-xl hover:bg-slate-200 shadow-sm" title="Refresh"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg></button>
-                    <button onclick="openContractWizard()" class="px-4 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-black uppercase shadow-lg hover:bg-blue-700 transition-all">New Contract</button>
+                    <button id="newContractBtn" onclick="openContractWizard()" class="px-4 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-black uppercase shadow-lg hover:bg-blue-700 transition-all">New Contract</button>
                 </div>
             </div>
 
@@ -160,6 +160,7 @@
                         <div id="sync-fields" class="hidden col-span-2 space-y-4 border border-blue-100 rounded-xl p-4 bg-blue-50">
                             <div><label class="block text-[10px] font-black text-slate-500 uppercase mb-2">Responder URL <span class="text-blue-600 font-medium normal-case text-[9px]">— internal service this node proxies inbound sync requests to</span></label><input type="text" id="wiz-responder-url" placeholder="http://internal-service:8080/api/endpoint" class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm outline-none"></div>
                             <div><label class="block text-[10px] font-black text-slate-500 uppercase mb-2">Timeout (ms)</label><input type="number" id="wiz-timeout" value="10000" class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm outline-none"></div>
+                            <div><label class="block text-[10px] font-black text-slate-500 uppercase mb-2">Response schema <span class="text-blue-600 font-medium normal-case text-[9px]">— optional JSON Schema; a reply outside it is refused (502 ERR_INVALID_RESPONSE)</span></label><textarea id="wiz-response-schema" rows="4" placeholder='{"type":"object","required":["result"],"properties":{"result":{"type":"string"}}}' class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-xs font-mono outline-none"></textarea></div>
                         </div>
                     </div>
                 </div>
@@ -284,6 +285,7 @@
                         <div><h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Timeout</h4><p id="ins-timeout" class="font-bold text-slate-900">---</p></div>
                     </div>
                     <div><h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Responder URL</h4><p id="ins-responder-url" class="font-mono text-xs text-slate-600 break-all">---</p></div>
+                    <div class="mt-4"><h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Response schema</h4><pre id="ins-response-schema" class="font-mono text-[10px] text-slate-600 whitespace-pre-wrap break-all max-h-40 overflow-y-auto">---</pre></div>
                 </div>
 
                 <!-- PARTICIPANTS -->
@@ -342,10 +344,27 @@
         document.addEventListener('DOMContentLoaded', async () => {
             initIdentity();
             try {
-                await Promise.all([loadPartners(), fetchContracts()]);
+                await Promise.all([loadPartners(), fetchContracts(), loadNodeRole()]);
             } catch (err) { console.error("Init failed", err); }
             setInterval(() => fetchContracts(true), 15000);
         });
+
+        // A CM never holds a data contract (the node refuses it), so the screen does not offer to create one.
+        // Contracts the node creates itself from the profile are shown read-only, labelled with their profile version.
+        let nodeRole = null;
+        async function loadNodeRole() {
+            const cfg = await callApi('/api/admin/node', { _func: 'get_node_config' });
+            const data = cfg && (cfg.data || cfg);
+            nodeRole = data && data.node_role ? data.node_role : null;
+            const btn = document.getElementById('newContractBtn');
+            if (btn && nodeRole === 'CM') {
+                btn.classList.add('hidden');
+                const note = document.createElement('span');
+                note.className = 'text-[10px] text-slate-400 italic max-w-xs text-right';
+                note.innerText = 'A consent manager carries consent, never data, so it has no data contracts. Its service contracts come from the profile.';
+                btn.parentNode.insertBefore(note, btn);
+            }
+        }
 
         function initIdentity() {
             const user = localStorage.getItem('dx_user') || 'Admin';
@@ -379,7 +398,7 @@
             if (res && Array.isArray(res) && res.length > 0) {
                 res.forEach(c => {
                     const isReceiver  = c.is_receiver === true;
-                    const isSystem    = c.metadata?.system === true;   // built-in CEF-EVENTS: read-only
+                    const isSystem    = c.metadata?.system === true;   // created by the node from the profile: read-only
                     const pStatus     = c.participant_status; // 'Invited', 'Active', 'Rejected', null
                     const activeCount = c.active_participant_count || 0;
                     const totalCount  = c.total_invited || 0;
@@ -416,7 +435,7 @@
                     row.className = "hover:bg-slate-50 transition-all";
                     row.innerHTML = `
                         <td class="px-6 py-4 text-xs text-slate-600 font-medium">${participantsSummary}</td>
-                        <td class="px-6 py-4 font-bold text-slate-900">${escHtml(c.name)}</td>
+                        <td class="px-6 py-4 font-bold text-slate-900">${escHtml(c.name)}${isSystem ? ` <span class="ml-1 px-1.5 py-0.5 bg-violet-100 text-violet-700 rounded text-[9px] font-black uppercase align-middle" title="Created by the node from the profile. Its terms are fixed; a new profile version makes a new contract.">Profile${c.metadata?.profile_version && c.metadata.profile_version !== '0' ? ' v' + escHtml(c.metadata.profile_version) : ' built-in'}</span>` : ''}</td>
                         <td class="px-6 py-4 text-center"><span class="px-2 py-0.5 bg-slate-100 text-slate-500 rounded text-[9px] font-black uppercase">${format}</span></td>
                         <td class="px-6 py-4 text-center"><span class="px-2 py-0.5 rounded text-[9px] font-black uppercase ${c.interaction_type === 'sync' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'}">${(c.interaction_type || 'async').toUpperCase()}</span></td>
                         <td class="px-6 py-4"><span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${getStatusColor(c.status)}">${c.status}</span></td>
@@ -630,6 +649,8 @@
                 document.getElementById('ins-responder-url').innerText = res.is_receiver
                     ? (res.metadata?.sync_responder_url || '(not set)')
                     : '(receiver-only — not visible to participants)';
+                const rs = res.metadata?.response_schema;
+                document.getElementById('ins-response-schema').innerText = rs ? JSON.stringify(rs, null, 2) : 'None declared: replies are not checked against a schema.';
             }
 
             // Participants table
@@ -746,6 +767,11 @@
                 if (!respUrl) { showToast("Validation Error", "A sync contract needs a Responder URL: the internal service this node forwards requests to.", "error"); return; }
                 extraMeta.sync_responder_url = respUrl;
                 if (timeout) extraMeta.sync_timeout_ms = timeout;
+                const rsText = document.getElementById('wiz-response-schema').value.trim();
+                if (rsText) {
+                    try { extraMeta.response_schema = JSON.parse(rsText); }
+                    catch (e) { showToast("Validation Error", "The response schema is not valid JSON.", "error"); return; }
+                }
             }
 
             const res = await callApi(API, {
@@ -883,6 +909,7 @@
                 case 'Active':    return 'bg-green-100 text-green-700';
                 case 'Draft':     return 'bg-slate-100 text-slate-600';
                 case 'Suspended': return 'bg-orange-100 text-orange-700';
+                case 'Retired':   return 'bg-slate-200 text-slate-500';
                 case 'Rejected':  return 'bg-red-100 text-red-700';
                 default:          return 'bg-slate-100 text-slate-600';
             }

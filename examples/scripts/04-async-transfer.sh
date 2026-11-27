@@ -30,6 +30,27 @@ step "Application and API key (Node A)"
 ensure_app_key async "$CID"
 KEY="$(state_get async_api_key)"; SECRET="$(state_get async_api_secret)"
 
+step "Application on the receiver (Node B)"
+# An arrival is recorded for each application authorised on the contract at the moment the transfer is received, so the
+# receiving application must exist before the transfer is sent.
+RKEY="$(state_get recv_api_key)"; RSECRET="$(state_get recv_api_secret)"
+if [ -n "$RKEY" ] && [ -n "$RSECRET" ]; then
+  client "$NODE_B_URL" "$RKEY" "$RSECRET" '{"_func":"list_contracts"}'
+  printf '%s' "$RESP" | jq -e --arg c "$CID" 'any(.[]?; .contract_id==$c)' >/dev/null 2>&1 || RKEY=""
+fi
+if [ -z "$RKEY" ]; then
+  TOKEN_B0="$(login "$NODE_B_URL")" || exit 1
+  admin "$NODE_B_URL" "$TOKEN_B0" apps "$(jq -n --arg c "$CID" \
+    '{_func:"create_app",name:"example-receiver-app",description:"Created by examples/scripts",authorized_contract_ids:[$c]}')"
+  RAPP="$(printf '%s' "$RESP" | jq -r .id)"
+  admin "$NODE_B_URL" "$TOKEN_B0" apps "$(jq -n --arg a "$RAPP" '{_func:"generate_api_key",app_id:$a}')"
+  RKEY="$(printf '%s' "$RESP" | jq -r .api_key)"; RSECRET="$(printf '%s' "$RESP" | jq -r .api_secret)"
+  state_set recv_api_key "$RKEY"; state_set recv_api_secret "$RSECRET"
+  ok "Application 'example-receiver-app' registered on Node B with a new API key"
+else
+  ok "Reusing the receiver application on Node B"
+fi
+
 step "Initiate transfer"
 NAME="$(basename "${FILE%.json}")-$(date +%s).json"
 client "$NODE_A_URL" "$KEY" "$SECRET" "$(jq -n --arg c "$CID" --arg n "$NAME" --arg d "$(b64 "$FILE")" \
@@ -59,3 +80,23 @@ admin "$NODE_B_URL" "$TOKEN_B" transfers "$(jq -n --arg t "$TID" '{_func:"get_tr
 info "Payload as stored on Node B (governed - PII transformed per the contract):"
 printf '%s' "$RESP" | jq -r '.payload' | jq . | sed 's/^/      /'
 state_set last_async_transfer_id "$TID"
+
+step "The receiving application collects the arrival (Node B Client API)"
+# The arrival is recorded as the transfer is stored. collect returns it until it is acknowledged.
+arrival_present() {
+  client "$NODE_B_URL" "$RKEY" "$RSECRET" '{"_func":"collect","limit":200}'
+  [ "$CODE" = "200" ] && printf '%s' "$RESP" | jq -e --arg t "$TID" 'any(.arrivals[]?; .transfer_id==$t)' >/dev/null 2>&1
+}
+wait_for arrival_present || die "collect on Node B never listed the arrival for $TID (HTTP $CODE: $RESP)"
+SEQ="$(printf '%s' "$RESP" | jq -r --arg t "$TID" '.arrivals[]|select(.transfer_id==$t)|.arrival_seq')"
+ok "collect lists it: arrival_seq=$SEQ, $(printf '%s' "$RESP" | jq -r --arg t "$TID" '.arrivals[]|select(.transfer_id==$t)|"\(.file_name) from \(.sender_node_id) (\(.file_size_bytes) bytes)"')"
+
+client "$NODE_B_URL" "$RKEY" "$RSECRET" '{"_func":"collect","limit":200}'
+printf '%s' "$RESP" | jq -e --arg t "$TID" 'any(.arrivals[]?; .transfer_id==$t)' >/dev/null || die "A second collect lost the arrival before it was acknowledged"
+ok "Collected again without acknowledging: still there (redelivery)"
+
+client "$NODE_B_URL" "$RKEY" "$RSECRET" "$(jq -n --argjson s "$SEQ" '{_func:"acknowledge",arrival_seqs:[$s]}')"
+[ "$(printf '%s' "$RESP" | jq -r .acknowledged)" = "1" ] || die "acknowledge did not report 1 (HTTP $CODE: $RESP)"
+client "$NODE_B_URL" "$RKEY" "$RSECRET" '{"_func":"collect","limit":200}'
+if printf '%s' "$RESP" | jq -e --arg t "$TID" 'any(.arrivals[]?; .transfer_id==$t)' >/dev/null; then die "The arrival is still returned after it was acknowledged"; fi
+ok "Acknowledged: no longer returned"

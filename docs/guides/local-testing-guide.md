@@ -2,6 +2,8 @@
 
 This guide walks through running two fully independent TSI DX Node instances (Node A and Node B) on a single development machine, then testing both async batch transfers and synchronous request/response exchanges under the receiver-authority contract model.
 
+> **v0.4 changes this guide.** Every node has a fixed role (CM, DF or DP) and trusts other nodes **only through a signed registry**. There is no partner handshake and no way to add a partner by hand. Messages between data nodes are data-leg messages (`dpdp_ref` plus `payload`). A 0.3 database cannot be reused. The two nodes below are a fiduciary (Node A, DF) and its processor (Node B, DP). The fastest route is [`examples/scripts/`](../../examples/scripts/README.md) (`stack.sh up`, then `run-all.sh`); this guide is the same flow done by hand. See the [Registry and Profile Guide](registry-and-profile-guide.md) for the settings.
+
 ---
 
 ## Architecture
@@ -25,11 +27,11 @@ Jetty serves two connectors per container:
 | Connector | Port | Protocol | Used by |
 |---|---|---|---|
 | HTTP | 8080 | Plain HTTP | Browser UI (via APP_PORT_MAP) |
-| HTTPS | 8443 | TLS (dev self-signed cert) | P2P handshakes and mTLS |
+| HTTPS | 8443 | TLS (dev self-signed cert) | Node-to-node calls (signed messages) |
 
 The dev keystore is baked into the image at build time (`keytool`, self-signed). It handles **transport encryption only** - it is not the node's identity cert. The identity cert (generated in step 6) is stored in the database and loaded at runtime by `Partners.java` for the application-layer mTLS validation.
 
-Partners.java's fallback client (trust-all) is used for the initial bootstrap handshake, so the self-signed transport cert does not block the first exchange. Once identity certs are registered, the genuine mTLS client takes over and validates peer certificates from the database trust store.
+Node-to-node calls are authenticated by message signatures checked against the key the signed registry lists for the sender, not by the TLS certificate. The outbound client currently trusts the dev transport certificate; pinning the registry key at the connector is planned (C13).
 
 ---
 
@@ -134,27 +136,21 @@ Run this once before the first launch. The network persists across container res
 docker network create tsi-p2p-net
 ```
 
-### 4.2 Start Node A
+### 4.2 Build the image and start both nodes
+
+From the repository root, build the image from your checkout, then use the helper, which starts both nodes with their own databases, a mock responder, and the registry settings (`docker-compose.v04.yml`):
 
 ```bash
-docker compose \
-  -f docker-compose.yml \
-  -f docker-compose.p2p.yml \
-  --project-name node-a \
-  --env-file .env.node-a \
-  up --build -d
+mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.4-dev .
+cd examples/scripts
+./stack.sh up          # Node A on :8082, Node B on :8083
 ```
 
-### 4.3 Start Node B
+The nodes start before the registry exists and wait for it; step 7 puts it in place. `./stack.sh down` stops them and keeps the data; `./stack.sh reset` stops them and deletes the 0.4 volumes (`dx_v04_*`) and the script state.
 
-```bash
-docker compose \
-  -f docker-compose.yml \
-  -f docker-compose.p2p.yml \
-  --project-name node-b \
-  --env-file .env.node-b \
-  up --build -d
-```
+### 4.3 What the helper sets
+
+Both nodes run in **test mode** (`TSI_DX_NODE_MODE=test`) and read `registry.jws`, `trust-root.json` and `profile/` from `examples/scripts/.state/registry`, mounted read-only at `/etc/dx/registry`. Compose files and `.env.node-*` are unchanged otherwise.
 
 ### 4.4 Verify Containers
 
@@ -172,33 +168,23 @@ node-a-database-1      0.0.0.0:5434->5432/tcp
 node-b-database-1      0.0.0.0:5435->5432/tcp
 ```
 
-### 4.5 Verify P2P Connectivity
+### 4.5 Verify network reachability
 
-Confirm Node A can reach Node B over the shared Docker network via HTTPS:
+Confirm Node A can reach Node B's HTTPS port over the shared Docker network. This checks the network only: an unsigned peer call is refused (there is no unsigned bootstrap in v0.4), and trust is checked later, in step 7.
 
 ```bash
-docker exec node-a-server-1 curl -sk \
-  https://node-b-server-1:8443/api/admin/partners \
-  -H "X-DX-P2P-HANDSHAKE: DX-P2P-PROTOCOL-V1" \
-  -H "X-DX-FUNCTION: probe" \
-  -d '{"_func":"probe"}'
+docker exec node-a-server-1 curl -sk -o /dev/null -w '%{http_code}\n' https://node-b-server-1:8443/index.html
 ```
 
-> The `-k` flag skips certificate verification for the dev self-signed transport cert. The application-layer mTLS validation is handled separately by `Partners.java`.
-
-Expected response:
-
-```json
-{"success":true,"status":"online"}
-```
+> The `-k` flag skips certificate verification for the dev self-signed transport certificate. Expect `200` or `302`.
 
 ---
 
 ## 5. Node Bootstrapping
 
-Initialize the identity for each node via the web UI. Use the Docker service hostname as the FQDN and **always use port `8443`** - that is the internal Jetty HTTPS port that all P2P traffic uses, regardless of what host port the node is exposed on.
+Initialize each node via the web UI. **Choose the role carefully: it is permanent, and the registry must list the node with the same role** (a CM node can never hold a data contract, so these two examples use a DF and a DP). Use the Docker service hostname as the FQDN and **always use port `8443`** - that is the internal Jetty HTTPS port that all P2P traffic uses, regardless of what host port the node is exposed on.
 
-> **Warning:** When prompted for "Public FQDN", enter the Docker service hostname (e.g. `node-a-server-1`), NOT your machine's LAN IP or `localhost`. The P2P handshake resolves hostnames over `tsi-p2p-net`. Using `localhost` would make the node advertise itself as the partner's own loopback address.
+> **Warning:** When prompted for "Public FQDN", enter the Docker service hostname (e.g. `node-a-server-1`), NOT your machine's LAN IP or `localhost`. Peers reach each other by hostname over `tsi-p2p-net`. Using `localhost` would make the node advertise itself as the partner's own loopback address.
 
 ### Bootstrap Node A
 
@@ -207,6 +193,7 @@ Open `http://localhost:8082/init.html`
 | Field | Value |
 |---|---|
 | Node ID | `NODE-A-SOUTH` |
+| Node role | **DF** (data fiduciary). Permanent: it cannot be changed later |
 | Public FQDN | `node-a-server-1` |
 | mTLS Port | `8443` |
 | Setup Token | `dev-node-a-setup-token` (the `TSI_DX_NODE_BOOTSTRAP_TOKEN` from `.env.node-a`) |
@@ -220,6 +207,7 @@ Open `http://localhost:8083/init.html`
 | Field | Value |
 |---|---|
 | Node ID | `NODE-B-NORTH` |
+| Node role | **DP** (data processor). Permanent |
 | Public FQDN | `node-b-server-1` |
 | mTLS Port | `8443` |
 | Setup Token | `dev-node-b-setup-token` (the `TSI_DX_NODE_BOOTSTRAP_TOKEN` from `.env.node-b`) |
@@ -236,9 +224,11 @@ Generate self-signed certificates for each node. The Java backend requires priva
 
 ### 6.1 Node A Identity
 
+The registry lists each node's **EC P-256** transport public key, so generate EC keys (an RSA key cannot be listed).
+
 ```bash
-# Generate raw private key
-openssl genrsa -out node_a_raw.key 2048
+# Generate an EC P-256 private key
+openssl ecparam -name prime256v1 -genkey -noout -out node_a_raw.key
 
 # Convert to PKCS#8 (required by Java backend)
 openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt \
@@ -247,14 +237,14 @@ openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt \
 # Self-signed certificate - use node-a-server-1 as Common Name when prompted
 openssl req -new -x509 -key node_a.key -out node_a.crt -days 365
 
-# Convert to PEM registry format
+# Convert to PEM
 openssl x509 -in node_a.crt -out node_a.pem -outform PEM
 ```
 
 ### 6.2 Node B Identity
 
 ```bash
-openssl genrsa -out node_b_raw.key 2048
+openssl ecparam -name prime256v1 -genkey -noout -out node_b_raw.key
 
 openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt \
   -in node_b_raw.key -out node_b.key
@@ -278,35 +268,22 @@ Click **Activate** on each node to bind the cryptographic identity to the protoc
 
 ---
 
-## 7. Mutual Trust Exchange
+## 7. The registry (trust)
 
-Both nodes must pre-register each other's public key before the P2P handshake will succeed.
+There is no partner handshake. A node trusts the nodes in the signed registry and nothing else, so before the nodes can talk the registry must list **both of them with the public keys you just generated**. For a local run, a development helper in the test sources writes a registry, trust root and profile for you:
 
-### Phase 1 - Register Node B in Node A
+```bash
+cd examples/scripts
+mvn -q -f ../.. test-compile org.codehaus.mojo:exec-maven-plugin:3.2.0:java \
+  -Dexec.classpathScope=test -Dexec.mainClass=org.tsicoop.dxnode.devtools.DevRegistryTool \
+  -Dexec.args="$PWD/.state/registry NODE-A-SOUTH node-a-server-1:8443 /path/node_a.pem NODE-B-NORTH node-b-server-1:8443 /path/node_b.pem"
+```
 
-On Node A (`http://localhost:8082`): **Partner Nodes → Add Partner**
+(`02-identity-and-registry.sh` does steps 6 and 7 for you.) The helper's registry lists Node A as a DF whose declared processor is Node B, plus a placeholder CM, because a DF must name an intermediary. It is valid for 24 hours and is **not** the registry used in conformance. Re-run it to renew.
 
-| Field | Value |
-|---|---|
-| Node ID | `NODE-B-NORTH` |
-| Host | `node-b-server-1` |
-| Port | `8443` |
-| Public Key | Upload `node_b.pem` |
+Then in each console open **Registry** (the old Partner Nodes page) and click **Refresh now**, or wait for the next refresh. Both nodes should show a valid snapshot and list the other as `Active`. There is nothing to add by hand, and nothing to accept: the page is read-only.
 
-### Phase 2 - Register Node A in Node B
-
-On Node B (`http://localhost:8083`): **Partner Nodes → Add Partner**
-
-| Field | Value |
-|---|---|
-| Node ID | `NODE-A-SOUTH` |
-| Host | `node-a-server-1` |
-| Port | `8443` |
-| Public Key | Upload `node_a.pem` |
-
-> **Important:** Use port `8443` for both registrations - not `9443`. The FQDN stored here (`node-b-server-1:8443`) is used directly for container-to-container calls. Port `9443` only exists on the host, not inside Node B's container.
-
-> **Tip:** After registration, click **Sync Identity** on each partner entry. Status should change from `Pending` → `Active` on both nodes.
+> **If the other node never turns `Active`:** the Registry page shows why. Typical causes are a snapshot past its `valid_until`, a registry signed by a key that is not in the trust root, this node's id or role missing from or different in the registry, or a transport key in the registry that is not the one in the certificate you activated.
 
 ---
 
@@ -393,17 +370,26 @@ Click **Register Contract**. The contract is saved as Draft, owned by Node B.
 
 **JSON Schema Definition** (paste in Step 2 of the wizard):
 
+A data contract carries **data-leg messages**: `dpdp_ref` (the consent basis and an opaque subject token) and `payload` (your business fields). Describe `payload` in the schema; PII rules apply to the fields inside it.
+
 ```json
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
-  "required": ["applicant_id", "mobile", "product", "amount"],
+  "required": ["dpdp_ref", "payload"],
   "properties": {
-    "applicant_id": { "type": "string", "x-pii": true },
-    "mobile":       { "type": "string", "x-pii": true },
-    "product":      { "type": "string", "enum": ["loan", "credit_card", "insurance"] },
-    "amount":       { "type": "number" },
-    "pincode":      { "type": "string" }
+    "dpdp_ref": { "type": "object" },
+    "payload": {
+      "type": "object",
+      "required": ["applicant_id", "mobile", "product", "amount"],
+      "properties": {
+        "applicant_id": { "type": "string", "x-pii": true },
+        "mobile":       { "type": "string", "x-pii": true },
+        "product":      { "type": "string", "enum": ["loan", "credit_card", "insurance"] },
+        "amount":       { "type": "number" },
+        "pincode":      { "type": "string" }
+      }
+    }
   }
 }
 ```
@@ -428,12 +414,21 @@ Sample payload (save as `test_payload.json`):
 
 ```json
 {
-  "applicant_id": "A-1001",
-  "mobile": "9876543210",
-  "product": "loan",
-  "amount": 250000
+  "dpdp_ref": {
+    "basis": { "type": "CONSENT", "artefact_id": "pca_demo_0001" },
+    "subject_ref": { "scheme": "CM_TOKEN", "id": "sub_0123456789ab" },
+    "purpose_code": "LOAN_PROCESSING"
+  },
+  "payload": {
+    "applicant_id": "A-1001",
+    "mobile": "9876543210",
+    "product": "loan",
+    "amount": 250000
+  }
 }
 ```
+
+`subject_ref.id` must be a subject token (`sub_` and 12 to 64 hex digits), never a person's handle such as `ravi@bank.example`; a handle, an unknown scheme or a missing `dpdp_ref` is refused with `ERR_INVALID_REQUEST` or `ERR_BASIS_MISSING`.
 
 **Via curl:**
 
@@ -517,15 +512,24 @@ Click **Register Contract**. The `sync_responder_url` is stored locally on Node 
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
-  "required": ["customer_id", "mobile", "product"],
+  "required": ["dpdp_ref", "payload"],
   "properties": {
-    "customer_id": { "type": "string", "x-pii": true },
-    "mobile":      { "type": "string", "x-pii": true },
-    "product":     { "type": "string", "enum": ["loan", "credit_card", "insurance"] },
-    "pincode":     { "type": "string" }
+    "dpdp_ref": { "type": "object" },
+    "payload": {
+      "type": "object",
+      "required": ["customer_id", "mobile", "product"],
+      "properties": {
+        "customer_id": { "type": "string", "x-pii": true },
+        "mobile":      { "type": "string", "x-pii": true },
+        "product":     { "type": "string", "enum": ["loan", "credit_card", "insurance"] },
+        "pincode":     { "type": "string" }
+      }
+    }
   }
 }
 ```
+
+Optionally declare the shape of the reply in the contract's metadata as `response_schema`; a reply outside it is refused with `502 ERR_INVALID_RESPONSE`.
 
 In Step 3, assign PII rules for `customer_id` and `mobile`.
 
@@ -544,7 +548,9 @@ Node A → Data Contracts → `Loan Eligibility Check` (status: Invited) → **A
 Sample payload:
 
 ```json
-{ "customer_id": "C-001", "mobile": "9876543210", "product": "loan" }
+{ "dpdp_ref": { "basis": { "type": "CONSENT", "artefact_id": "pca_demo_0002" },
+                "subject_ref": { "scheme": "CM_TOKEN", "id": "sub_ba9876543210" }, "purpose_code": "ELIGIBILITY_CHECK" },
+  "payload": { "customer_id": "C-001", "mobile": "9876543210", "product": "loan" } }
 ```
 
 The governed response appears inline in the modal on success.
@@ -559,7 +565,7 @@ curl -s -X POST http://localhost:8082/api/client/dx \
   -d '{
     "_func": "execute_sync_request",
     "contract_id": "<uuid-of-sync-contract>",
-    "request_payload": { "customer_id": "C-001", "mobile": "9876543210", "product": "loan" },
+    "request_payload": { "dpdp_ref": { "basis": { "type": "CONSENT", "artefact_id": "pca_demo_0002" }, "subject_ref": { "scheme": "CM_TOKEN", "id": "sub_ba9876543210" }, "purpose_code": "ELIGIBILITY_CHECK" }, "payload": { "customer_id": "C-001", "mobile": "9876543210", "product": "loan" } },
     "idempotency_key": "test-001"
   }'
 ```
@@ -737,3 +743,19 @@ docker compose -p node-a logs -f database
 docker compose -p node-b logs -f server
 docker compose -p node-b logs -f database
 ```
+
+**The other node never becomes `Active` (v0.4)**
+
+Open **Registry** on the node. It shows the snapshot held, how long it is valid, why the last refresh was refused (bad signature, expired, older sequence number, wrong environment, invalid content) and the partner list.
+
+| Symptom | Likely cause |
+|---|---|
+| "No registry is configured" | `TSI_DX_NODE_REGISTRY_FILE`, `_REGISTRY_TRUST_ROOT` or `_PROFILE_DIR` not set, or the files are not mounted (`./stack.sh up` sets and mounts them) |
+| "Waiting for trust root and profile" in the server log | The files are not there yet. The node retries; run step 7 |
+| Refresh refused: `SNAPSHOT_SIGNATURE` | The registry was signed by a key that is not in the trust root file |
+| Refresh refused: `SNAPSHOT_STALE` | The new snapshot's sequence number is not greater than the one held |
+| Refresh refused: `SNAPSHOT_EXPIRED` | Past `valid_until` (24 hours at most). Re-issue it |
+| Refresh refused: `SNAPSHOT_ENVIRONMENT` | A `test` snapshot on a production node, or the reverse |
+| "initialised as DF but the registry lists it as DP" | The role chosen at setup differs from the registry's. The role cannot be changed; fix the registry or re-initialise on a fresh database |
+| "This node is not in the registry" | The registry has no entry with this node's id |
+| A peer listed but calls fail with `ERR_ROLE_NOT_PERMITTED` | The role policy does not allow that call, for example a processor the fiduciary did not declare |

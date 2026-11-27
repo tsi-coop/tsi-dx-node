@@ -66,9 +66,35 @@ public class DX implements Action {
                     OutputProcessor.send(res, 200, executeSyncRequest(appId, input));
                     break;
 
+                case "collect": {
+                    // Async arrivals for this application: oldest unacknowledged first, redelivered until acknowledged.
+                    long cursor = input.get("cursor") instanceof Number ? ((Number) input.get("cursor")).longValue() : 0L;
+                    int limit = input.get("limit") instanceof Number ? ((Number) input.get("limit")).intValue() : 0;
+                    OutputProcessor.send(res, 200, org.tsicoop.dxnode.inbound.Arrivals.collect(appId, cursor, limit));
+                    break;
+                }
+
+                case "acknowledge": {
+                    // By arrival_seq only. An id that is not this application's, or already acknowledged, changes nothing.
+                    java.util.List<Long> ids = new java.util.ArrayList<>();
+                    Object raw = input.get("arrival_seqs");
+                    if (!(raw instanceof JSONArray)) throw new IllegalArgumentException("arrival_seqs (an array of numbers) is required.");
+                    for (Object o : (JSONArray) raw) {
+                        if (!(o instanceof Number)) throw new IllegalArgumentException("arrival_seqs must hold numbers only.");
+                        ids.add(((Number) o).longValue());
+                    }
+                    JSONObject ack = new JSONObject();
+                    ack.put("acknowledged", org.tsicoop.dxnode.inbound.Arrivals.acknowledge(appId, ids));
+                    OutputProcessor.send(res, 200, ack);
+                    break;
+                }
+
                 default:
                     OutputProcessor.errorResponse(res, 400, "Bad Request", "Unknown client function: " + func, req.getRequestURI());
             }
+        } catch (org.tsicoop.dxnode.framework.InvalidReplyException ire) {
+            // C7: the reply broke the contract's response schema. The message starts with ERR_INVALID_RESPONSE.
+            OutputProcessor.errorResponse(res, 502, "Bad Gateway", ire.getMessage(), req.getRequestURI());
         } catch (SecurityException se) {
             OutputProcessor.errorResponse(res, 403, "Access Denied", se.getMessage(), req.getRequestURI());
         } catch (IllegalArgumentException iae) {

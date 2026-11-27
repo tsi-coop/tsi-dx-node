@@ -1,3 +1,5 @@
+> **Superseded by [v0.4-dpdp-interop-reference-node.md](v0.4-dpdp-interop-reference-node.md).** The CEF channel this plan describes shipped in 0.3.0 and was removed in 0.4.0. Kept as history.
+
 # Plan: Consent and Erasure as a Separate Channel
 
 Status: Steps 1 to 7 implemented and tested on two local nodes (see sections 13 and 14). The CMS pilot (step 8) remains. No change to the transfer engines. No change to data-transfer validation.
