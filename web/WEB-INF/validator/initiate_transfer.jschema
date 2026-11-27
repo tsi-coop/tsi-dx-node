@@ -21,11 +21,18 @@
     "file_name": {
       "type": "string",
       "minLength": 1,
-      "examples": ["weekly_loan_applications.json"]
+      "examples": [
+        "weekly_loan_applications.json"
+      ]
     },
     "file_size": {
       "type": "integer",
       "minimum": 0
+    },
+    "trace_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+      "description": "Optional trace id. Every node records the same id; if omitted the node makes one."
     }
   },
   "additionalProperties": false

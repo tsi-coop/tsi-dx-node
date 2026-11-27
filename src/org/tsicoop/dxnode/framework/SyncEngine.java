@@ -1,5 +1,9 @@
 package org.tsicoop.dxnode.framework;
 
+import org.tsicoop.dxnode.delivery.Deadline;
+import org.tsicoop.dxnode.delivery.DeadlineExceededException;
+import org.tsicoop.dxnode.delivery.Trace;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.json.simple.JSONObject;
@@ -61,7 +65,24 @@ public class SyncEngine {
      * @return JSONObject with success, response_payload, duration_ms
      */
     public JSONObject executeSyncRequest(UUID contractId, JSONObject requestPayload, String idempotencyKey) throws Exception {
+        return executeSyncRequest(contractId, requestPayload, idempotencyKey, null, null);
+    }
+
+    /**
+     * As above, with the two things a nested call passes on (C9).
+     *
+     * @param traceId    the trace id of the piece of work, or null to start a new trace. It goes in the node's request body
+     *                   and onto both nodes' audit records, so every hop carries the same id
+     * @param deadlineMs what is left of the time budget when this call is made, or null for no budget beyond the contract's
+     *                   own timeout. The call's timeout is the smaller of the two, so a relay that forwards late cannot run
+     *                   past the original caller's deadline
+     * @throws DeadlineExceededException when no budget is left, or the budget (not the contract) cut the call short
+     */
+    public JSONObject executeSyncRequest(UUID contractId, JSONObject requestPayload, String idempotencyKey,
+                                         String traceId, Long deadlineMs) throws Exception {
         long startTime = System.currentTimeMillis();
+        final String trace = Trace.orNew(traceId);
+        final Deadline deadline = deadlineMs == null ? null : Deadline.afterMillis(deadlineMs);
 
         // 1. Load contract - validates interaction_type = 'sync' and status = 'Active'
         JSONObject contract   = loadSyncContract(contractId);
@@ -106,6 +127,12 @@ public class SyncEngine {
             }
         }
 
+        if (deadline != null && deadline.exhausted()) {
+            persistSyncAuditLog(contractId, idempotencyKey, governedRequest, null, senderNodeId, receiverNodeId,
+                    System.currentTimeMillis() - startTime, "TIMEOUT", "Deadline exhausted before the call was made", trace);
+            throw new DeadlineExceededException("no time budget is left to call " + receiverNodeId + ".");
+        }
+
         // 3b. Circuit breaker check for this (partner, service): fail fast if this service has been failing on that partner.
         //     After the cooldown one trial call is let through.
         final String bPartner = receiverNodeId, bService = contractId.toString();
@@ -124,6 +151,11 @@ public class SyncEngine {
         p2pPayload.put("idempotency_key",  idempotencyKey);
         p2pPayload.put("sender_node_id",   senderNodeId);
         p2pPayload.put("request_payload",  governedRequest);
+        // C9: in the node's own body (covered by the peer signature), never in the DPDP envelope. The budget is what the
+        // receiver may use, as milliseconds remaining, because nodes do not share a clock.
+        final long callTimeoutMs = deadline == null ? timeoutMs : deadline.clamp(timeoutMs);
+        p2pPayload.put("trace_id",         trace);
+        p2pPayload.put("budget_ms",        callTimeoutMs);
 
         String targetUrl = org.tsicoop.dxnode.runtime.RuntimeHolder.peerBaseUrl(partnerFqdn) + "/api/admin/transfers";
 
@@ -139,7 +171,7 @@ public class SyncEngine {
                     .header("Content-Type", "application/json")
                     .header("X-DX-P2P-HANDSHAKE", P2P_HANDSHAKE_TOKEN)
                     .header("X-DX-FUNCTION", "receive_sync_request")
-                    .timeout(Duration.ofMillis(timeoutMs))
+                    .timeout(Duration.ofMillis(callTimeoutMs))
                     .POST(HttpRequest.BodyPublishers.ofString(p2pPayload.toJSONString())),
                     p2pPayload.toJSONString(), receiverNodeId)
                     .build();
@@ -179,6 +211,12 @@ public class SyncEngine {
                 logStatus   = "ERROR";
                 breaker.onAnswered(bPartner, bService); reported = true;
                 throw new InvalidReplyException("the partner's responder replied outside the contract's response schema");
+            } else if (response.statusCode() == 504 && response.body() != null && response.body().contains(DeadlineExceededException.CODE)) {
+                // The partner's responder ran past the time budget this call carried: the budget, not the service, was the limit.
+                errorDetail = "Partner responded HTTP 504: " + response.body();
+                logStatus   = "TIMEOUT";
+                breaker.onInconclusive(bPartner, bService); reported = true;
+                throw new DeadlineExceededException("the partner's responder ran past the deadline of this call.");
             } else {
                 errorDetail = "Partner responded HTTP " + response.statusCode() + ": " + response.body();
                 logStatus   = "ERROR";
@@ -192,8 +230,15 @@ public class SyncEngine {
 
         } catch (HttpTimeoutException e) {
             logStatus   = "TIMEOUT";
-            errorDetail = "Request timed out after " + timeoutMs + "ms";
-            breaker.onFailure(bPartner, bService); reported = true;
+            errorDetail = "Request timed out after " + callTimeoutMs + "ms";
+            reported = true;
+            if (deadline != null && deadline.limits(timeoutMs)) {
+                // The caller's budget, not the contract's timeout, ended the call: that says nothing about the service.
+                breaker.onInconclusive(bPartner, bService);
+                errorDetail = "Deadline reached after " + callTimeoutMs + "ms (the contract allows " + timeoutMs + "ms)";
+                throw new DeadlineExceededException(errorDetail);
+            }
+            breaker.onFailure(bPartner, bService);
             throw e;
         } catch (java.io.IOException e) {
             // No answer at all (connection refused or reset, DNS failure): the service is unreachable.
@@ -206,7 +251,7 @@ public class SyncEngine {
             // 7. Write sync_audit_log entry regardless of outcome
             long duration = System.currentTimeMillis() - startTime;
             persistSyncAuditLog(contractId, idempotencyKey, governedRequest, governedResponse,
-                    senderNodeId, receiverNodeId, duration, logStatus, errorDetail);
+                    senderNodeId, receiverNodeId, duration, logStatus, errorDetail, trace);
         }
 
         // 8. Return governed response to caller
@@ -214,6 +259,7 @@ public class SyncEngine {
         result.put("success",          true);
         result.put("response_payload", governedResponse);
         result.put("duration_ms",      System.currentTimeMillis() - startTime);
+        result.put("trace_id",         trace);
         return result;
     }
 
@@ -245,6 +291,18 @@ public class SyncEngine {
         UUID contractId = UUID.fromString(contractIdStr);
         long startTime  = System.currentTimeMillis();
 
+        // C9: the caller's trace id and the budget it left us (milliseconds remaining), from the node's own body.
+        final String trace;
+        final Deadline deadline;
+        try {
+            trace = Trace.orNew(input.get("trace_id"));
+            Long budget = Deadline.parseBudget(input.get("budget_ms"));
+            deadline = budget == null ? null : Deadline.afterMillis(budget);
+        } catch (IllegalArgumentException bad) {
+            OutputProcessor.errorResponse(res, 400, "Bad Request", bad.getMessage(), req.getRequestURI());
+            return;
+        }
+
         // 1. Load contract - validates interaction_type = 'sync' and status = 'Active'
         JSONObject contract    = loadSyncContractReceiver(contractId, senderNodeId);
         String receiverNodeId  = (String) contract.get("local_node_id");
@@ -259,7 +317,7 @@ public class SyncEngine {
 
         if (responderUrl == null || responderUrl.isEmpty()) {
             persistSyncAuditLog(contractId, idempotencyKey, null, null, senderNodeId, receiverNodeId,
-                    System.currentTimeMillis() - startTime, "ERROR", "sync_responder_url is not configured for this contract");
+                    System.currentTimeMillis() - startTime, "ERROR", "sync_responder_url is not configured for this contract", trace);
             OutputProcessor.errorResponse(res, 503, "Misconfigured Contract",
                     "sync_responder_url is not configured for this contract.", req.getRequestURI());
             return;
@@ -268,12 +326,13 @@ public class SyncEngine {
         // 2. Nonce anti-replay check - insert or reject
         if (!claimNonce(nonce, contractId, idempotencyKey, timeoutMs)) {
             persistSyncAuditLog(contractId, idempotencyKey, null, null,
-                    senderNodeId, receiverNodeId, 0L, "ERROR", "Replay: nonce already consumed");
+                    senderNodeId, receiverNodeId, 0L, "ERROR", "Replay: nonce already consumed", trace);
             OutputProcessor.errorResponse(res, 403, "Forbidden",
                     "Replay Protection: nonce already consumed.", req.getRequestURI());
             return;
         }
 
+        long forwardTimeoutUsed = timeoutMs;   // what the responder was actually given; set when the request is forwarded
         JSONObject governedRequest  = null;
         JSONObject governedResponse = null;
         String logStatus  = "ERROR";
@@ -293,15 +352,27 @@ public class SyncEngine {
             }
             governedRequest = rawRequest;
 
-            // 4. Forward governed payload to the partner's internal responder service
+            // 4. Forward governed payload to the partner's internal responder service, within the caller's budget.
+            if (deadline != null && deadline.exhausted()) {
+                errorDetail = DeadlineExceededException.CODE + ": no time budget was left to call the responder.";
+                logStatus   = "TIMEOUT";
+                OutputProcessor.errorResponse(res, 504, "Gateway Timeout", errorDetail, req.getRequestURI());
+                return;
+            }
+            final long forwardTimeoutMs = deadline == null ? timeoutMs : deadline.clamp(timeoutMs);
+            forwardTimeoutUsed = forwardTimeoutMs;
             HttpClient internalClient = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofMillis(timeoutMs))
+                    .connectTimeout(Duration.ofMillis(forwardTimeoutMs))
                     .build();
 
+            // The responder is told the trace and how long it has (milliseconds). An application that makes a nested call
+            // passes both on (Client API trace_id and deadline_ms), so the nested call shares this budget.
             HttpRequest forwardRequest = HttpRequest.newBuilder()
                     .uri(URI.create(responderUrl))
                     .header("Content-Type", "application/json")
-                    .timeout(Duration.ofMillis(timeoutMs))
+                    .header("X-DX-Trace-Id", trace)
+                    .header("X-DX-Deadline-Ms", Long.toString(forwardTimeoutMs))
+                    .timeout(Duration.ofMillis(forwardTimeoutMs))
                     .POST(HttpRequest.BodyPublishers.ofString(governedRequest.toJSONString()))
                     .build();
 
@@ -341,13 +412,15 @@ public class SyncEngine {
 
         } catch (HttpTimeoutException e) {
             logStatus   = "TIMEOUT";
-            errorDetail = "Responder timed out after " + timeoutMs + "ms";
+            boolean byDeadline = forwardTimeoutUsed < timeoutMs;
+            errorDetail = (byDeadline ? DeadlineExceededException.CODE + ": " : "") + "Responder timed out after "
+                    + forwardTimeoutUsed + "ms" + (byDeadline ? " (the caller's deadline; the contract allows " + timeoutMs + "ms)" : "");
             OutputProcessor.errorResponse(res, 504, "Gateway Timeout", errorDetail, req.getRequestURI());
         } finally {
             // 7. Write sync_audit_log on receiver side
             long duration = System.currentTimeMillis() - startTime;
             persistSyncAuditLog(contractId, idempotencyKey, governedRequest, governedResponse,
-                    senderNodeId, receiverNodeId, duration, logStatus, errorDetail);
+                    senderNodeId, receiverNodeId, duration, logStatus, errorDetail, trace);
         }
     }
 
@@ -513,15 +586,15 @@ public class SyncEngine {
     private void persistSyncAuditLog(UUID contractId, String idempotencyKey,
                                      JSONObject request, JSONObject response,
                                      String senderNodeId, String receiverNodeId,
-                                     long durationMs, String status, String errorDetail) {
+                                     long durationMs, String status, String errorDetail, String traceId) {
         Connection conn = null; PreparedStatement pstmt = null; PoolDB pool = null;
         try {
             pool = new PoolDB();
             conn = pool.getConnection();
             String sql = "INSERT INTO sync_audit_log " +
                          "(contract_id, idempotency_key, request_payload, response_payload, " +
-                         "sender_node_id, receiver_node_id, duration_ms, status, error_detail) " +
-                         "VALUES (?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?)";
+                         "sender_node_id, receiver_node_id, duration_ms, status, error_detail, trace_id) " +
+                         "VALUES (?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?, ?)";
             pstmt = conn.prepareStatement(sql);
             pstmt.setObject(1, contractId);
             pstmt.setString(2, idempotencyKey);
@@ -532,6 +605,7 @@ public class SyncEngine {
             pstmt.setLong(7, durationMs);
             pstmt.setString(8, status);
             pstmt.setString(9, errorDetail);
+            pstmt.setString(10, traceId);
             pstmt.executeUpdate();
         } catch (Exception e) {
             System.err.println("[SyncEngine] Audit log write failed: " + e.getMessage());

@@ -184,6 +184,10 @@
                     </div>
                     <table class="w-full text-left text-xs"><tbody id="breaker-body" class="divide-y divide-amber-100"></tbody></table>
                 </div>
+                <div id="trace-filter-note" class="hidden px-6 py-2 bg-blue-50 border-b border-blue-100 text-[10px] text-blue-800 font-bold uppercase tracking-widest flex items-center justify-between">
+                    <span>Showing trace <span id="trace-filter-value" class="font-mono normal-case"></span> on this node</span>
+                    <button onclick="clearTraceFilter()" class="px-2 py-1 bg-white border border-blue-200 rounded text-[9px] hover:bg-blue-100">Show all</button>
+                </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
                         <thead>
@@ -191,6 +195,7 @@
                                 <th class="px-6 py-4">Timestamp</th>
                                 <th class="px-6 py-4">Counterparty</th>
                                 <th class="px-6 py-4">Contract</th>
+                                <th class="px-6 py-4" title="The same id is on every hop of one piece of work, on both nodes">Trace</th>
                                 <th class="px-6 py-4">Duration</th>
                                 <th class="px-6 py-4">Status</th>
                                 <th class="px-6 py-4 text-right">Inspect</th>
@@ -372,7 +377,7 @@
                     <td class="px-6 py-4 text-xs font-mono text-slate-500">${a.arrival_seq}</td>
                     <td class="px-6 py-4 text-[10px] font-bold text-slate-600">${formatTimestamp(a.received_at)}</td>
                     <td class="px-6 py-4 text-xs font-bold text-slate-900">${esc(a.app_name)}</td>
-                    <td class="px-6 py-4 text-xs text-slate-600">${esc(a.contract_name)}<div class="text-[10px] font-mono text-slate-400">${esc(a.file_name)} (${a.file_size_bytes} B)</div></td>
+                    <td class="px-6 py-4 text-xs text-slate-600">${esc(a.contract_name)}<div class="text-[10px] font-mono text-slate-400">${esc(a.file_name)} (${a.file_size_bytes} B)</div>${a.trace_id ? `<div class="text-[9px] font-mono text-slate-400">trace ${esc(a.trace_id)}</div>` : ''}</td>
                     <td class="px-6 py-4 text-xs font-bold text-slate-700 uppercase">${esc(a.sender_node_id)}</td>
                     <td class="px-6 py-4 text-[10px] font-black uppercase ${acked ? 'text-green-600' : 'text-orange-500'}">${acked ? 'Acknowledged' : 'Waiting'}</td>
                     <td class="px-6 py-4 text-[10px] font-black uppercase ${hookColor}">${hook}</td>`;
@@ -430,7 +435,7 @@
                         ? `<button onclick="resendTransfer('${t.transfer_id}')" class="mr-2 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-[9px] font-black uppercase hover:bg-blue-700 transition-all" title="Send it again with a fresh set of tries">Resend</button>` : '';
 
                     row.innerHTML = `
-                        <td class="px-6 py-4 font-mono text-[10px] text-slate-500">${t.transfer_id.substring(0,8)}...</td>
+                        <td class="px-6 py-4 font-mono text-[10px] text-slate-500">${t.transfer_id.substring(0,8)}...${t.trace_id ? `<div class="text-[9px] text-slate-400 max-w-[9rem] truncate" title="trace ${esc(t.trace_id)}">trace ${esc(t.trace_id)}</div>` : ''}</td>
                         <td class="px-6 py-4 text-[10px] font-bold text-slate-600">${formatTimestamp(t.start_time)}</td>
                         <td class="px-6 py-4 font-bold text-slate-900 uppercase text-xs">${t.peer_node_id}</td>
                         <td class="px-6 py-4 font-medium text-slate-600 text-xs">${t.file_name}</td>
@@ -565,6 +570,11 @@
             if (hint) hint.innerText = contract ? `Receiver: ${contract.receiver_node_id}` : '';
         }
 
+        // Show only the sync calls of one trace: click a trace id to follow one piece of work, clear to see all.
+        let traceFilterValue = '';
+        function filterTrace(id) { traceFilterValue = id; fetchSyncCalls(); }
+        function clearTraceFilter() { traceFilterValue = ''; fetchSyncCalls(); }
+
         async function fetchBreakers() {
             const res = await callApi(API, { _func: "list_breakers" });
             const rows = Array.isArray(res) ? res : (res && res.data ? res.data : []);
@@ -594,7 +604,9 @@
         async function fetchSyncCalls() {
             showLane('sync');
             fetchBreakers();
-            const res = await callApi(API, { _func: "list_sync_audit_logs" });
+            const res = await callApi(API, traceFilterValue ? { _func: "list_sync_audit_logs", trace_id: traceFilterValue } : { _func: "list_sync_audit_logs" });
+            document.getElementById('trace-filter-note').classList.toggle('hidden', !traceFilterValue);
+            document.getElementById('trace-filter-value').innerText = traceFilterValue || '';
             const tbody = document.getElementById('sync-calls-body');
             tbody.innerHTML = '';
             syncLogsData = Array.isArray(res) ? res : (res && res.data ? res.data : []);
@@ -607,6 +619,7 @@
                         <td class="px-6 py-4 text-[10px] font-bold text-slate-600">${formatTimestamp(l.timestamp)}</td>
                         <td class="px-6 py-4 font-bold text-slate-900 uppercase text-xs">${l.counterparty_node_id || '---'}</td>
                         <td class="px-6 py-4 text-xs text-slate-600">${l.contract_name || (l.contract_id ? l.contract_id.substring(0, 8) + '...' : '---')}</td>
+                        <td class="px-6 py-4 text-[10px] font-mono text-slate-500 max-w-[10rem] truncate" title="${esc(l.trace_id || '')}">${l.trace_id ? `<a href="#" onclick="filterTrace('${esc(l.trace_id)}'); return false;" class="hover:text-blue-600 underline decoration-dotted">${esc(l.trace_id)}</a>` : '---'}</td>
                         <td class="px-6 py-4 text-xs font-mono text-slate-700">${l.duration_ms} ms</td>
                         <td class="px-6 py-4 text-[10px] font-bold ${statusColor} uppercase">${l.status}</td>
                         <td class="px-6 py-4 text-right"><button onclick="viewSyncLog(${idx})" class="px-3 py-1.5 bg-slate-100 text-slate-600 rounded-lg text-[9px] font-black uppercase hover:bg-slate-200 transition-all">Inspect</button></td>
@@ -615,7 +628,7 @@
                 });
             } else {
                 const row = document.createElement('tr');
-                row.innerHTML = `<td colspan="6" class="px-6 py-24 text-center"><p class="text-[10px] text-slate-400 font-black uppercase italic tracking-widest">No sync call records found</p></td>`;
+                row.innerHTML = `<td colspan="7" class="px-6 py-24 text-center"><p class="text-[10px] text-slate-400 font-black uppercase italic tracking-widest">No sync call records found</p></td>`;
                 tbody.appendChild(row);
             }
         }

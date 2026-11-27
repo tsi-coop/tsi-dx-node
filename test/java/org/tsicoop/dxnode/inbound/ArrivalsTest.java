@@ -262,4 +262,21 @@ class ArrivalsTest {
         assertEquals(3600, Arrivals.backoffSeconds(5));
         assertEquals(3600, Arrivals.backoffSeconds(7));
     }
+
+    /** UT-REL-09 (async): the sender's trace id reaches the application on collect and in the webhook notice. */
+    @Test
+    void traceId_travelsToTheApplication_onCollect_andInTheWebhook() throws Exception {
+        Hook h = new Hook();
+        try {
+            webhook(appA, h.url(), "s3cret");
+            UUID t = UUID.randomUUID();
+            Arrivals.record(t, CONTRACT, "sender-node", "a.json", 100, "trace-7731");
+            Arrivals.record(UUID.randomUUID(), CONTRACT, "sender-node", "b.json", 100);          // no trace given
+            JSONArray got = (JSONArray) Arrivals.collect(appA, 0, 10).get("arrivals");
+            assertEquals("trace-7731", ((JSONObject) got.get(0)).get("trace_id"));
+            assertNull(((JSONObject) got.get(1)).get("trace_id"));
+            Arrivals.dispatchDue(http);
+            assertTrue(h.bodies.stream().anyMatch(b -> b.contains("\"trace_id\":\"trace-7731\"")), h.bodies.toString());
+        } finally { h.stop(); }
+    }
 }

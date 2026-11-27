@@ -28,6 +28,17 @@
       "type": "string",
       "description": "Optional caller-supplied key for idempotency. Re-submitting with the same key avoids duplicate downstream effects.",
       "maxLength": 255
+    },
+    "trace_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+      "description": "Optional trace id of the piece of work. Every hop records the same id. Pass on the one your responder received (X-DX-Trace-Id)."
+    },
+    "deadline_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 600000,
+      "description": "Optional: what is left of your time budget, in milliseconds. The call's timeout is the smaller of this and the contract's. Pass on the one your responder received (X-DX-Deadline-Ms)."
     }
   },
   "additionalProperties": false

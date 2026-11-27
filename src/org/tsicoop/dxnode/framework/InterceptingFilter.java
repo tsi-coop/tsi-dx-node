@@ -13,6 +13,9 @@ import java.util.*;
  */
 public class InterceptingFilter implements Filter {
 
+    /** Request attribute: the node clock (milliseconds) when the request arrived. Read by the Client API for time budgets. */
+    public static final String ATTR_RECEIVED_MS = "dx.received_ms";
+
     private static final String URL_DELIMITER = "/";
     private static final String ADMIN_URI = "admin";
     private static final String CLIENT_URI = "client";
@@ -46,6 +49,9 @@ public class InterceptingFilter implements Filter {
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain) throws IOException, ServletException {
         HttpServletRequest req = (HttpServletRequest) request;
         HttpServletResponse res = (HttpServletResponse) response;
+        // When the request arrived, before authentication and parsing. A time budget (C9) counts from here, so the node's own
+        // processing (an API key check can take a good fraction of a second) is not given back to the caller.
+        req.setAttribute(ATTR_RECEIVED_MS, NodeClock.millis());
         String method = req.getMethod();
         String servletPath = req.getServletPath();
         String classname = null;

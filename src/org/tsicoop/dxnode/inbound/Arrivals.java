@@ -47,12 +47,17 @@ public final class Arrivals {
      * same transfer: nothing is added twice.
      */
     public static int record(UUID transferId, UUID contractId, String senderNodeId, String fileName, long sizeBytes) throws SQLException {
+        return record(transferId, contractId, senderNodeId, fileName, sizeBytes, null);
+    }
+
+    /** As above; {@code traceId} (C9) is the sender's trace id, passed on to the application so it can continue the trace. */
+    public static int record(UUID transferId, UUID contractId, String senderNodeId, String fileName, long sizeBytes, String traceId) throws SQLException {
         PoolDB pool = new PoolDB(); Connection c = null; PreparedStatement ps = null;
         try {
             c = pool.getConnection();
             ps = c.prepareStatement(
-                "INSERT INTO app_arrivals (app_id, transfer_id, contract_id, sender_node_id, file_name, file_size_bytes, received_at, webhook_status) " +
-                "SELECT ac.app_id, ?, ?, ?, ?, ?, ?, CASE WHEN a.webhook_url IS NULL OR a.webhook_url = '' THEN 'None' ELSE 'Pending' END " +
+                "INSERT INTO app_arrivals (app_id, transfer_id, contract_id, sender_node_id, file_name, file_size_bytes, received_at, trace_id, webhook_status) " +
+                "SELECT ac.app_id, ?, ?, ?, ?, ?, ?, ?, CASE WHEN a.webhook_url IS NULL OR a.webhook_url = '' THEN 'None' ELSE 'Pending' END " +
                 "FROM app_contracts ac JOIN apps a ON a.id = ac.app_id " +
                 "WHERE ac.contract_id = ? AND a.status = 'ACTIVE' " +
                 "ON CONFLICT (app_id, transfer_id) DO NOTHING");
@@ -62,7 +67,8 @@ public final class Arrivals {
             ps.setString(4, fileName);
             ps.setLong(5, sizeBytes);
             ps.setTimestamp(6, NodeClock.timestamp());
-            ps.setObject(7, contractId);
+            ps.setString(7, traceId);
+            ps.setObject(8, contractId);
             return ps.executeUpdate();
         } finally { pool.cleanup(null, ps, c); }
     }
@@ -81,7 +87,7 @@ public final class Arrivals {
             c = pool.getConnection();
             ps = c.prepareStatement(
                 "SELECT a.arrival_seq, a.transfer_id, a.contract_id, d.name AS contract_name, a.sender_node_id, a.file_name, " +
-                "a.file_size_bytes, a.received_at FROM app_arrivals a JOIN data_contracts d ON d.contract_id = a.contract_id " +
+                "a.file_size_bytes, a.received_at, a.trace_id FROM app_arrivals a JOIN data_contracts d ON d.contract_id = a.contract_id " +
                 "WHERE a.app_id = ? AND a.acknowledged_at IS NULL AND a.arrival_seq > ? ORDER BY a.arrival_seq ASC LIMIT ?");
             ps.setObject(1, appId); ps.setLong(2, cursor); ps.setInt(3, n);
             rs = ps.executeQuery();
@@ -95,6 +101,7 @@ public final class Arrivals {
                 o.put("file_name", rs.getString("file_name"));
                 o.put("file_size_bytes", rs.getLong("file_size_bytes"));
                 o.put("received_at", rs.getTimestamp("received_at").toInstant().toString());
+                o.put("trace_id", rs.getString("trace_id"));
                 arr.add(o);
                 last = rs.getLong("arrival_seq");
             }
@@ -142,7 +149,7 @@ public final class Arrivals {
         try {
             c = pool.getConnection();
             ps = c.prepareStatement(
-                "SELECT a.arrival_seq, a.transfer_id, a.contract_id, a.sender_node_id, a.file_name, a.file_size_bytes, a.received_at, " +
+                "SELECT a.arrival_seq, a.transfer_id, a.contract_id, a.sender_node_id, a.file_name, a.file_size_bytes, a.received_at, a.trace_id, " +
                 "a.webhook_attempts, p.webhook_url, p.webhook_secret FROM app_arrivals a JOIN apps p ON p.id = a.app_id " +
                 "WHERE a.webhook_status = 'Pending' AND a.acknowledged_at IS NULL AND (a.webhook_next_attempt_at IS NULL OR a.webhook_next_attempt_at <= ?) " +
                 "ORDER BY a.arrival_seq ASC LIMIT 50");
@@ -158,6 +165,7 @@ public final class Arrivals {
                 body.put("file_name", rs.getString("file_name"));
                 body.put("file_size_bytes", rs.getLong("file_size_bytes"));
                 body.put("received_at", rs.getTimestamp("received_at").toInstant().toString());
+                body.put("trace_id", rs.getString("trace_id"));
                 due.add(new Object[]{rs.getLong("arrival_seq"), rs.getInt("webhook_attempts"), rs.getString("webhook_url"), rs.getString("webhook_secret"), body.toJSONString()});
             }
         } finally { pool.cleanup(rs, ps, c); }

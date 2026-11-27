@@ -359,6 +359,12 @@ A governed request/response call between two nodes, answered within a timeout. "
 | Circuit open for that service on that partner | `503`, immediately, no network call |
 | Partner unreachable, timed out, or answered with a server error | error; audited and counted toward that service's breaker. A refusal (`4xx`) or a reply that breaks the contract is audited but does not count |
 
+### 7.y Trace and deadline across nested calls (C9)
+
+A piece of work that spans several calls carries one **trace id** and one **time budget**. Both travel in the node's own request body (covered by the peer signature), never in the DPDP envelope or a `DPDP-*` header. The trace id is copied onto every node's audit record (`sync_audit_log`, transfers, arrivals, the final-failure event), so it is the same on every hop on both nodes. The budget travels as the milliseconds **remaining** when a node sends, because nodes do not share a clock; each node turns what it receives into its own absolute deadline. A call's timeout is the smaller of the contract's timeout and what is left, less a 100 ms return margin, and with nothing left nothing is sent (`504 ERR_DEADLINE_EXCEEDED`, a node-only code).
+
+The node tells the responder behind a contract the trace id and its budget in two internal headers (`X-DX-Trace-Id`, `X-DX-Deadline-Ms`). An application that makes a nested call through its own node passes them on as `trace_id` and `deadline_ms` on `execute_sync_request`, so a relay that waits or forwards on a timeout of its own cannot run past the original caller's deadline. Propagation is explicit because a node cannot know that a call made by an application belongs to the call that reached it. A call ended by the caller's deadline rather than by the contract's own timeout is not held against the service's circuit breaker.
+
 ### 7.x Replies are checked (C7)
 
 The reply to a sync request is validated on **both** nodes against the response schema the contract declares in `metadata.response_schema`. The receiver checks its responder's raw reply before L2 changes anything; a reply outside the schema is refused with `502` and `ERR_INVALID_RESPONSE`. The caller checks again what it received, so it does not trust the receiver; there, the rules of fields the contract anonymises are lifted because L2 has already changed them. The check only reads the reply: a signed artefact in it passes unchanged. A contract with no response schema is not checked, and a schema the node cannot apply fails closed. A bad reply is a refusal, not an outage, so it does not count towards the circuit breaker.
@@ -480,7 +486,7 @@ Full checklist: [Security Hardening Guide](../guides/security-hardening-guide.md
 | Shared state for scale-out | Required before running more than one node process per database |
 | Archive tier for retention | Retention deletes; the console's archive fields are not backed by a job |
 | Longer or cross-node idempotency | Only if callers need windows beyond 24 hours |
-| Deadline and trace propagation, responder authentication, audit export and test mode | Phase 2 of the v0.4 plan (C9 to C12) |
+| Responder authentication, audit export and test mode | Phase 2 of the v0.4 plan (C10 to C12) |
 | OpenAPI description of the Client API | None published |
 
 ## 14. Code map
@@ -497,6 +503,7 @@ Full checklist: [Security Hardening Guide](../guides/security-hardening-guide.md
 | Artefact layer | `artefact/*` (JCS, JWS, JWK, key store, claims) |
 | Inbound delivery | `inbound/Arrivals`, `inbound/ArrivalDispatcher`, `api/client/DX` (`collect`, `acknowledge`) |
 | Time | `framework/NodeClock` |
+| Trace and deadline | `delivery/Trace`, `delivery/Deadline`, `delivery/DeadlineExceededException`, used by `framework/SyncEngine` and the transfer paths; `db/08_trace.sql` |
 | Contracts, participants | `api/admin/DataContract` |
 | Async delivery, governance, retry, resend, maintenance | `framework/TransferEngine`, `delivery/RetryPolicy`, `framework/AuditEvents`, `api/admin/DXManager` (inbound) |
 | Sync delivery | `framework/SyncEngine` |

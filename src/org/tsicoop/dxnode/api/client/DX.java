@@ -63,7 +63,7 @@ public class DX implements Action {
                     break;
 
                 case "execute_sync_request":
-                    OutputProcessor.send(res, 200, executeSyncRequest(appId, input));
+                    OutputProcessor.send(res, 200, executeSyncRequest(appId, input, req));
                     break;
 
                 case "resend_transfer": {
@@ -100,6 +100,9 @@ public class DX implements Action {
                 default:
                     OutputProcessor.errorResponse(res, 400, "Bad Request", "Unknown client function: " + func, req.getRequestURI());
             }
+        } catch (org.tsicoop.dxnode.delivery.DeadlineExceededException dee) {
+            // C9: the time budget ran out. The message starts with ERR_DEADLINE_EXCEEDED.
+            OutputProcessor.errorResponse(res, 504, "Gateway Timeout", dee.getMessage(), req.getRequestURI());
         } catch (org.tsicoop.dxnode.delivery.CircuitBreaker.OpenException coe) {
             // C8: this service has been failing on that partner; calls fail fast until the cooldown passes
             OutputProcessor.errorResponse(res, 503, "Service Unavailable", coe.getMessage(), req.getRequestURI());
@@ -190,8 +193,8 @@ public class DX implements Action {
             // 4. Register the Transfer Lifecycle
             UUID tid = UUID.randomUUID();
             String insertSql = "INSERT INTO data_transfers (transfer_id, contract_id, sender_node_id, receiver_node_id, " +
-                               "file_name, file_size_bytes, file_checksum, sequence_number, message_timestamp, status, start_time) " +
-                               "VALUES (?, ?, ?, ?, ?, ?, 'API_BASE64_INGEST', 0, NOW(), 'Pending', NOW())";
+                               "file_name, file_size_bytes, file_checksum, sequence_number, message_timestamp, status, start_time, trace_id) " +
+                               "VALUES (?, ?, ?, ?, ?, ?, 'API_BASE64_INGEST', 0, NOW(), 'Pending', NOW(), ?)";
             
             pstmt = conn.prepareStatement(insertSql);
             pstmt.setObject(1, tid);
@@ -200,6 +203,8 @@ public class DX implements Action {
             pstmt.setString(4, receiverId);
             pstmt.setString(5, fileName);
             pstmt.setLong(6, (long) fileBytes.length);
+            final String traceId = org.tsicoop.dxnode.delivery.Trace.orNew(input.get("trace_id"));   // C9: the caller's, or a new one
+            pstmt.setString(7, traceId);
             pstmt.executeUpdate();
 
             // 5. Orchestrate
@@ -208,6 +213,7 @@ public class DX implements Action {
             return new JSONObject() {{ 
                 put("success", true); 
                 put("transfer_id", tid.toString()); 
+                put("trace_id", traceId);
                 put("message", "Single-package payload accepted for processing.");
             }};
         } finally { pool.cleanup(rs, pstmt, conn); }
@@ -229,7 +235,7 @@ public class DX implements Action {
      * Executes a synchronous governed request over a sync-type data contract.
      * Validates RBAC via app_contracts, then delegates to SyncEngine.
      */
-    private JSONObject executeSyncRequest(UUID appId, JSONObject input) throws Exception {
+    private JSONObject executeSyncRequest(UUID appId, JSONObject input, HttpServletRequest req) throws Exception {
         UUID contractId = extractUuid(input, "contract_id");
         if (contractId == null) throw new IllegalArgumentException("contract_id required.");
 
@@ -253,7 +259,16 @@ public class DX implements Action {
             if (!rs.next()) throw new SecurityException("Unauthorized, inactive, or non-sync contract.");
         } finally { pool.cleanup(rs, pstmt, conn); }
 
-        return SyncEngine.getInstance().executeSyncRequest(contractId, requestPayload, idempotencyKey);
+        // C9: an application making a nested call passes on what its own call was told: the trace id and what is left of
+        // the time budget (the X-DX-Trace-Id and X-DX-Deadline-Ms headers its responder received).
+        String traceId = org.tsicoop.dxnode.delivery.Trace.normalize(input.get("trace_id"));
+        Long deadlineMs = org.tsicoop.dxnode.delivery.Deadline.parseBudget(input.get("deadline_ms"));
+        // The budget counts from when the request arrived: what this node spent before getting here (the API key check)
+        // is already gone. If that used it all, the engine refuses with ERR_DEADLINE_EXCEEDED.
+        if (deadlineMs != null && req.getAttribute(org.tsicoop.dxnode.framework.InterceptingFilter.ATTR_RECEIVED_MS) instanceof Long) {
+            deadlineMs -= (org.tsicoop.dxnode.framework.NodeClock.millis() - (Long) req.getAttribute(org.tsicoop.dxnode.framework.InterceptingFilter.ATTR_RECEIVED_MS));
+        }
+        return SyncEngine.getInstance().executeSyncRequest(contractId, requestPayload, idempotencyKey, traceId, deadlineMs);
     }
 
     private JSONArray listAuthorizedContracts(UUID appId) throws SQLException {

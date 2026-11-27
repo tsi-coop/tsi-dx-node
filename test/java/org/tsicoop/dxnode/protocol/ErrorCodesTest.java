@@ -46,11 +46,11 @@ class ErrorCodesTest {
                 EnvelopeException.INVALID_REQUEST, EnvelopeException.EXTENSION_UNSUPPORTED, EnvelopeException.BASIS_MISSING,
                 RoleException.ROLE_NOT_PERMITTED, RoleException.SHARE_NOT_CONSENTED, RoleException.PII_IN_PAYLOAD,
                 RegistryException.UNKNOWN_CM, RegistryException.CM_SUSPENDED, RegistryException.REGISTRY_EXPIRED, RegistryException.REGISTRY_UNAVAILABLE,
-                InvalidReplyException.CODE);
+                InvalidReplyException.CODE, org.tsicoop.dxnode.delivery.DeadlineExceededException.CODE);
         for (String c : emitted) {
             assertTrue(ErrorCodes.isKnown(c), c + " is not in the mapping table");
             String std = ErrorCodes.standardFor(c);
-            if (c.equals(ErrorCodes.ROLE_NOT_PERMITTED)) assertNull(std);
+            if (c.equals(ErrorCodes.ROLE_NOT_PERMITTED) || c.equals(ErrorCodes.DEADLINE_EXCEEDED)) assertNull(std);
             else assertTrue(ErrorCodes.STANDARD.contains(std), c + " -> " + std);
         }
     }

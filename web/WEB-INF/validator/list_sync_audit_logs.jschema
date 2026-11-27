@@ -19,7 +19,11 @@
     },
     "status": {
       "type": "string",
-      "enum": ["SUCCESS", "TIMEOUT", "ERROR"],
+      "enum": [
+        "SUCCESS",
+        "TIMEOUT",
+        "ERROR"
+      ],
       "description": "Optional filter: return only entries with this outcome status."
     },
     "limit": {
@@ -34,6 +38,11 @@
       "minimum": 0,
       "default": 0,
       "description": "Pagination offset."
+    },
+    "trace_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+      "description": "Optional filter: return only entries for this trace id."
     }
   },
   "additionalProperties": false

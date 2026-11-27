@@ -120,6 +120,16 @@ class RetryAndResendTest {
         assertTrue(d.get("reason").toString().contains("ConnectException"));
     }
 
+    /** UT-REL-09 (async): the final-failure event carries the transfer's trace id, so it can be found with the rest of the trace. */
+    @Test
+    void finalFailureEvent_carriesTheTraceId() throws Exception {
+        UUID t = transfer("Processing", 0, true, "me");
+        exec("UPDATE data_transfers SET trace_id = 'trace-7731' WHERE transfer_id = '" + t + "'");
+        ENGINE.failFinal(t, "Peer Rejected Protocol: HTTP 400");
+        JSONObject d = (JSONObject) new JSONParser().parse(scalar("SELECT details::text FROM audit_logs WHERE entity_id = '" + t + "' AND event_type = 'TRANSFER_FAILED'"));
+        assertEquals("trace-7731", d.get("trace_id"));
+    }
+
     @Test
     void failuresThatAreNotRetried_alsoLeaveAnEvent_countingTheTry() throws Exception {
         UUID t = transfer("Processing", 0, true, "me");

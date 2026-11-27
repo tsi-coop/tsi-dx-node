@@ -31,11 +31,13 @@ public final class ErrorCodes {
 
     /** Node-only: a refusal the standard set has no code for. It is reported as itself. */
     public static final String ROLE_NOT_PERMITTED = "ERR_ROLE_NOT_PERMITTED";
+    /** Node-only: the time budget of a piece of work ran out (C9). The standard set has no timeout code. */
+    public static final String DEADLINE_EXCEEDED = "ERR_DEADLINE_EXCEEDED";
 
     private ErrorCodes() {}
 
     public static boolean isKnown(String code) {
-        return STANDARD.contains(code) || MAPPED.containsKey(code) || ROLE_NOT_PERMITTED.equals(code);
+        return STANDARD.contains(code) || MAPPED.containsKey(code) || ROLE_NOT_PERMITTED.equals(code) || DEADLINE_EXCEEDED.equals(code);
     }
 
     /**

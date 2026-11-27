@@ -201,6 +201,7 @@ public class TransferEngine implements ServletContextListener {
             payload.put("file_data", Base64.encodeToString(fileBytes));
             payload.put("sequence_number", nextSequence);
             payload.put("message_timestamp", messageTimestamp.toString());
+            if (rs.getString("trace_id") != null) payload.put("trace_id", rs.getString("trace_id"));   // C9: the same id on the receiver
 
             String targetUrl = org.tsicoop.dxnode.runtime.RuntimeHolder.peerBaseUrl(targetFqdn) + "/api/admin/transfers";
             String body = payload.toJSONString();
@@ -296,7 +297,7 @@ public class TransferEngine implements ServletContextListener {
             pool = new PoolDB();
             conn = pool.getConnection();
             ps = conn.prepareStatement("UPDATE data_transfers SET status = 'Failed', error_message = ?, retry_count = retry_count + 1, " +
-                    "next_retry_at = NULL, end_time = ? WHERE transfer_id = ? RETURNING retry_count, contract_id, receiver_node_id");
+                    "next_retry_at = NULL, end_time = ? WHERE transfer_id = ? RETURNING retry_count, contract_id, receiver_node_id, trace_id");
             ps.setString(1, reason);
             ps.setTimestamp(2, NodeClock.timestamp());
             ps.setObject(3, tid);
@@ -307,6 +308,7 @@ public class TransferEngine implements ServletContextListener {
                 d.put("contract_id", rs.getString("contract_id"));
                 d.put("receiver_node_id", rs.getString("receiver_node_id"));
                 d.put("attempts", rs.getInt("retry_count"));
+                d.put("trace_id", rs.getString("trace_id"));
                 d.put("reason", reason);
                 d.put("final", Boolean.TRUE);
                 AuditEvents.record("TRANSFER_FAILED", "ERROR", "TRANSFER_ENGINE", "TRANSFER", tid, d);

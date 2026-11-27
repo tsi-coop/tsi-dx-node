@@ -61,6 +61,7 @@ curl -s -X POST http://<node>/api/client/dx \
 | Rule | Detail |
 |---|---|
 | `file_name` | A plain file name. Path separators, `..`, `:` and control characters are refused with `400` |
+| `trace_id` | Optional. A token of up to 64 letters, digits and `. _ : -`. The receiving node records the same id on its transfer and arrival, so one piece of work can be followed across nodes; omitted, the node makes one and returns it |
 | `file_data` | Raw Base64 or a `data:...;base64,` URI. For `json` contracts the content must parse as JSON or the call is refused with `400` before anything is staged |
 | Receiver | Taken from the contract, never from the request |
 | Contract | Must be `Active`, `async`, and bound to the application; otherwise `403` |

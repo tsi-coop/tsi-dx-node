@@ -87,6 +87,15 @@ public final class CircuitBreaker {
         if (e.failures >= threshold) { e.open = true; e.openedAt = now; e.trialInFlight = false; }
     }
 
+    /**
+     * The call ended without showing whether the service is healthy (for example the caller's own deadline cut it short).
+     * It neither counts nor closes the breaker, but a half-open trial is released so another can run.
+     */
+    public synchronized void onInconclusive(String partner, String service) {
+        Entry e = entries.get(key(partner, service));
+        if (e != null && e.open) e.trialInFlight = false;
+    }
+
     /** Closes a breaker by hand (an administrator knows the service is back). */
     public synchronized void reset(String partner, String service) { entries.remove(key(partner, service)); }
 

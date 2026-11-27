@@ -104,6 +104,8 @@ public class DXManager implements Action {
             }
         } catch (IllegalArgumentException e) {
             OutputProcessor.errorResponse(res, 400, "Validation Error", e.getMessage(), req.getRequestURI());
+        } catch (org.tsicoop.dxnode.delivery.DeadlineExceededException e) {
+            OutputProcessor.errorResponse(res, 504, "Gateway Timeout", e.getMessage(), req.getRequestURI());
         } catch (org.tsicoop.dxnode.delivery.CircuitBreaker.OpenException e) {
             OutputProcessor.errorResponse(res, 503, "Service Unavailable", e.getMessage(), req.getRequestURI());
         } catch (IllegalStateException e) {
@@ -195,8 +197,8 @@ public class DXManager implements Action {
 
             UUID tid = UUID.randomUUID();
             String sql = "INSERT INTO data_transfers (transfer_id, contract_id, sender_node_id, receiver_node_id, " +
-                         "file_name, file_size_bytes, file_checksum, sequence_number, message_timestamp, status, start_time) " +
-                         "VALUES (?, ?, ?, ?, ?, ?, 'UPLOAD_STAGED', 0, NOW(), 'Pending', NOW())";
+                         "file_name, file_size_bytes, file_checksum, sequence_number, message_timestamp, status, start_time, trace_id) " +
+                         "VALUES (?, ?, ?, ?, ?, ?, 'UPLOAD_STAGED', 0, NOW(), 'Pending', NOW(), ?)";
             
             pstmt = conn.prepareStatement(sql);
             pstmt.setObject(1, tid);
@@ -205,6 +207,7 @@ public class DXManager implements Action {
             pstmt.setString(4, receiverNodeId);
             pstmt.setString(5, fileName);
             pstmt.setLong(6, (long) fileBytes.length);
+            pstmt.setString(7, org.tsicoop.dxnode.delivery.Trace.orNew(input.get("trace_id")));   // C9: the caller's, or a new one
             pstmt.executeUpdate();
 
             JSONObject details = new JSONObject();
@@ -228,6 +231,14 @@ public class DXManager implements Action {
         String fileName = (String) input.get("file_name");
         String fileDataBase64 = (String) input.get("file_data");
         String messageTimestamp = (String) input.get("message_timestamp");
+        // C9: the sender's trace id, from the node's own body. Every node records the same id.
+        final String inboundTrace;
+        try {
+            inboundTrace = org.tsicoop.dxnode.delivery.Trace.normalize(input.get("trace_id"));
+        } catch (IllegalArgumentException bad) {
+            OutputProcessor.errorResponse(res, 400, "Bad Request", bad.getMessage(), req.getRequestURI());
+            return;
+        }
 
         // Reject unsafe names before any state (sequence numbers, registry) is touched.
         SafeFilePath.requireSafeName(fileName);
@@ -276,7 +287,7 @@ public class DXManager implements Action {
                 if (dupRs.next()) {
                     // Record the arrival again (idempotent): if the first attempt stored the transfer but failed before
                     // recording it, the sender's retry repairs that here and the application is not left unaware.
-                    org.tsicoop.dxnode.inbound.Arrivals.record(UUID.fromString(transferId), UUID.fromString(contractId), senderNodeId, dupRs.getString(1), dupRs.getLong(2));
+                    org.tsicoop.dxnode.inbound.Arrivals.record(UUID.fromString(transferId), UUID.fromString(contractId), senderNodeId, dupRs.getString(1), dupRs.getLong(2), inboundTrace);
                     OutputProcessor.send(res, 200, new JSONObject() {{ put("success", true); put("duplicate", true); }});
                     return;
                 }
@@ -359,8 +370,8 @@ public class DXManager implements Action {
 
             // 4. Update Registry with validated sequence and timestamp
             String sql = "INSERT INTO data_transfers (transfer_id, contract_id, sender_node_id, receiver_node_id, " +
-                         "file_name, file_size_bytes, file_checksum, sequence_number, message_timestamp, status, start_time, end_time) " +
-                         "VALUES (?, ?, ?, ?, ?, ?, 'RECEPTION_VERIFIED', ?, ?, 'Received', NOW(), NOW()) " +
+                         "file_name, file_size_bytes, file_checksum, sequence_number, message_timestamp, status, start_time, end_time, trace_id) " +
+                         "VALUES (?, ?, ?, ?, ?, ?, 'RECEPTION_VERIFIED', ?, ?, 'Received', NOW(), NOW(), ?) " +
                          "ON CONFLICT (transfer_id) DO UPDATE SET status = 'Received', end_time = NOW()";
             
             pstmt = conn.prepareStatement(sql);
@@ -372,10 +383,11 @@ public class DXManager implements Action {
             pstmt.setLong(6, (long) data.length);
             pstmt.setLong(7, sequenceNumber);
             pstmt.setTimestamp(8, messageTimestamp != null ? Timestamp.valueOf(messageTimestamp) : new Timestamp(System.currentTimeMillis()));
+            pstmt.setString(9, inboundTrace);
             pstmt.executeUpdate();
 
             // Make the arrival available to the applications authorised on this contract (Client API collect, webhook).
-            org.tsicoop.dxnode.inbound.Arrivals.record(UUID.fromString(transferId), UUID.fromString(contractId), senderNodeId, fileName, (long) data.length);
+            org.tsicoop.dxnode.inbound.Arrivals.record(UUID.fromString(transferId), UUID.fromString(contractId), senderNodeId, fileName, (long) data.length, inboundTrace);
 
             JSONObject details = new JSONObject();
             details.put("sender", senderNodeId);
@@ -428,7 +440,7 @@ public class DXManager implements Action {
             conn = pool.getConnection();
             ps = conn.prepareStatement(
                 "SELECT a.arrival_seq, p.name AS app_name, d.name AS contract_name, a.sender_node_id, a.file_name, a.file_size_bytes, " +
-                "a.received_at, a.acknowledged_at, a.webhook_status, a.webhook_attempts, a.webhook_last_error " +
+                "a.received_at, a.acknowledged_at, a.webhook_status, a.webhook_attempts, a.webhook_last_error, a.trace_id " +
                 "FROM app_arrivals a JOIN apps p ON p.id = a.app_id JOIN data_contracts d ON d.contract_id = a.contract_id " +
                 (pendingOnly ? "WHERE a.acknowledged_at IS NULL " : "") + "ORDER BY a.arrival_seq DESC LIMIT ?");
             ps.setInt(1, limit);
@@ -446,6 +458,7 @@ public class DXManager implements Action {
                 o.put("webhook_status", rs.getString("webhook_status"));
                 o.put("webhook_attempts", rs.getInt("webhook_attempts"));
                 o.put("webhook_last_error", rs.getString("webhook_last_error"));
+                o.put("trace_id", rs.getString("trace_id"));
                 arr.add(o);
             }
         } finally { pool.cleanup(rs, ps, conn); }
@@ -499,6 +512,7 @@ public class DXManager implements Action {
                 t.put("contract_name", rs.getString("contract_name"));
                 t.put("status", rs.getString("status"));
                 t.put("error_message", rs.getString("error_message"));
+                t.put("trace_id", rs.getString("trace_id"));
                 t.put("attempts", rs.getInt("retry_count"));   // tries that have failed so far (C6)
                 t.put("next_retry_at", rs.getTimestamp("next_retry_at") == null ? null : rs.getTimestamp("next_retry_at").toInstant().toString());
                 t.put("direction", isOutgoing ? "Outgoing" : "Incoming");
@@ -574,7 +588,8 @@ public class DXManager implements Action {
         JSONObject requestPayload = (JSONObject) input.get("request_payload");
         if (requestPayload == null) throw new IllegalArgumentException("request_payload required.");
         String idempotencyKey = input.get("idempotency_key") != null ? input.get("idempotency_key").toString() : null;
-        return SyncEngine.getInstance().executeSyncRequest(UUID.fromString(contractIdStr), requestPayload, idempotencyKey);
+        return SyncEngine.getInstance().executeSyncRequest(UUID.fromString(contractIdStr), requestPayload, idempotencyKey,
+                org.tsicoop.dxnode.delivery.Trace.normalize(input.get("trace_id")), org.tsicoop.dxnode.delivery.Deadline.parseBudget(input.get("deadline_ms")));
     }
 
     private JSONObject listSyncAuditLogs(JSONObject input) throws SQLException {
@@ -588,16 +603,19 @@ public class DXManager implements Action {
             }
             String status     = (input != null && input.get("status") != null)      ? input.get("status").toString()      : null;
             String contractId = (input != null && input.get("contract_id") != null) ? input.get("contract_id").toString() : null;
+            String traceFilter = (input != null && input.get("trace_id") != null) ? input.get("trace_id").toString() : null;
             StringBuilder sql = new StringBuilder(
                 "SELECT l.*, c.name AS contract_name FROM sync_audit_log l " +
                 "LEFT JOIN data_contracts c ON l.contract_id = c.contract_id WHERE 1=1");
             if (status     != null && !status.isEmpty())     sql.append(" AND l.status = ?");
             if (contractId != null && !contractId.isEmpty()) sql.append(" AND l.contract_id = ?::uuid");
+            if (traceFilter != null && !traceFilter.isEmpty()) sql.append(" AND l.trace_id = ?");
             sql.append(" ORDER BY l.timestamp DESC LIMIT 50");
             pstmt = conn.prepareStatement(sql.toString());
             int idx = 1;
             if (status     != null && !status.isEmpty())     pstmt.setString(idx++, status);
-            if (contractId != null && !contractId.isEmpty()) pstmt.setString(idx,   contractId);
+            if (contractId != null && !contractId.isEmpty()) pstmt.setString(idx++, contractId);
+            if (traceFilter != null && !traceFilter.isEmpty()) pstmt.setString(idx, traceFilter);
             rs = pstmt.executeQuery();
             while (rs.next()) {
                 JSONObject l = new JSONObject();
@@ -612,6 +630,8 @@ public class DXManager implements Action {
                 l.put("duration_ms",     rs.getLong("duration_ms"));
                 l.put("status",          rs.getString("status"));
                 l.put("idempotency_key", rs.getString("idempotency_key"));
+                l.put("trace_id",        rs.getString("trace_id"));
+                l.put("error_detail",    rs.getString("error_detail"));
                 l.put("timestamp",       rs.getTimestamp("timestamp").toString());
                 try { l.put("request_payload",  new JSONParser().parse(rs.getString("request_payload"))); }  catch (Exception ignored) {}
                 try { l.put("response_payload", new JSONParser().parse(rs.getString("response_payload"))); } catch (Exception ignored) {}

@@ -34,6 +34,8 @@ case "${1:-status}" in
     step "Starting Node A and Node B ($IMAGE)"
     compose a up -d >/dev/null 2>&1 || { compose a up -d; die "Node A failed to start"; }
     compose b up -d >/dev/null 2>&1 || { compose b up -d; die "Node B failed to start"; }
+    # The mock responder reads test/mock_responder.py once at start; restart it so an updated file takes effect.
+    compose a restart mock-responder >/dev/null 2>&1; compose b restart mock-responder >/dev/null 2>&1
     for u in "$NODE_A_URL" "$NODE_B_URL"; do
       wait_for curl -fsS -o /dev/null "$u/index.html" || die "$u did not come up"
     done
