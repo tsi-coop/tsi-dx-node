@@ -78,15 +78,15 @@ If you supply an `idempotency_key` and a call with that key already **succeeded*
 | `contract_id` or `request_payload` missing | `400` |
 | Request fails the contract schema (L1) | `400`, `Contract Violation: ...` |
 | Same `idempotency_key`, different request | `400` |
-| Circuit open for that partner | error, immediately (`Circuit open for partner ...`), no network call |
-| Partner unreachable, rejected the call, timed out, or answered in violation of the contract | error; audited and counted toward the circuit breaker |
+| Circuit open for that service on that partner | `503`, immediately (`Circuit open for service ... on partner ...`), no network call |
+| Partner unreachable, timed out, or answered with a server error | error; audited and counted toward that service's circuit breaker. A refusal (`4xx`) or a reply that breaks the contract is audited but not counted |
 
 On the peer hop the receiving node answers `401` for a bad signature, `403` for a replayed nonce or a non-participant, `400` for a request that fails its own schema or sends PII in clear, `502` for a non-2xx responder, `503` if the contract has no `sync_responder_url`, and `504` for a responder timeout. These reach the application as an error from its own node.
 
 ## 5. Resilience
 
 - **Timeout:** `metadata.sync_timeout_ms`, applied to the peer hop and the responder call.
-- **Circuit breaker:** per partner, in memory on the calling node. After 5 consecutive failures calls fail immediately; after 60 s one attempt is let through and a success closes it. It is per partner, so one failing contract can open it for the others to that partner.
+- **Circuit breaker (per partner and service):** in memory on the calling node, one per (partner node, contract). After 5 consecutive failures of a service on a partner, calls to **that service** fail immediately (`503`, *Circuit open for service ... on partner ...*, with how long to wait); the partner's other services and the same service on other partners are not affected. After 60 s exactly one trial call is let through: success closes the breaker, failure opens it again for another 60 s. A failure is no answer (timeout, connection refused or reset) or a server error (`5xx`, `408`, `429`); an answer that refuses the request (`4xx`, a bad reply) means the service is up and does not count, and any answer resets the count. The Transfers screen (Sync tab) shows every breaker that has seen a failure with a **Reset** button, and the dashboard counts open circuits.
 - **No automatic retry.** Retry policy belongs to the caller; use `idempotency_key` to make retries safe.
 
 ## 6. Audit trail

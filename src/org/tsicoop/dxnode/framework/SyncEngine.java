@@ -36,9 +36,11 @@ public class SyncEngine {
     private static final int    CIRCUIT_OPEN_THRESHOLD = 5;
     private static final long   CIRCUIT_RESET_MS    = 60_000;
 
-    // Circuit breaker state per partner FQDN
-    private final ConcurrentHashMap<String, AtomicInteger> failureCount   = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, Long>          lastFailureTime = new ConcurrentHashMap<>();
+    /** One breaker per (partner node, contract): a failing service does not stop the partner's other services (C8). */
+    private final org.tsicoop.dxnode.delivery.CircuitBreaker breaker =
+            new org.tsicoop.dxnode.delivery.CircuitBreaker(CIRCUIT_OPEN_THRESHOLD, CIRCUIT_RESET_MS);
+
+    public org.tsicoop.dxnode.delivery.CircuitBreaker breaker() { return breaker; }
 
     public static synchronized SyncEngine getInstance() {
         if (instance == null) instance = new SyncEngine();
@@ -104,8 +106,11 @@ public class SyncEngine {
             }
         }
 
-        // 3b. Circuit breaker check - fail fast if partner has been unreachable
-        checkCircuitBreaker(partnerFqdn);
+        // 3b. Circuit breaker check for this (partner, service): fail fast if this service has been failing on that partner.
+        //     After the cooldown one trial call is let through.
+        final String bPartner = receiverNodeId, bService = contractId.toString();
+        breaker.beforeCall(bPartner, bService);
+        boolean reported = false;   // whether the breaker has been told how this call ended
 
         // 4. Generate nonce; persist to sync_nonces for tracking and idempotency
         String nonce = UUID.randomUUID().toString();
@@ -153,37 +158,51 @@ public class SyncEngine {
                 } catch (InvalidReplyException bad) {
                     errorDetail = "Partner reply rejected: " + bad.getMessage();
                     logStatus   = "ERROR";
-                    throw bad;                      // a bad answer, not an unreachable partner: the breaker is not touched
+                    breaker.onAnswered(bPartner, bService); reported = true;   // a bad answer, not an unreachable partner
+                    throw bad;
                 }
                 try {
                     TransferEngine.getInstance().requireAnonymisedFields(rawResponse, metadata);
                 } catch (IllegalArgumentException v) {
                     errorDetail = "Partner response violates the contract: " + v.getMessage();
                     logStatus   = "ERROR";
+                    breaker.onAnswered(bPartner, bService); reported = true;
                     throw new Exception(errorDetail);
                 }
                 governedResponse = rawResponse;
 
-                resetCircuitBreaker(partnerFqdn);
+                breaker.onAnswered(bPartner, bService); reported = true;
                 logStatus = "SUCCESS";
             } else if (response.statusCode() == 502 && response.body() != null && response.body().contains(InvalidReplyException.CODE)) {
                 // The partner's own responder answered outside the contract's response schema: report it as such.
                 errorDetail = "Partner responded HTTP 502: " + response.body();
                 logStatus   = "ERROR";
+                breaker.onAnswered(bPartner, bService); reported = true;
                 throw new InvalidReplyException("the partner's responder replied outside the contract's response schema");
             } else {
                 errorDetail = "Partner responded HTTP " + response.statusCode() + ": " + response.body();
                 logStatus   = "ERROR";
-                recordFailure(partnerFqdn);
+                // A server error, a timeout status or throttling means the service is unhealthy; a 4xx means the partner
+                // answered and refused this request, which says nothing against the service.
+                int sc = response.statusCode();
+                if (sc >= 500 || sc == 408 || sc == 429) breaker.onFailure(bPartner, bService); else breaker.onAnswered(bPartner, bService);
+                reported = true;
                 throw new Exception(errorDetail);
             }
 
         } catch (HttpTimeoutException e) {
             logStatus   = "TIMEOUT";
             errorDetail = "Request timed out after " + timeoutMs + "ms";
-            recordFailure(partnerFqdn);
+            breaker.onFailure(bPartner, bService); reported = true;
+            throw e;
+        } catch (java.io.IOException e) {
+            // No answer at all (connection refused or reset, DNS failure): the service is unreachable.
+            errorDetail = "Partner unreachable: " + e.getClass().getSimpleName() + ": " + e.getMessage();
+            breaker.onFailure(bPartner, bService); reported = true;
             throw e;
         } finally {
+            // Whatever happened, a half-open trial must be released: an outcome nobody classified counts as a failure.
+            if (!reported) breaker.onFailure(bPartner, bService);
             // 7. Write sync_audit_log entry regardless of outcome
             long duration = System.currentTimeMillis() - startTime;
             persistSyncAuditLog(contractId, idempotencyKey, governedRequest, governedResponse,
@@ -529,28 +548,5 @@ public class SyncEngine {
     private static String correlationOf(JSONObject request) {
         Object c = request == null ? null : request.get("correlation_id");
         return c instanceof String ? (String) c : null;
-    }
-
-    private void checkCircuitBreaker(String fqdn) throws Exception {
-        AtomicInteger count = failureCount.get(fqdn);
-        if (count != null && count.get() >= CIRCUIT_OPEN_THRESHOLD) {
-            long last = lastFailureTime.getOrDefault(fqdn, 0L);
-            if (NodeClock.millis() - last < CIRCUIT_RESET_MS) {
-                throw new Exception("Circuit open for partner: " + fqdn +
-                        ". Too many consecutive failures. Retrying after cooldown.");
-            }
-            // Cooldown elapsed - half-open: reset and allow one attempt
-            count.set(0);
-        }
-    }
-
-    private void recordFailure(String fqdn) {
-        failureCount.computeIfAbsent(fqdn, k -> new AtomicInteger(0)).incrementAndGet();
-        lastFailureTime.put(fqdn, NodeClock.millis());
-    }
-
-    private void resetCircuitBreaker(String fqdn) {
-        failureCount.remove(fqdn);
-        lastFailureTime.remove(fqdn);
     }
 }

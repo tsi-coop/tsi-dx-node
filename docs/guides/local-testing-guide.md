@@ -674,7 +674,7 @@ The transfer returns to `Pending` with an error message such as `Peer unreachabl
 
 ### Circuit Breaker (Sync Only)
 
-Stop the mock responder on Node B, then send 6 consecutive sync calls from Node A. The 6th call should fail immediately (circuit open) without waiting for the full timeout.
+Stop the mock responder on Node B, then send 6 consecutive sync calls from Node A. The 6th call should fail immediately with `503` (circuit open for that service) without waiting for the full timeout. A different sync contract to Node B is not affected: the breaker is per partner and service. See it on **Transfer Logs → Sync**.
 
 ```bash
 docker compose -p node-b stop mock-responder

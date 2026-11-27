@@ -45,6 +45,19 @@ public class DXManager implements Action {
                     OutputProcessor.send(res, 200, listTransfersFromDb(input));
                     break;
 
+                case "list_breakers":
+                    OutputProcessor.send(res, 200, listBreakers());
+                    break;
+
+                case "reset_breaker": {
+                    // C8: close one (partner, service) breaker by hand
+                    SyncEngine.getInstance().breaker().reset((String) input.get("partner_node_id"), (String) input.get("contract_id"));
+                    JSONObject done = new JSONObject();
+                    done.put("success", true);
+                    OutputProcessor.send(res, 200, done);
+                    break;
+                }
+
                 case "resend_transfer": {
                     // C6: send a Failed transfer again (same transfer id, a fresh set of tries)
                     UUID resendId = UUID.fromString((String) input.get("transfer_id"));
@@ -91,6 +104,8 @@ public class DXManager implements Action {
             }
         } catch (IllegalArgumentException e) {
             OutputProcessor.errorResponse(res, 400, "Validation Error", e.getMessage(), req.getRequestURI());
+        } catch (org.tsicoop.dxnode.delivery.CircuitBreaker.OpenException e) {
+            OutputProcessor.errorResponse(res, 503, "Service Unavailable", e.getMessage(), req.getRequestURI());
         } catch (IllegalStateException e) {
             OutputProcessor.errorResponse(res, 409, "Conflict", e.getMessage(), req.getRequestURI());
         } catch (Exception e) {
@@ -370,6 +385,34 @@ public class DXManager implements Action {
 
             OutputProcessor.send(res, 200, new JSONObject() {{ put("success", true); }});
         } finally { pool.cleanup(rs, pstmt, conn); }
+    }
+
+    /**
+     * The sync circuit breakers that have seen a failure: one per (partner node, service), with the service's contract
+     * name, its state, the failures in a row, and when the next trial call is allowed. State is in memory, per process.
+     */
+    private JSONArray listBreakers() throws SQLException {
+        JSONArray arr = new JSONArray();
+        java.util.Map<String, String> names = new java.util.HashMap<>();
+        Connection conn = null; PreparedStatement ps = null; ResultSet rs = null; PoolDB pool = new PoolDB();
+        try {
+            conn = pool.getConnection();
+            ps = conn.prepareStatement("SELECT contract_id::text, name FROM data_contracts");
+            rs = ps.executeQuery();
+            while (rs.next()) names.put(rs.getString(1), rs.getString(2));
+        } finally { pool.cleanup(rs, ps, conn); }
+        for (org.tsicoop.dxnode.delivery.CircuitBreaker.Snapshot b : SyncEngine.getInstance().breaker().snapshot()) {
+            JSONObject o = new JSONObject();
+            o.put("partner_node_id", b.partner);
+            o.put("contract_id", b.service);
+            o.put("service", names.getOrDefault(b.service, b.service));
+            o.put("state", b.state.name());
+            o.put("consecutive_failures", b.consecutiveFailures);
+            o.put("opened_at", b.openedAtMillis == 0 ? null : java.time.Instant.ofEpochMilli(b.openedAtMillis).toString());
+            o.put("retry_at", b.retryAtMillis == 0 ? null : java.time.Instant.ofEpochMilli(b.retryAtMillis).toString());
+            arr.add(o);
+        }
+        return arr;
     }
 
     /**

@@ -439,16 +439,21 @@ call_sync "$C_SYNC_LIFE" "$VALID_SYNC"
 expect S14 "contract suspended by the receiver" 403
 
 if [ "$RUN_BREAKER" = 1 ]; then
-  step "Sync lane - circuit breaker (opens after 5 consecutive failures per partner; 60 s cooldown)"
+  step "Sync lane - circuit breaker (per partner and service: opens after 5 consecutive failures; 60 s cooldown)"
   for i in 1 2 3 4 5; do call_sync "$C_SYNC_DEAD" "$VALID_SYNC"; done
   call_sync "$C_SYNC_DEAD" "$VALID_SYNC"
-  expect S20 "6th call fails fast: circuit is open" "5[0-9][0-9]" "circuit"
+  expect S20 "6th call fails fast: this service's circuit is open" "503" "circuit open for service"
   call_sync "$SYNC_CID" "$VALID_SYNC"
-  expect S21 "the breaker is per partner: the healthy contract is refused too" "5[0-9][0-9]" "circuit"
+  expect S21 "the breaker is per service: the partner's other service is NOT affected" 200 "ok"
+  admin "$NODE_A_URL" "$TOKEN_A" transfers '{"_func":"list_breakers"}'
+  CODE=200; RESP="{\"message\":\"$(printf '%s' "$RESP" | jq -r --arg c "$C_SYNC_DEAD" '[.[]|select(.contract_id==$c)|.state][0] // "none"') / $(printf '%s' "$RESP" | jq -r --arg c "$SYNC_CID" '[.[]|select(.contract_id==$c)]|length') for the healthy one\"}"
+  expect S22 "the console view lists the dead service as OPEN and has no entry for the healthy one" 200 "OPEN / 0 for the healthy one"
   info "waiting 62 s for the cooldown..."
   sleep 62
-  call_sync "$SYNC_CID" "$VALID_SYNC"
-  expect S22 "after the cooldown a healthy call goes through and closes the breaker" 200
+  call_sync "$C_SYNC_DEAD" "$VALID_SYNC"
+  expect S23 "after the cooldown one trial goes through (and fails again: the responder is still dead)" "5[0-9][0-9]" ""
+  call_sync "$C_SYNC_DEAD" "$VALID_SYNC"
+  expect S24 "a failed trial opens the breaker again at once" "503" "circuit open for service"
 else
   info "(skipped) circuit breaker - run with --circuit-breaker (adds about 70 s)"
 fi

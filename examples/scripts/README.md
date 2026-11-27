@@ -120,7 +120,7 @@ How the script works:
 
 - **Your example contracts are left alone.** It creates nine or more extra contracts (`Negative Test ... <timestamp>`) and two throw-away applications on every run, because some scenarios suspend a contract, purge a payload or point a contract at a broken responder.
 - **Peer scenarios (*peer*)** call the receiver's own endpoint the way a partner node would: handshake header plus a signature made with Node A's identity key from `.state/`. They test the receiver's checks rather than what the sender would let through.
-- **Slow case.** `--circuit-breaker` adds S20-S22 (about 70 s, because of the 60 s cooldown).
+- **Slow case.** `--circuit-breaker` adds S20-S24 (about 70 s, because of the 60 s cooldown).
 - **Timezone.** Replay checks write timestamps in `NODE_TZ` (default `Asia/Kolkata`, the image's `TZ`).
 
 ### Async lane
@@ -210,7 +210,11 @@ How the script works:
 | S15c | Same key, different request | `400` |
 | S15d | The partner executed it once (one audit row on the receiver) | 1 row |
 | S16a/b | Contract with a `HASH` rule on `customer_id`: the receiver saw the SHA-256 of the value exactly once, not a hash of a hash | hash of `C-001` |
-| S20-22 | `--circuit-breaker` only: after 5 consecutive failures the 6th call fails fast with *circuit open*; the healthy contract to the same partner is refused too (the breaker is per partner); after the 60 s cooldown a healthy call closes it | `5xx`, `5xx`, `200` |
+| S20 | `--circuit-breaker` only: after 5 consecutive failures of one service the 6th call fails fast | `503` *circuit open for service* |
+| S21 | ...the same partner's other (healthy) service is not affected: the breaker is per partner **and** service (C8) | `200` |
+| S22 | ...the console view (`list_breakers`) lists the dead service as `OPEN` and has no entry for the healthy one | `OPEN` |
+| S23 | ...after the 60 s cooldown one trial call is let through (and fails again: the responder is still dead) | `5xx` |
+| S24 | ...a failed trial opens the breaker again at once | `503` |
 
 ### Receiver peer endpoint, sync (*peer*)
 

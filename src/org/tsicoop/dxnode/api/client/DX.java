@@ -100,6 +100,9 @@ public class DX implements Action {
                 default:
                     OutputProcessor.errorResponse(res, 400, "Bad Request", "Unknown client function: " + func, req.getRequestURI());
             }
+        } catch (org.tsicoop.dxnode.delivery.CircuitBreaker.OpenException coe) {
+            // C8: this service has been failing on that partner; calls fail fast until the cooldown passes
+            OutputProcessor.errorResponse(res, 503, "Service Unavailable", coe.getMessage(), req.getRequestURI());
         } catch (org.tsicoop.dxnode.framework.InvalidReplyException ire) {
             // C7: the reply broke the contract's response schema. The message starts with ERR_INVALID_RESPONSE.
             OutputProcessor.errorResponse(res, 502, "Bad Gateway", ire.getMessage(), req.getRequestURI());

@@ -177,6 +177,13 @@
                 </div>
             </div>
             <div id="sync-calls-panel" class="hidden card overflow-hidden">
+                <div id="breaker-box" class="hidden px-6 py-4 bg-amber-50 border-b border-amber-100">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[10px] font-black text-amber-800 uppercase tracking-widest">Circuit breakers</span>
+                        <span class="text-[9px] text-amber-700 italic">One per partner and service. A service that keeps failing is refused (fast) for a cooldown while the partner's other services keep working. In memory, per process.</span>
+                    </div>
+                    <table class="w-full text-left text-xs"><tbody id="breaker-body" class="divide-y divide-amber-100"></tbody></table>
+                </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
                         <thead>
@@ -558,8 +565,35 @@
             if (hint) hint.innerText = contract ? `Receiver: ${contract.receiver_node_id}` : '';
         }
 
+        async function fetchBreakers() {
+            const res = await callApi(API, { _func: "list_breakers" });
+            const rows = Array.isArray(res) ? res : (res && res.data ? res.data : []);
+            const box = document.getElementById('breaker-box');
+            const body = document.getElementById('breaker-body');
+            body.innerHTML = '';
+            box.classList.toggle('hidden', rows.length === 0);
+            const color = { CLOSED: 'text-green-700', OPEN: 'text-red-600', HALF_OPEN: 'text-orange-600' };
+            rows.forEach(b => {
+                const tr = document.createElement('tr');
+                const label = b.state === 'HALF_OPEN' ? 'HALF-OPEN (one trial allowed)' : b.state;
+                tr.innerHTML = `<td class="py-2 pr-4 font-bold text-slate-800">${esc(b.service)}</td>` +
+                    `<td class="py-2 pr-4 text-slate-600 uppercase">${esc(b.partner_node_id)}</td>` +
+                    `<td class="py-2 pr-4 font-black ${color[b.state] || ''}">${label}</td>` +
+                    `<td class="py-2 pr-4 text-slate-500">${b.consecutive_failures} failure${b.consecutive_failures === 1 ? '' : 's'} in a row${b.retry_at && b.state === 'OPEN' ? ', next trial ' + formatTimestamp(b.retry_at) : ''}</td>` +
+                    `<td class="py-2 text-right"><button onclick="resetBreaker('${esc(b.partner_node_id)}', '${esc(b.contract_id)}')" class="px-2 py-1 bg-white border border-amber-200 text-amber-800 rounded text-[9px] font-black uppercase hover:bg-amber-100">Reset</button></td>`;
+                body.appendChild(tr);
+            });
+        }
+
+        async function resetBreaker(partner, contractId) {
+            if (!confirm("Close this circuit breaker now? Calls to this service on that partner will be attempted again.")) return;
+            await callApi(API, { _func: "reset_breaker", partner_node_id: partner, contract_id: contractId });
+            fetchBreakers();
+        }
+
         async function fetchSyncCalls() {
             showLane('sync');
+            fetchBreakers();
             const res = await callApi(API, { _func: "list_sync_audit_logs" });
             const tbody = document.getElementById('sync-calls-body');
             tbody.innerHTML = '';

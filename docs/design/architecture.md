@@ -344,7 +344,7 @@ A governed request/response call between two nodes, answered within a timeout. "
 - **Responder contract.** One `POST` with `Content-Type: application/json` and the governed request as body. It must return `2xx` and a JSON object within `sync_timeout_ms` (default 10 000 ms). Non-2xx becomes `502`, no answer in time `504`.
 - **Replay protection:** a fresh nonce per call, claimed by a unique insert on the receiver; a repeat is `403`. Nonces are kept 24 hours past expiry; the signature's 5-minute window covers anything older.
 - **Idempotency:** a call with an `idempotency_key` that already succeeded in the last 24 hours returns the recorded response with `idempotent_replay: true` and does not call the partner. The same key with a different request is `400`. Only `SUCCESS` is replayed; a failed call with the same key runs again.
-- **Circuit breaker:** per partner, in memory on the calling node. After 5 consecutive failures calls fail immediately; after 60 s one attempt is let through and a success closes it. It is per partner, not per contract.
+- **Circuit breaker (per partner and service):** in memory on the calling node, one per (partner node, contract). After 5 consecutive failures of a service on a partner, calls to **that service** fail immediately (`503`, *Circuit open for service ... on partner ...*, with how long to wait); the partner's other services and the same service on other partners are not affected. After 60 s exactly one trial call is let through: success closes the breaker, failure opens it again for another 60 s. A failure is no answer (timeout, connection refused or reset) or a server error (`5xx`, `408`, `429`); an answer that refuses the request (`4xx`, a bad reply) means the service is up and does not count, and any answer resets the count. The Transfers screen (Sync tab) shows every breaker that has seen a failure with a **Reset** button, and the dashboard counts open circuits.
 - **Connection reuse:** the calling node keeps one pooled HTTP client per partner.
 
 ### 7.3 Errors seen by the caller
@@ -356,8 +356,8 @@ A governed request/response call between two nodes, answered within a timeout. "
 | `contract_id` or `request_payload` missing | `400` |
 | Request fails the schema | `400`, `Contract Violation: ...` |
 | Same `idempotency_key`, different request | `400` |
-| Circuit open | error, immediately, no network call |
-| Partner unreachable, rejected the call, timed out, or answered in violation of the contract | error; audited and counted toward the breaker |
+| Circuit open for that service on that partner | `503`, immediately, no network call |
+| Partner unreachable, timed out, or answered with a server error | error; audited and counted toward that service's breaker. A refusal (`4xx`) or a reply that breaks the contract is audited but does not count |
 
 ### 7.x Replies are checked (C7)
 
@@ -480,7 +480,7 @@ Full checklist: [Security Hardening Guide](../guides/security-hardening-guide.md
 | Shared state for scale-out | Required before running more than one node process per database |
 | Archive tier for retention | Retention deletes; the console's archive fields are not backed by a job |
 | Longer or cross-node idempotency | Only if callers need windows beyond 24 hours |
-| Per-service breaker, deadline and trace propagation, responder authentication, audit export and test mode | Phase 2 of the v0.4 plan (C8 to C12) |
+| Deadline and trace propagation, responder authentication, audit export and test mode | Phase 2 of the v0.4 plan (C9 to C12) |
 | OpenAPI description of the Client API | None published |
 
 ## 14. Code map

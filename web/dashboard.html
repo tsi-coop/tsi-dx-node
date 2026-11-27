@@ -297,6 +297,10 @@
                                 <span class="text-slate-500 font-medium">Snapshot valid until</span>
                                 <span id="registry-valid-until" class="font-bold text-slate-900">...</span>
                             </div>
+                            <div class="flex justify-between items-center text-xs">
+                                <span class="text-slate-500 font-medium">Open circuits (sync)</span>
+                                <span id="open-circuits" class="font-bold text-slate-900">0</span>
+                            </div>
                             <div id="registry-problem" class="hidden p-3 bg-red-50 border border-red-100 rounded-lg text-[10px] font-bold text-red-600 leading-relaxed"></div>
                             <div class="flex justify-between items-center text-xs">
                                 <span class="text-slate-500 font-medium">Peer trust</span>
@@ -356,6 +360,20 @@
                 if (result.success) updateUI(result.data);
             } catch (err) { console.error("Data fetch failed", err); }
             fetchRegistryStatus();
+            fetchOpenCircuits();
+        }
+
+        // C8: how many (partner, service) circuit breakers are open or half-open on this node
+        async function fetchOpenCircuits() {
+            try {
+                const r = await fetch('/api/admin/transfers', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ _func: "list_breakers" }) });
+                const rows = await r.json();
+                const list = Array.isArray(rows) ? rows : (rows && rows.data ? rows.data : []);
+                const open = list.filter(b => b.state !== 'CLOSED').length;
+                const el = document.getElementById('open-circuits');
+                el.innerText = open;
+                el.className = 'font-bold ' + (open > 0 ? 'text-red-600' : 'text-slate-900');
+            } catch (e) { /* the rest of the dashboard still loads */ }
         }
 
         // The registry is this node's only trust source. When no valid snapshot is held every peer call is refused
