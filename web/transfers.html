@@ -413,15 +413,24 @@
                         </div>
                     `;
 
+                    // C6: tries so far, when the next one is due, and a way to send a failed transfer again
+                    const tries = t.attempts || 0;
+                    const retryNote = t.direction === 'Outgoing' && t.status === 'Pending' && tries > 0
+                        ? `<div class="text-[9px] text-slate-400 normal-case font-medium">try ${tries} failed${t.next_retry_at ? ', next ' + formatTimestamp(t.next_retry_at) : ''}</div>` : '';
+                    const failNote = t.direction === 'Outgoing' && isFailed && tries > 0
+                        ? `<div class="text-[9px] text-red-400 normal-case font-medium">after ${tries} attempt${tries === 1 ? '' : 's'}</div>` : '';
+                    const resendBtn = t.direction === 'Outgoing' && isFailed
+                        ? `<button onclick="resendTransfer('${t.transfer_id}')" class="mr-2 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-[9px] font-black uppercase hover:bg-blue-700 transition-all" title="Send it again with a fresh set of tries">Resend</button>` : '';
+
                     row.innerHTML = `
                         <td class="px-6 py-4 font-mono text-[10px] text-slate-500">${t.transfer_id.substring(0,8)}...</td>
                         <td class="px-6 py-4 text-[10px] font-bold text-slate-600">${formatTimestamp(t.start_time)}</td>
                         <td class="px-6 py-4 font-bold text-slate-900 uppercase text-xs">${t.peer_node_id}</td>
                         <td class="px-6 py-4 font-medium text-slate-600 text-xs">${t.file_name}</td>
                         <td class="px-6 py-4"><span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${t.direction === 'Outgoing' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}">${t.direction}</span></td>
-                        <td class="px-6 py-4">${statusHtml}</td>
+                        <td class="px-6 py-4">${statusHtml}${retryNote}${failNote}</td>
                         <td class="px-6 py-4 text-right">
-                            <button onclick="viewPayload('${t.transfer_id}', '${t.file_name}')" class="px-3 py-1.5 bg-slate-100 text-slate-600 rounded-lg text-[9px] font-black uppercase hover:bg-slate-200 transition-all">View File</button>
+                            ${resendBtn}<button onclick="viewPayload('${t.transfer_id}', '${t.file_name}')" class="px-3 py-1.5 bg-slate-100 text-slate-600 rounded-lg text-[9px] font-black uppercase hover:bg-slate-200 transition-all">View File</button>
                         </td>
                     `;
                     tbody.appendChild(row);
@@ -431,6 +440,13 @@
                 row.innerHTML = `<td colspan="7" class="px-6 py-24 text-center"><p class="text-[10px] text-slate-400 font-black uppercase italic tracking-widest">No async transfers match this filter</p></td>`;
                 tbody.appendChild(row);
             }
+        }
+
+        async function resendTransfer(id) {
+            if (!confirm("Send this transfer again? It restarts with a fresh set of tries under the same transfer id; a receiver that already stored it will not store it twice.")) return;
+            const res = await callApi(API, { _func: "resend_transfer", transfer_id: id });
+            if (res && res.success) fetchTransfers(currentFilter);
+            else alert((res && (res.message || res.error)) || "The transfer could not be resent.");
         }
 
         async function viewPayload(id, filename) {

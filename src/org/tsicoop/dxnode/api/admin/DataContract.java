@@ -223,6 +223,10 @@ public class DataContract implements Action {
         }
     }
 
+    private static JSONObject declaredMeta0(JSONObject input) {
+        return input.get("metadata") instanceof JSONObject ? (JSONObject) input.get("metadata") : null;
+    }
+
     /** This node's configured role. A node with no role is not initialised, so nothing is allowed. */
     private static RegistryNode.Role requireLocalRole() throws Exception {
         RegistryNode.Role r = NodeRoles.current();
@@ -238,6 +242,12 @@ public class DataContract implements Action {
         UUID id = UUID.randomUUID();
         String interactionType = getString(input, "interaction_type");
         if (!interactionType.equals("sync") && !interactionType.equals("async")) interactionType = "async";
+
+        // C6: a retry setting belongs to async contracts and must be one the engine can honour.
+        if (declaredMeta0(input) != null && declaredMeta0(input).containsKey("retry")) {
+            if (!interactionType.equals("async")) throw new IllegalArgumentException("metadata.retry applies to async contracts only.");
+            org.tsicoop.dxnode.delivery.RetryPolicy.validate(declaredMeta0(input).get("retry"));
+        }
 
         // C7: a declared response schema must be an object that compiles, and it belongs to sync contracts only.
         Object declaredMeta = input.get("metadata");

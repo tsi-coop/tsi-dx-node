@@ -141,6 +141,18 @@
             </div>
 
             <div class="section-card shadow-sm !p-8">
+                <span class="method-label">Monitoring</span>
+                <h3 class="text-xl font-black text-slate-800 uppercase italic mb-4">resend_transfer</h3>
+                <p class="text-sm text-slate-500 mb-6 leading-relaxed">Sends one of your <strong>Failed</strong> transfers again, with a fresh set of tries and the same transfer id, so a receiver that already stored it does not store it twice. Refused with <code>409</code> unless the transfer is Failed, was sent by this node and its staged payload is still there. A final failure is also recorded in the audit trail as <code>TRANSFER_FAILED</code> with the number of attempts.</p>
+                <div class="code-block">
+{
+  "_func": "resend_transfer",
+  "transfer_id": "8cec1cdd-a15c-49d2-9b9b-8902b20237fb"
+}
+                </div>
+            </div>
+
+            <div class="section-card shadow-sm !p-8">
                 <span class="method-label">Receiving</span>
                 <h3 class="text-xl font-black text-slate-800 uppercase italic mb-4">collect</h3>
                 <p class="text-sm text-slate-500 mb-6 leading-relaxed">Returns the application's oldest unacknowledged arrivals: async transfers received on contracts the application is authorised for. An arrival is returned again until it is acknowledged, so a crash between <code>collect</code> and <code>acknowledge</code> loses nothing. <code>cursor</code> only pages (use the returned <code>next_cursor</code>); it never removes an arrival. Fetch the content with <code>view_forensic_payload</code>.</p>

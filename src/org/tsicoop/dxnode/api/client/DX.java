@@ -66,6 +66,14 @@ public class DX implements Action {
                     OutputProcessor.send(res, 200, executeSyncRequest(appId, input));
                     break;
 
+                case "resend_transfer": {
+                    // C6: send one of this application's Failed transfers again
+                    UUID resendId = extractUuid(input, "transfer_id");
+                    if (resendId == null) throw new IllegalArgumentException("transfer_id required.");
+                    OutputProcessor.send(res, 200, org.tsicoop.dxnode.framework.TransferEngine.getInstance().resend(resendId, appId, "app:" + appId));
+                    break;
+                }
+
                 case "collect": {
                     // Async arrivals for this application: oldest unacknowledged first, redelivered until acknowledged.
                     long cursor = input.get("cursor") instanceof Number ? ((Number) input.get("cursor")).longValue() : 0L;
@@ -97,6 +105,9 @@ public class DX implements Action {
             OutputProcessor.errorResponse(res, 502, "Bad Gateway", ire.getMessage(), req.getRequestURI());
         } catch (SecurityException se) {
             OutputProcessor.errorResponse(res, 403, "Access Denied", se.getMessage(), req.getRequestURI());
+        } catch (IllegalStateException ise) {
+            // C6: not Failed, not ours to send, or the staged payload is gone
+            OutputProcessor.errorResponse(res, 409, "Conflict", ise.getMessage(), req.getRequestURI());
         } catch (IllegalArgumentException iae) {
             OutputProcessor.errorResponse(res, 400, "Bad Request", iae.getMessage(), req.getRequestURI());
         } catch (Exception e) {

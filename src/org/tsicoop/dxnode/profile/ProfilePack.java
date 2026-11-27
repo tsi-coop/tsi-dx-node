@@ -95,6 +95,11 @@ public final class ProfilePack {
                 if (lane != Service.Lane.ASYNC) throw new ProfileException(id + ": retry is for async services only.");
                 if (!retry.path("attempts").isInt() || retry.get("attempts").asInt() < 1) throw new ProfileException(id + ": retry.attempts must be a positive integer.");
                 if (!retry.path("schedule_seconds").isArray()) throw new ProfileException(id + ": retry.schedule_seconds must be an array.");
+                try {   // the same limits the engine enforces on a data contract's retry setting
+                    org.tsicoop.dxnode.delivery.RetryPolicy.validate(new org.json.simple.parser.JSONParser().parse(retry.toString()));
+                } catch (IllegalArgumentException | org.json.simple.parser.ParseException e) {
+                    throw new ProfileException(id + ": " + e.getMessage());
+                }
             }
             out.add(new Service(id, role, rel.callerRole, rel, lane, s.get("request_schema"), resp, timeout, retry,
                     text(s, "ordering"), text(s, "idempotency_key")));

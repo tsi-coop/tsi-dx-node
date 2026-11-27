@@ -20,6 +20,7 @@ Created on the receiving node:
 | `metadata.format` | `json` (default) or `csv` |
 | `metadata.governance_rules.pii_anonymization` | Map of field/column name → `MASK`, `HASH`, `TOKENIZE` or `NONE` |
 | `retention_policy_days` | Days a finished payload is kept before the purge deletes it. Omit to keep indefinitely; `0` purges at the next maintenance run |
+| `metadata.retry` | Optional. How the **sending** node retries a package the receiver cannot take: `{ "attempts": 5, "schedule_seconds": [30, 120, 480, 1920] }`. See section 5a |
 
 The receiver can change a contract's name and retention later with **Edit**. Schema and anonymisation rules can only be edited while the contract is a Draft nobody has been invited to.
 
@@ -74,6 +75,7 @@ The call returns as soon as the package is staged. Governance, sequencing and de
 | `get_contract_inspector` | Schema, governance rules and participants for one contract |
 | `initiate_transfer` | Submit a package (above) |
 | `get_transfer_status` | Status and failure reason for a `transfer_id` |
+| `resend_transfer` | Send one of your **Failed** transfers again (section 5a) |
 | `view_forensic_payload` | The governed payload as sent or received; the access is audit-logged |
 | `collect` | The application's waiting **arrivals** (receiving side), oldest first; see section 7 |
 | `acknowledge` | Mark arrivals handled, by `arrival_seq` |
@@ -93,19 +95,34 @@ curl -s -X POST http://<node>/api/client/dx -H "Content-Type: application/json" 
 | `Pending` | Staged, waiting for a worker, or waiting for the next retry (`error` says which attempt) | Wait |
 | `Processing` | Being governed and sent | Wait |
 | `Delivered` | Receiver acknowledged | Done |
-| `Failed` | See `error` | Correct the cause and submit a new transfer |
+| `Failed` | See `error`. A final failure is also recorded as a `TRANSFER_FAILED` audit event with the number of attempts | Fix the cause, then **resend** it (section 5a), or submit a new transfer |
 
 ### Failure reasons
 
 | `error` starts with | Cause | Retried? |
 |---|---|---|
 | `Governance Error: Contract Violation ...` | Payload broke the schema | No: fix the data |
-| `Peer unreachable ...` / `Peer returned HTTP 5xx` | Receiver down or failing | Yes: 30 s, 2 min, 8 min, 32 min, then `Failed` |
+| `Peer unreachable ...` / `Peer returned HTTP 5xx` | Receiver down or failing | Yes, as the contract's retry setting says (default: five tries, waiting 30 s, 2 min, 8 min, 32 min, then `Failed`) |
 | `Peer Rejected Protocol: HTTP 400 ...` | Receiver refused the payload: schema violation, or a PII field not anonymised | No |
 | `Peer Rejected Protocol: HTTP 401 / 403 ...` | Signature, participant, contract state, or replay rejection | No |
 | `Staged payload missing` | Staged file was removed (for example by retention) | No |
 
 A retry never re-applies governance and never creates a duplicate on the receiver.
+
+### 5a. Retry and resend
+
+**Retry setting.** A contract may carry `metadata.retry` (set when the contract is created; it reaches the sender in the invitation, and a profile contract takes it from the profile):
+
+| Field | Meaning |
+|---|---|
+| `attempts` | Total tries, the first included. 1 to 50. Default 5 |
+| `schedule_seconds` | Seconds to wait after try 1, try 2 and so on, each 1 to 604800 (seven days). A list shorter than needed repeats its last value, so `[60, 3600]` with 12 attempts keeps trying hourly. Default 30, 120, 480, 1920 |
+
+With no setting a transfer is tried five times over about 43 minutes, exactly as in 0.3. The setting is for outages that last hours: for example `{"attempts": 12, "schedule_seconds": [300, 3600]}`. Retries are collected by a poller that runs every 30 seconds, so a wait shorter than that is, in practice, up to the next poll. The setting cannot be edited after the contract is created.
+
+**A final failure is never silent.** When the tries are used up, or the receiver refuses the package for good, the transfer is marked `Failed` with the reason, its `attempts` count is stored on the row, and a `TRANSFER_FAILED` event with `severity` `ERROR` and `{transfer_id, contract_id, receiver_node_id, attempts, reason, final}` is written to the audit trail (**Audit Trail**, filter *Transfer failed*).
+
+**Resend.** `resend_transfer` (Client API, with `transfer_id`) or the **Resend** button on a failed outgoing transfer puts it back to `Pending` with a fresh set of tries, under the **same transfer id**, so a receiver that already stored it acknowledges the repeat and does not store it twice. It is refused with `409` unless the transfer is `Failed`, was sent by this node, and its staged payload is still on this node (not purged); an application can resend only transfers on contracts it is authorised for (otherwise `400`). A resend is audited as `TRANSFER_RESENT`.
 
 ## 6. Receiving: collect and acknowledge
 

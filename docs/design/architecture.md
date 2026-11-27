@@ -301,9 +301,11 @@ Moves a governed package from a sending node to a receiving node and tracks it t
 
 Rejections return `403` (replay) or `401` (signature) and are audited at `CRITICAL` (`SECURITY_REPLAY_BLOCKED`, `SECURITY_UNAUTHORIZED_TRANSFER`).
 
-### 6.4 Retry
+### 6.4 Retry, final failure and resend
 
-Transport failures (peer unreachable, `5xx`, `408`, `429`) put the transfer back to `Pending` with a backoff of 30 s, 2 min, 8 min and 32 min; five attempts in total, then `Failed`. The error message records which attempt failed. Governance errors and `4xx` rejections are not retried. Each attempt takes a fresh sequence number (a failed attempt consumed none at the receiver).
+Transport failures (peer unreachable, `5xx`, `408`, `429`) put the transfer back to `Pending` and a poller (every 30 s) starts it again when it is due. How many tries and how long to wait is the contract's setting, `metadata.retry` (`attempts`, 1 to 50, and `schedule_seconds`, each 1 s to seven days, the last value repeating if the list is short); with none it is five tries waiting 30 s, 2 min, 8 min and 32 min, about 43 minutes, as in 0.3. The error message records which attempt failed. The setting is read from the sender's copy of the contract, so it travels in the invitation, and a profile contract takes it from the profile.
+
+Governance errors and `4xx` refusals are not retried. **Every final failure is a stored event** (SD 6.9): the transfer is `Failed` with the reason, its attempt count is on the row, and a `TRANSFER_FAILED` audit event carries `attempts`, the reason and `final`. A `Failed` outgoing transfer can be **resent** (`resend_transfer`, or the console button): it returns to `Pending` with a fresh set of tries under the same transfer id, so a receiver that already stored it acknowledges the repeat instead of storing it twice. Only a `Failed`, outgoing transfer whose staged payload is still on the node can be resent, and the resend is audited as `TRANSFER_RESENT`. A retry never re-applies governance.
 
 ### 6.5 Retention
 
@@ -478,7 +480,7 @@ Full checklist: [Security Hardening Guide](../guides/security-hardening-guide.md
 | Shared state for scale-out | Required before running more than one node process per database |
 | Archive tier for retention | Retention deletes; the console's archive fields are not backed by a job |
 | Longer or cross-node idempotency | Only if callers need windows beyond 24 hours |
-| Configurable retry, per-service breaker, deadline and trace propagation, responder authentication, audit export and test mode | Phase 2 of the v0.4 plan (C6, C8 to C12) |
+| Per-service breaker, deadline and trace propagation, responder authentication, audit export and test mode | Phase 2 of the v0.4 plan (C8 to C12) |
 | OpenAPI description of the Client API | None published |
 
 ## 14. Code map
@@ -496,7 +498,7 @@ Full checklist: [Security Hardening Guide](../guides/security-hardening-guide.md
 | Inbound delivery | `inbound/Arrivals`, `inbound/ArrivalDispatcher`, `api/client/DX` (`collect`, `acknowledge`) |
 | Time | `framework/NodeClock` |
 | Contracts, participants | `api/admin/DataContract` |
-| Async delivery, governance, retry, maintenance | `framework/TransferEngine`, `api/admin/DXManager` (inbound) |
+| Async delivery, governance, retry, resend, maintenance | `framework/TransferEngine`, `delivery/RetryPolicy`, `framework/AuditEvents`, `api/admin/DXManager` (inbound) |
 | Sync delivery | `framework/SyncEngine` |
 | Client API | `api/client/DX` |
 | Path confinement | `framework/SafeFilePath` |

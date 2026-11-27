@@ -157,6 +157,13 @@
                         <div><label class="block text-[10px] font-black text-slate-500 uppercase mb-2">Data Format</label><select id="wiz-format" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-700"><option value="json">JSON (Structured Schema)</option><option value="csv">CSV (Tabular Template)</option></select></div>
                         <div><label class="block text-[10px] font-black text-slate-500 uppercase mb-2">Retention Policy (Days)</label><input type="number" id="wiz-retention" value="30" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none"></div>
                         <div class="col-span-2 border-t border-slate-100 pt-4"><label class="block text-[10px] font-black text-slate-500 uppercase mb-2">Interaction Type</label><select id="wiz-interaction" onchange="toggleSyncFields()" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-700"><option value="async">Async (Batch Transfer)</option><option value="sync">Sync (Request / Response)</option></select></div>
+                        <div id="async-fields" class="col-span-2 space-y-3 border border-slate-100 rounded-xl p-4 bg-slate-50">
+                            <p class="text-[10px] font-black text-slate-500 uppercase">Retry <span class="text-slate-400 font-medium normal-case text-[9px]">&mdash; optional. Empty means 5 tries, waiting 30 s, 2 min, 8 min and 32 min (about 43 minutes). The sending node uses this to retry a package the receiver cannot take; after the last try the transfer fails visibly and can be resent.</span></p>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div><label class="block text-[10px] font-black text-slate-500 uppercase mb-2">Tries (1 to 50)</label><input type="number" id="wiz-retry-attempts" min="1" max="50" placeholder="5" class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm outline-none"></div>
+                                <div><label class="block text-[10px] font-black text-slate-500 uppercase mb-2">Waits in seconds, comma separated</label><input type="text" id="wiz-retry-schedule" placeholder="30, 120, 480, 1920" class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm font-mono outline-none"></div>
+                            </div>
+                        </div>
                         <div id="sync-fields" class="hidden col-span-2 space-y-4 border border-blue-100 rounded-xl p-4 bg-blue-50">
                             <div><label class="block text-[10px] font-black text-slate-500 uppercase mb-2">Responder URL <span class="text-blue-600 font-medium normal-case text-[9px]">— internal service this node proxies inbound sync requests to</span></label><input type="text" id="wiz-responder-url" placeholder="http://internal-service:8080/api/endpoint" class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm outline-none"></div>
                             <div><label class="block text-[10px] font-black text-slate-500 uppercase mb-2">Timeout (ms)</label><input type="number" id="wiz-timeout" value="10000" class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm outline-none"></div>
@@ -761,6 +768,19 @@
 
             const interactionType = document.getElementById('wiz-interaction').value;
             const extraMeta = {};
+            if (interactionType === 'async') {
+                const tries = document.getElementById('wiz-retry-attempts').value.trim();
+                const waits = document.getElementById('wiz-retry-schedule').value.trim();
+                if (tries || waits) {
+                    if (!tries) { showToast("Validation Error", "Give the number of tries when you give the waits.", "error"); return; }
+                    const retry = { attempts: parseInt(tries) };
+                    if (waits) {
+                        retry.schedule_seconds = waits.split(',').map(x => parseInt(x.trim()));
+                        if (retry.schedule_seconds.some(x => !(x >= 1))) { showToast("Validation Error", "The waits must be whole seconds, 1 or more.", "error"); return; }
+                    }
+                    extraMeta.retry = retry;
+                }
+            }
             if (interactionType === 'sync') {
                 const respUrl = document.getElementById('wiz-responder-url').value.trim();
                 const timeout = parseInt(document.getElementById('wiz-timeout').value);
@@ -864,7 +884,7 @@
 
         function nextStep() { goToStep(currentWizStep + 1); }
         function prevStep() { goToStep(currentWizStep - 1); }
-        function toggleSyncFields() { document.getElementById('sync-fields').classList.toggle('hidden', document.getElementById('wiz-interaction').value !== 'sync'); }
+        function toggleSyncFields() { document.getElementById('async-fields').classList.toggle('hidden', document.getElementById('wiz-interaction').value === 'sync'); document.getElementById('sync-fields').classList.toggle('hidden', document.getElementById('wiz-interaction').value !== 'sync'); }
 
         function openContractWizard() {
             document.getElementById('wiz-name').value = '';

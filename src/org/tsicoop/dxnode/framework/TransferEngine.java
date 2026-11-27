@@ -100,10 +100,6 @@ public class TransferEngine implements ServletContextListener {
         }
     }
 
-    /** Transport failures are retried with this many attempts in total (30 s, 2 min, 8 min, 32 min apart). */
-    private static final int MAX_ATTEMPTS = 5;
-    private static final long BASE_RETRY_SECONDS = 30;
-
     /** One lock per (contract, receiver): sequence numbers are allocated and consumed in send order. */
     private final ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock> laneLocks = new ConcurrentHashMap<>();
 
@@ -135,7 +131,7 @@ public class TransferEngine implements ServletContextListener {
             rs = pstmt.executeQuery();
 
             if (!rs.next()) {
-                updateStatus(tid, "Failed", "Receiver is not a registered partner or the contract no longer exists.");
+                failFinal(tid, "Receiver is not a registered partner or the contract no longer exists.");
                 return;
             }
 
@@ -148,31 +144,33 @@ public class TransferEngine implements ServletContextListener {
             final int attempt = rs.getInt("retry_count");
 
             final String senderNodeId = rs.getString("sender_node_id");
+            JSONParser parser = new JSONParser();
+            final JSONObject schemaDef = (JSONObject) parser.parse(rs.getString("schema_definition"));
+            final JSONObject metadata = (JSONObject) parser.parse(rs.getString("contract_metadata"));
+            final String format = metadata.get("format") != null ? metadata.get("format").toString().toLowerCase() : "json";
+            // How this contract's transfers are retried (C6): its own setting, else five tries over about 43 minutes.
+            final org.tsicoop.dxnode.delivery.RetryPolicy policy = org.tsicoop.dxnode.delivery.RetryPolicy.fromMetadata(metadata);
 
             // Role lock, enforcement point 3 (send): the receiver must be routable in the registry and a role this node may call.
             // A refusal is final and visible. A registry that is missing or expired is temporary, so the transfer is retried.
             try {
                 org.tsicoop.dxnode.runtime.Gates.beforeSend(receiverNodeId);
             } catch (org.tsicoop.dxnode.role.RoleException refused) {
-                updateStatus(tid, "Failed", refused.getMessage());
+                failFinal(tid, refused.getMessage());
                 return;
             } catch (org.tsicoop.dxnode.registry.RegistryException refused) {
                 if (org.tsicoop.dxnode.registry.RegistryException.REGISTRY_EXPIRED.equals(refused.code())
                         || org.tsicoop.dxnode.registry.RegistryException.REGISTRY_UNAVAILABLE.equals(refused.code())) {
-                    retryOrFail(tid, attempt, refused.getMessage());
+                    retryOrFail(tid, attempt, refused.getMessage(), policy);
                 } else {
-                    updateStatus(tid, "Failed", refused.getMessage());
+                    failFinal(tid, refused.getMessage());
                 }
                 return;
             }
-            JSONParser parser = new JSONParser();
-            final JSONObject schemaDef = (JSONObject) parser.parse(rs.getString("schema_definition"));
-            final JSONObject metadata = (JSONObject) parser.parse(rs.getString("contract_metadata"));
-            final String format = metadata.get("format") != null ? metadata.get("format").toString().toLowerCase() : "json";
 
             // 1. Read the staged file
             Path filePath = SafeFilePath.resolve(activePath, fileName);
-            if (!Files.exists(filePath)) { updateStatus(tid, "Failed", "Staged payload missing."); return; }
+            if (!Files.exists(filePath)) { failFinal(tid, "Staged payload missing."); return; }
             byte[] fileBytes = Files.readAllBytes(filePath);
 
             // 2. Apply governance once. A retry finds the file already governed and must not transform it again.
@@ -182,7 +180,7 @@ public class TransferEngine implements ServletContextListener {
                     Files.write(filePath, fileBytes);
                     markGoverned(conn, tid, fileBytes);
                 } catch (Exception ge) {
-                    updateStatus(tid, "Failed", "Governance Error: " + ge.getMessage());
+                    failFinal(tid, "Governance Error: " + ge.getMessage());
                     return;
                 }
             }
@@ -219,7 +217,7 @@ public class TransferEngine implements ServletContextListener {
                 response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             } catch (IOException | InterruptedException io) {
                 if (io instanceof InterruptedException) Thread.currentThread().interrupt();
-                retryOrFail(tid, attempt, "Peer unreachable: " + io.getClass().getSimpleName() + ": " + io.getMessage());
+                retryOrFail(tid, attempt, "Peer unreachable: " + io.getClass().getSimpleName() + ": " + io.getMessage(), policy);
                 return;
             }
 
@@ -228,13 +226,13 @@ public class TransferEngine implements ServletContextListener {
                 saveSequenceMetadata(conn, tid, nextSequence, messageTimestamp);
                 updateStatus(tid, "Delivered", null);
             } else if (code >= 500 || code == 429 || code == 408) {
-                retryOrFail(tid, attempt, "Peer returned HTTP " + code);
+                retryOrFail(tid, attempt, "Peer returned HTTP " + code, policy);
             } else {
-                updateStatus(tid, "Failed", "Peer Rejected Protocol: HTTP " + code + " " + abbreviate(response.body()));
+                failFinal(tid, "Peer Rejected Protocol: HTTP " + code + " " + abbreviate(response.body()));
             }
 
         } catch (Exception e) {
-            updateStatus(tid, "Failed", "System Error: " + e.getMessage());
+            failFinal(tid, "System Error: " + e.getMessage());
             e.printStackTrace();
         } finally {
             if (lane != null && lane.isHeldByCurrentThread()) lane.unlock();
@@ -258,14 +256,17 @@ public class TransferEngine implements ServletContextListener {
         }
     }
 
-    /** Transport-level failure: put the transfer back to Pending with a backoff, or fail it for good. */
-    private void retryOrFail(UUID tid, int previousAttempts, String reason) {
+    /**
+     * Transport-level failure: put the transfer back to Pending with the contract's backoff, or fail it for good once the
+     * contract's number of tries is used up (C6). With no setting on the contract this is five tries over about 43 minutes.
+     */
+    void retryOrFail(UUID tid, int previousAttempts, String reason, org.tsicoop.dxnode.delivery.RetryPolicy policy) {
         int attempt = previousAttempts + 1;
-        if (attempt >= MAX_ATTEMPTS) {
-            updateStatus(tid, "Failed", reason + " (gave up after " + attempt + " attempts)");
+        if (attempt >= policy.maxAttempts()) {
+            failFinal(tid, reason + " (gave up after " + attempt + " attempts)");
             return;
         }
-        long delay = BASE_RETRY_SECONDS * (long) Math.pow(4, previousAttempts);
+        long delay = policy.delayAfter(attempt);
         Connection conn = null; PreparedStatement pstmt = null; PoolDB pool = null;
         try {
             pool = new PoolDB();
@@ -274,14 +275,104 @@ public class TransferEngine implements ServletContextListener {
                     "next_retry_at = ?, error_message = ? WHERE transfer_id = ?");
             pstmt.setInt(1, attempt);
             pstmt.setTimestamp(2, NodeClock.timestampAfterMillis(delay * 1000L));
-            pstmt.setString(3, reason + " - attempt " + attempt + " of " + MAX_ATTEMPTS + ", retrying in " + delay + "s");
+            pstmt.setString(3, reason + " - attempt " + attempt + " of " + policy.maxAttempts() + ", retrying in " + delay + "s");
             pstmt.setObject(4, tid);
             pstmt.executeUpdate();
         } catch (Exception e) {
-            updateStatus(tid, "Failed", reason);
+            failFinal(tid, reason);
         } finally {
             try { if (pool != null) pool.cleanup(null, pstmt, conn); } catch (Exception ignored) {}
         }
+    }
+
+    /**
+     * The one place a transfer is failed for good. It counts this try, stores the reason, and writes a
+     * {@code TRANSFER_FAILED} audit event carrying the number of attempts, so a final failure is never silent (SD 6.9).
+     * A failed transfer can be sent again with {@link #resend}.
+     */
+    void failFinal(UUID tid, String reason) {
+        PoolDB pool = null; Connection conn = null; PreparedStatement ps = null; ResultSet rs = null;
+        try {
+            pool = new PoolDB();
+            conn = pool.getConnection();
+            ps = conn.prepareStatement("UPDATE data_transfers SET status = 'Failed', error_message = ?, retry_count = retry_count + 1, " +
+                    "next_retry_at = NULL, end_time = ? WHERE transfer_id = ? RETURNING retry_count, contract_id, receiver_node_id");
+            ps.setString(1, reason);
+            ps.setTimestamp(2, NodeClock.timestamp());
+            ps.setObject(3, tid);
+            rs = ps.executeQuery();
+            if (rs.next()) {
+                JSONObject d = new JSONObject();
+                d.put("transfer_id", tid.toString());
+                d.put("contract_id", rs.getString("contract_id"));
+                d.put("receiver_node_id", rs.getString("receiver_node_id"));
+                d.put("attempts", rs.getInt("retry_count"));
+                d.put("reason", reason);
+                d.put("final", Boolean.TRUE);
+                AuditEvents.record("TRANSFER_FAILED", "ERROR", "TRANSFER_ENGINE", "TRANSFER", tid, d);
+            }
+        } catch (Exception e) {
+            System.err.println("[TransferEngine] Could not record the final failure of " + tid + ": " + e.getMessage());
+        } finally {
+            try { if (pool != null) pool.cleanup(rs, ps, conn); } catch (Exception ignored) {}
+        }
+    }
+
+    /**
+     * Sends a Failed transfer again (C6): back to Pending with a fresh set of tries, same transfer id, so a receiver that
+     * already stored it acknowledges the repeat instead of storing it twice. Only an outbound transfer whose staged file
+     * is still there can be resent.
+     *
+     * @param appId the calling application, or null for an administrator; an application must be authorised on the contract
+     * @param actor who asked, for the audit trail
+     * @throws IllegalArgumentException when there is no such transfer for the caller
+     * @throws IllegalStateException    when it is not Failed, is not ours to send, or its staged payload is gone
+     */
+    public JSONObject resend(UUID tid, UUID appId, String actor) throws Exception {
+        PoolDB pool = new PoolDB(); Connection conn = null; PreparedStatement ps = null; ResultSet rs = null;
+        String reason; UUID contractId;
+        try {
+            conn = pool.getConnection();
+            ps = conn.prepareStatement(
+                "SELECT t.status, t.retention_status, t.file_name, t.contract_id, t.error_message, " +
+                "(t.sender_node_id = (SELECT node_id FROM node_config LIMIT 1)) AS ours, cfg.storage_active_path, " +
+                (appId == null ? "TRUE" : "EXISTS (SELECT 1 FROM app_contracts ac WHERE ac.contract_id = t.contract_id AND ac.app_id = ?)") + " AS allowed " +
+                "FROM data_transfers t CROSS JOIN (SELECT storage_active_path FROM node_config LIMIT 1) cfg WHERE t.transfer_id = ?");
+            int i = 1;
+            if (appId != null) ps.setObject(i++, appId);
+            ps.setObject(i, tid);
+            rs = ps.executeQuery();
+            if (!rs.next() || !rs.getBoolean("allowed")) throw new IllegalArgumentException("No such transfer.");
+            if (!rs.getBoolean("ours")) throw new IllegalStateException("Only the sending node can resend a transfer.");
+            if (!"Failed".equals(rs.getString("status"))) throw new IllegalStateException("Only a Failed transfer can be resent; this one is " + rs.getString("status") + ".");
+            if (!"Active".equals(rs.getString("retention_status"))) throw new IllegalStateException("The payload was archived or purged and cannot be resent.");
+            if (!Files.exists(SafeFilePath.resolve(rs.getString("storage_active_path"), rs.getString("file_name")))) {
+                throw new IllegalStateException("The staged payload is no longer on this node, so it cannot be resent.");
+            }
+            reason = rs.getString("error_message");
+            contractId = (UUID) rs.getObject("contract_id");
+        } finally { pool.cleanup(rs, ps, conn); }
+
+        PoolDB p2 = new PoolDB(); Connection c2 = null; PreparedStatement u = null;
+        try {
+            c2 = p2.getConnection();
+            u = c2.prepareStatement("UPDATE data_transfers SET status = 'Pending', retry_count = 0, next_retry_at = NULL, " +
+                    "error_message = NULL, end_time = NULL WHERE transfer_id = ? AND status = 'Failed'");
+            u.setObject(1, tid);
+            if (u.executeUpdate() == 0) throw new IllegalStateException("The transfer changed state; try again.");
+        } finally { p2.cleanup(null, u, c2); }
+
+        JSONObject d = new JSONObject();
+        d.put("transfer_id", tid.toString());
+        d.put("contract_id", contractId.toString());
+        d.put("previous_error", reason);
+        AuditEvents.record("TRANSFER_RESENT", "INFO", actor, "TRANSFER", tid, d);
+        startTransfer(tid);
+        JSONObject out = new JSONObject();
+        out.put("success", true);
+        out.put("transfer_id", tid.toString());
+        out.put("status", "Pending");
+        return out;
     }
 
     /**

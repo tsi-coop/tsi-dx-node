@@ -45,6 +45,13 @@ public class DXManager implements Action {
                     OutputProcessor.send(res, 200, listTransfersFromDb(input));
                     break;
 
+                case "resend_transfer": {
+                    // C6: send a Failed transfer again (same transfer id, a fresh set of tries)
+                    UUID resendId = UUID.fromString((String) input.get("transfer_id"));
+                    OutputProcessor.send(res, 200, TransferEngine.getInstance().resend(resendId, null, resolveActor(req)));
+                    break;
+                }
+
                 case "list_arrivals":
                     OutputProcessor.send(res, 200, listArrivals(input));
                     break;
@@ -84,6 +91,8 @@ public class DXManager implements Action {
             }
         } catch (IllegalArgumentException e) {
             OutputProcessor.errorResponse(res, 400, "Validation Error", e.getMessage(), req.getRequestURI());
+        } catch (IllegalStateException e) {
+            OutputProcessor.errorResponse(res, 409, "Conflict", e.getMessage(), req.getRequestURI());
         } catch (Exception e) {
             e.printStackTrace();
             OutputProcessor.errorResponse(res, 500, "Internal Protocol Error", e.getMessage(), req.getRequestURI());
@@ -447,6 +456,8 @@ public class DXManager implements Action {
                 t.put("contract_name", rs.getString("contract_name"));
                 t.put("status", rs.getString("status"));
                 t.put("error_message", rs.getString("error_message"));
+                t.put("attempts", rs.getInt("retry_count"));   // tries that have failed so far (C6)
+                t.put("next_retry_at", rs.getTimestamp("next_retry_at") == null ? null : rs.getTimestamp("next_retry_at").toInstant().toString());
                 t.put("direction", isOutgoing ? "Outgoing" : "Incoming");
                 t.put("peer_node_id", isOutgoing ? rs.getString("receiver_node_id") : sender);
                 t.put("start_time", rs.getTimestamp("start_time").toString());

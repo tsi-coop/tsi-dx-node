@@ -17,9 +17,11 @@
     "event_type": {
       "type": "string",
       "enum": [
-        "HANDSHAKE",
         "TRANSFER",
+        "TRANSFER_FAILED",
+        "TRANSFER_RESENT",
         "CONTRACT",
+        "SYNC",
         "SECURITY",
         ""
       ],

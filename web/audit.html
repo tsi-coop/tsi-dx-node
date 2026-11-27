@@ -134,7 +134,8 @@
                     <label class="block text-[9px] font-black text-slate-400 uppercase mb-1.5">Event Type</label>
                     <select id="f-event" onchange="fetchAuditLogs()" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 outline-none transition-all focus:ring-2 focus:ring-blue-500/10">
                         <option value="">All Types</option>
-                        <option value="HANDSHAKE">mTLS Handshake</option>
+                        <option value="TRANSFER_FAILED">Transfer failed (final)</option>
+                        <option value="TRANSFER_RESENT">Transfer resent</option>
                         <option value="TRANSFER">P2P Transfer</option>
                         <option value="CONTRACT">Contract Governance</option>
                         <option value="SECURITY">Security/Auth</option>
