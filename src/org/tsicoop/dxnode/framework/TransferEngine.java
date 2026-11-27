@@ -85,9 +85,10 @@ public class TransferEngine implements ServletContextListener {
             pool = new PoolDB();
             conn = pool.getConnection();
             String sql = "SELECT transfer_id FROM data_transfers WHERE status = 'Pending' " +
-                         "AND (next_retry_at IS NULL OR next_retry_at <= NOW()) " +
+                         "AND (next_retry_at IS NULL OR next_retry_at <= ?) " +
                          "ORDER BY start_time ASC LIMIT 20";
             pstmt = conn.prepareStatement(sql);
+            pstmt.setTimestamp(1, NodeClock.timestamp());
             rs = pstmt.executeQuery();
             while (rs.next()) {
                 startTransfer(UUID.fromString(rs.getString("transfer_id")));
@@ -147,6 +148,23 @@ public class TransferEngine implements ServletContextListener {
             final int attempt = rs.getInt("retry_count");
 
             final String senderNodeId = rs.getString("sender_node_id");
+
+            // Role lock, enforcement point 3 (send): the receiver must be routable in the registry and a role this node may call.
+            // A refusal is final and visible. A registry that is missing or expired is temporary, so the transfer is retried.
+            try {
+                org.tsicoop.dxnode.runtime.Gates.beforeSend(receiverNodeId);
+            } catch (org.tsicoop.dxnode.role.RoleException refused) {
+                updateStatus(tid, "Failed", refused.getMessage());
+                return;
+            } catch (org.tsicoop.dxnode.registry.RegistryException refused) {
+                if (org.tsicoop.dxnode.registry.RegistryException.REGISTRY_EXPIRED.equals(refused.code())
+                        || org.tsicoop.dxnode.registry.RegistryException.REGISTRY_UNAVAILABLE.equals(refused.code())) {
+                    retryOrFail(tid, attempt, refused.getMessage());
+                } else {
+                    updateStatus(tid, "Failed", refused.getMessage());
+                }
+                return;
+            }
             JSONParser parser = new JSONParser();
             final JSONObject schemaDef = (JSONObject) parser.parse(rs.getString("schema_definition"));
             final JSONObject metadata = (JSONObject) parser.parse(rs.getString("contract_metadata"));
@@ -174,7 +192,7 @@ public class TransferEngine implements ServletContextListener {
             lane.lock();
 
             long nextSequence = getNextOutboundSequence(conn, UUID.fromString(contractId), receiverNodeId);
-            Timestamp messageTimestamp = new Timestamp(System.currentTimeMillis());
+            Timestamp messageTimestamp = NodeClock.timestamp();
 
             JSONObject payload = new JSONObject();
             payload.put("_func", "receive_transfer_stream");
@@ -186,8 +204,7 @@ public class TransferEngine implements ServletContextListener {
             payload.put("sequence_number", nextSequence);
             payload.put("message_timestamp", messageTimestamp.toString());
 
-            String protocol = (targetFqdn.contains(":443") || targetFqdn.contains(":8443")) ? "https://" : "http://";
-            String targetUrl = (targetFqdn.startsWith("http") ? targetFqdn : protocol + targetFqdn) + "/api/admin/transfers";
+            String targetUrl = org.tsicoop.dxnode.runtime.RuntimeHolder.peerBaseUrl(targetFqdn) + "/api/admin/transfers";
             String body = payload.toJSONString();
 
             HttpRequest request = PeerAuth.sign(HttpRequest.newBuilder().uri(URI.create(targetUrl))
@@ -254,9 +271,9 @@ public class TransferEngine implements ServletContextListener {
             pool = new PoolDB();
             conn = pool.getConnection();
             pstmt = conn.prepareStatement("UPDATE data_transfers SET status = 'Pending', retry_count = ?, " +
-                    "next_retry_at = NOW() + (? * INTERVAL '1 second'), error_message = ? WHERE transfer_id = ?");
+                    "next_retry_at = ?, error_message = ? WHERE transfer_id = ?");
             pstmt.setInt(1, attempt);
-            pstmt.setLong(2, delay);
+            pstmt.setTimestamp(2, NodeClock.timestampAfterMillis(delay * 1000L));
             pstmt.setString(3, reason + " - attempt " + attempt + " of " + MAX_ATTEMPTS + ", retrying in " + delay + "s");
             pstmt.setObject(4, tid);
             pstmt.executeUpdate();
@@ -275,7 +292,7 @@ public class TransferEngine implements ServletContextListener {
     public void verifyIncomingTransfer(String senderNodeId, UUID contractId, long incomingSeq, String timestampStr) throws SecurityException, SQLException {
         // 1. Freshness Check
         Timestamp incomingTs = Timestamp.valueOf(timestampStr);
-        long drift = Math.abs(System.currentTimeMillis() - incomingTs.getTime());
+        long drift = Math.abs(NodeClock.millis() - incomingTs.getTime());
         if (drift > FRESHNESS_THRESHOLD_MS) {
             throw new SecurityException("Replay Protection: Timestamp drift exceeds 5-minute window. Potential stale replay attack.");
         }
@@ -423,6 +440,7 @@ public class TransferEngine implements ServletContextListener {
      * @throws IllegalArgumentException with a "Contract Violation" message when the payload fails.
      */
     public void validateInbound(byte[] data, String format, JSONObject schema, JSONObject metadata) throws Exception {
+        org.tsicoop.dxnode.envelope.ProtocolChecks.check(data, format, metadata);   // envelope or data-leg shape first
         JSONObject anonRules = anonymisationRules(metadata);
         if ("csv".equals(format)) {
             validateInboundCsv(data, schema, anonRules);
@@ -432,7 +450,9 @@ public class TransferEngine implements ServletContextListener {
         JsonNode payloadNode = mapper.readTree(jsonStr);
 
         JSONObject relaxed = (JSONObject) new JSONParser().parse(schema.toJSONString());
-        Object props = relaxed.get("properties");
+        boolean dataLeg = isDataLeg(new JSONParser().parse(jsonStr));
+        // In a data-leg message the business fields, and so the anonymisation rules, are inside "payload".
+        Object props = dataLeg ? nestedProperties(relaxed) : relaxed.get("properties");
         if (props instanceof JSONObject && anonRules != null) {
             for (Object field : anonRules.keySet()) {
                 if (((JSONObject) props).containsKey(field)) ((JSONObject) props).put(field, new JSONObject());
@@ -447,12 +467,26 @@ public class TransferEngine implements ServletContextListener {
         }
 
         JSONObject payload = (JSONObject) new JSONParser().parse(jsonStr);
+        if (dataLeg) payload = (JSONObject) payload.get("payload");
         if (anonRules != null) {
             for (Object key : anonRules.keySet()) {
                 String field = (String) key;
                 if (payload.containsKey(field)) requireAnonymised(field, payload.get(field), anonRules.get(field));
             }
         }
+    }
+
+    /** A data-leg message carries dpdp_ref and the business fields under "payload" (see envelope.DataLeg). */
+    private static boolean isDataLeg(Object parsed) {
+        return parsed instanceof JSONObject && ((JSONObject) parsed).containsKey("dpdp_ref") && ((JSONObject) parsed).get("payload") instanceof JSONObject;
+    }
+
+    /** The "properties" object of the schema for the "payload" field, or null when the schema does not describe it. */
+    private static Object nestedProperties(JSONObject schema) {
+        Object top = schema.get("properties");
+        if (!(top instanceof JSONObject)) return null;
+        Object payloadSchema = ((JSONObject) top).get("payload");
+        return payloadSchema instanceof JSONObject ? ((JSONObject) payloadSchema).get("properties") : null;
     }
 
     private void validateInboundCsv(byte[] data, JSONObject schema, JSONObject anonRules) {
@@ -510,6 +544,7 @@ public class TransferEngine implements ServletContextListener {
     }
 
     public byte[] applyGovernance(byte[] data, String format, JSONObject schema, JSONObject metadata) throws Exception {
+        org.tsicoop.dxnode.envelope.ProtocolChecks.check(data, format, metadata);   // never send a message the receiver must refuse
         if ("csv".equals(format)) return processCsvGovernance(data, schema, metadata);
         return processJsonGovernance(data, schema, metadata);
     }
@@ -548,11 +583,13 @@ public class TransferEngine implements ServletContextListener {
         JSONObject payload = (JSONObject) new JSONParser().parse(jsonStr);
         JSONObject governanceRules = (JSONObject) metadata.get("governance_rules");
         JSONObject anonRules = governanceRules != null ? (JSONObject) governanceRules.get("pii_anonymization") : null;
-        
+        // In a data-leg message the rules apply to the business fields inside "payload", not to dpdp_ref.
+        JSONObject target = isDataLeg(payload) ? (JSONObject) payload.get("payload") : payload;
+
         if (anonRules != null) {
             for (Object key : anonRules.keySet()) {
                 String fieldName = (String) key;
-                if (payload.containsKey(fieldName)) payload.put(fieldName, transformValue(payload.get(fieldName), anonRules.get(fieldName).toString()));
+                if (target.containsKey(fieldName)) target.put(fieldName, transformValue(target.get(fieldName), anonRules.get(fieldName).toString()));
             }
         }
         return payload.toJSONString().getBytes(StandardCharsets.UTF_8);

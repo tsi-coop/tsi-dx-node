@@ -1,0 +1,67 @@
+# Profile file format the node loads (proposal)
+
+Status: proposal from the node team, 27 Nov 2026, for the spec author to confirm or change before the first real profile is written. The loader is `org.tsicoop.dxnode.profile.ProfilePack`; any change here is a small change there.
+
+## Layout
+
+`profile/<profile_version>/<role>.json` in the spec repo, one file per role per version. The node reads a directory with that layout (`ProfileSet.load`). One broken file refuses the whole set: a node never runs half a profile.
+
+## One file
+
+```json
+{
+  "profile_version": "1",
+  "role": "CM",
+  "services": [
+    {
+      "id": "relay.consent.decision",
+      "caller_roles": ["CM"],
+      "relationship": "any registered CM",
+      "lane": "sync",
+      "request_schema":  { "type": "object", "additionalProperties": false, "properties": { } },
+      "response_schema": { "type": "object", "additionalProperties": false, "properties": { } },
+      "timeout_ms": 10000,
+      "ordering": "NONE",
+      "idempotency_key": "message_id"
+    },
+    {
+      "id": "cm.consent.withdraw",
+      "caller_roles": ["DF"],
+      "relationship": "caller.intermediary_cm_id == owner.cm_id",
+      "lane": "async",
+      "request_schema": { },
+      "retry": { "attempts": 5, "schedule_seconds": [30, 120, 480, 1920] },
+      "ordering": "PER_PARTNER",
+      "idempotency_key": "message_id"
+    }
+  ]
+}
+```
+
+The file's `role` is the **owner** of every service in it. `profile_version` and `role` must match the folder and file name.
+
+## Rules the loader enforces
+
+- Unknown fields are refused, at the top level and in a service.
+- `id` is unique within the file. The contract id is `UUIDv5(99f8fe07-6f09-5ea5-8ff1-cb63ce471299, "<profile_version>|<service>|<owner node_id>")`.
+- `lane` is `sync` or `async`. A sync service needs `response_schema` and a positive `timeout_ms`. An async service has neither; it may have `retry`.
+- `caller_roles` has exactly one role, the one the relationship rule requires.
+- `request_schema` is JSON Schema. A CM's schemas must be closed (`additionalProperties: false` at every object level), or the node refuses to create the contract.
+
+## Relationship rules (closed set; the text is the identifier)
+
+| Text | Owner | Caller | Meaning |
+|---|---|---|---|
+| `any registered CM` | CM | CM | any CM in the registry |
+| `caller.intermediary_cm_id == owner.cm_id` | CM | DF | a fiduciary calls its own intermediary CM |
+| `owner.intermediary_cm_id == caller.cm_id` | DF | CM | a CM calls its own fiduciary's callback service (spec decision D7) |
+| `caller in owner.declared_processors` | DF | DP | a processor calls a fiduciary that declares it |
+| `owner in caller.declared_processors` | DP | DF | a fiduciary calls one of its declared processors |
+
+The first, third and fourth are in the specification text. The second and fifth are additions the node needs so that a fiduciary can call its CM and its processor; please confirm them or give the intended wording.
+
+## Questions for the author
+
+1. Is one owner role per file, with one caller role per service, the intended shape? A service several roles may call would need `caller_roles` to hold more than one and the rule to be per caller role.
+2. `ordering` and `idempotency_key` are stored but not yet acted on. What values are allowed?
+3. Where does a sync service get its `sync_responder_url` (the internal service the node forwards to)? The node keeps that out of the profile, since it is local; confirm.

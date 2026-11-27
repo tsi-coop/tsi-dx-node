@@ -68,6 +68,13 @@ public class SyncEngine {
         String receiverNodeId = (String) contract.get("receiver_node_id");
         JSONObject schema     = (JSONObject) contract.get("schema_definition");
         JSONObject metadata   = (JSONObject) contract.get("metadata");
+
+        // Role lock, enforcement point 3 (send). The message starts with the protocol code, for example ERR_ROLE_NOT_PERMITTED.
+        try {
+            org.tsicoop.dxnode.runtime.Gates.beforeSend(receiverNodeId);
+        } catch (org.tsicoop.dxnode.role.RoleException | org.tsicoop.dxnode.registry.RegistryException refused) {
+            throw new SecurityException(refused.getMessage());
+        }
         String format         = metadata.get("format") != null ? metadata.get("format").toString().toLowerCase() : "json";
         long timeoutMs        = metadata.get("sync_timeout_ms") != null
                                 ? Long.parseLong(metadata.get("sync_timeout_ms").toString())
@@ -113,8 +120,7 @@ public class SyncEngine {
         p2pPayload.put("sender_node_id",   senderNodeId);
         p2pPayload.put("request_payload",  governedRequest);
 
-        String protocol  = (partnerFqdn.contains(":443") || partnerFqdn.contains(":8443")) ? "https://" : "http://";
-        String targetUrl = (partnerFqdn.startsWith("http") ? partnerFqdn : protocol + partnerFqdn) + "/api/admin/transfers";
+        String targetUrl = org.tsicoop.dxnode.runtime.RuntimeHolder.peerBaseUrl(partnerFqdn) + "/api/admin/transfers";
 
         HttpClient client = P2PClient.buildPooled(partnerFqdn, Duration.ofMillis(timeoutMs));
 
@@ -398,12 +404,12 @@ public class SyncEngine {
         try {
             conn = pool.getConnection();
             String sql = "INSERT INTO sync_nonces (contract_id, nonce, idempotency_key, expires_at) " +
-                         "VALUES (?, ?, ?, NOW() + INTERVAL '1 millisecond' * ?)";
+                         "VALUES (?, ?, ?, ?)";
             pstmt = conn.prepareStatement(sql);
             pstmt.setObject(1, contractId);
             pstmt.setString(2, nonce);
             pstmt.setString(3, idempotencyKey);
-            pstmt.setLong(4, timeoutMs);
+            pstmt.setTimestamp(4, NodeClock.timestampAfterMillis(timeoutMs));
             pstmt.executeUpdate();
         } finally { pool.cleanup(null, pstmt, conn); }
     }
@@ -418,13 +424,13 @@ public class SyncEngine {
             pool = new PoolDB();
             conn = pool.getConnection();
             String sql = "INSERT INTO sync_nonces (contract_id, nonce, idempotency_key, expires_at) " +
-                         "VALUES (?, ?, ?, NOW() + INTERVAL '1 millisecond' * ?) " +
+                         "VALUES (?, ?, ?, ?) " +
                          "ON CONFLICT (nonce) DO NOTHING";
             pstmt = conn.prepareStatement(sql);
             pstmt.setObject(1, contractId);
             pstmt.setString(2, nonce);
             pstmt.setString(3, idempotencyKey);
-            pstmt.setLong(4, timeoutMs);
+            pstmt.setTimestamp(4, NodeClock.timestampAfterMillis(timeoutMs));
             int rows = pstmt.executeUpdate();
             return rows > 0; // 0 means nonce already existed - replay
         } catch (Exception e) {
@@ -501,7 +507,7 @@ public class SyncEngine {
         AtomicInteger count = failureCount.get(fqdn);
         if (count != null && count.get() >= CIRCUIT_OPEN_THRESHOLD) {
             long last = lastFailureTime.getOrDefault(fqdn, 0L);
-            if (System.currentTimeMillis() - last < CIRCUIT_RESET_MS) {
+            if (NodeClock.millis() - last < CIRCUIT_RESET_MS) {
                 throw new Exception("Circuit open for partner: " + fqdn +
                         ". Too many consecutive failures. Retrying after cooldown.");
             }
@@ -512,7 +518,7 @@ public class SyncEngine {
 
     private void recordFailure(String fqdn) {
         failureCount.computeIfAbsent(fqdn, k -> new AtomicInteger(0)).incrementAndGet();
-        lastFailureTime.put(fqdn, System.currentTimeMillis());
+        lastFailureTime.put(fqdn, NodeClock.millis());
     }
 
     private void resetCircuitBreaker(String fqdn) {

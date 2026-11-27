@@ -20,6 +20,14 @@
     },
     "setup_token": {
       "type": "string"
+    },
+    "node_role": {
+      "type": "string",
+      "enum": [
+        "CM",
+        "DF",
+        "DP"
+      ]
     }
   },
   "required": [

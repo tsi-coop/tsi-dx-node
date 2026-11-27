@@ -76,7 +76,15 @@ public class RegisterAdmin implements Action {
             // Extract Node Identity parameters
             String nodeId = (String) input.get("node_id");
             String fqdn = (String) input.get("fqdn");
-            
+            // The role (CM, DF or DP) is chosen here, once, and never changes. There is no default.
+            String nodeRole;
+            try {
+                nodeRole = org.tsicoop.dxnode.role.NodeRoles.parse((String) input.get("node_role")).name();
+            } catch (IllegalArgumentException e) {
+                OutputProcessor.errorResponse(res, HttpServletResponse.SC_BAD_REQUEST, "Bad Request", e.getMessage(), req.getRequestURI());
+                return;
+            }
+
             // Extract Network Port from payload (matching init.html script)
             int networkPort = 8443;
             if (input.get("network_port") != null) {
@@ -107,7 +115,7 @@ public class RegisterAdmin implements Action {
             }
 
             // 5. Initialize Node Config and Save Admin User (Transaction)
-            output = bootstrapNode(nodeId, fqdn, networkPort, username, email, hashedPassword, adminRoleId);
+            output = bootstrapNode(nodeId, nodeRole, fqdn, networkPort, username, email, hashedPassword, adminRoleId);
             if (Boolean.TRUE.equals(output.get("already_initialized"))) {
                 OutputProcessor.errorResponse(res, HttpServletResponse.SC_CONFLICT, "Conflict", "The TSI DX Node has already been initialized. Please use the login gateway.", req.getRequestURI());
                 return;
@@ -197,7 +205,7 @@ public class RegisterAdmin implements Action {
      * REVISED: Removed 'name' column from node_config SQL to resolve DB error.
      * The Admin User Name is correctly persisted in the 'users' table.
      */
-    private JSONObject bootstrapNode(String nodeId, String fqdn, int networkPort, String username, String email, String hashedPassword, UUID adminRoleId) throws SQLException {
+    private JSONObject bootstrapNode(String nodeId, String nodeRole, String fqdn, int networkPort, String username, String email, String hashedPassword, UUID adminRoleId) throws SQLException {
         JSONObject output = new JSONObject();
         Connection conn = null;
         PreparedStatement pstmtConfig = null;
@@ -212,8 +220,8 @@ public class RegisterAdmin implements Action {
         String activeStoragePath  = exportBase + "active/";
         String archiveStoragePath = exportBase + "archive/";
 
-        String configSql = "INSERT INTO node_config (config_id, node_id, fqdn, network_port, storage_active_path, storage_archive_path, logging_level) " +
-                          "VALUES (?, ?, ?, ?, ?, ?, 'INFO')";
+        String configSql = "INSERT INTO node_config (config_id, node_id, fqdn, network_port, storage_active_path, storage_archive_path, logging_level, node_role) " +
+                          "VALUES (?, ?, ?, ?, ?, ?, 'INFO', ?)";
 
         String userSql = "INSERT INTO users (username, email, password_hash, role_id, status) VALUES (?, ?, ?, ?, 'Active') RETURNING user_id";
 
@@ -241,6 +249,7 @@ public class RegisterAdmin implements Action {
             pstmtConfig.setInt(4, networkPort);
             pstmtConfig.setString(5, activeStoragePath);
             pstmtConfig.setString(6, archiveStoragePath);
+            pstmtConfig.setString(7, nodeRole);
             pstmtConfig.executeUpdate();
 
             // 2. Create Master Administrator (Sets the name/username in User table)

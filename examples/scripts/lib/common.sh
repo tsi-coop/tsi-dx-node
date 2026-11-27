@@ -14,6 +14,10 @@ NODE_B_URL="${NODE_B_URL:-http://localhost:8083}"
 
 NODE_A_ID="${NODE_A_ID:-NODE-A-SOUTH}"
 NODE_B_ID="${NODE_B_ID:-NODE-B-NORTH}"
+# v0.4: every node has a fixed role (CM, DF or DP) chosen at setup. The data-contract examples need two nodes that may
+# hold data contracts, so A is a fiduciary and B a processor. (CM nodes cannot host data contracts.)
+NODE_A_ROLE="${NODE_A_ROLE:-DF}"
+NODE_B_ROLE="${NODE_B_ROLE:-DP}"
 
 # Hostname each node advertises to its partner. It must resolve from the other node's container
 # and must be a SAN of the transport certificate (the dev keystore covers these two names).

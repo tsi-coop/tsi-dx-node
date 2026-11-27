@@ -13,6 +13,9 @@
 <listener>
 		<listener-class>org.tsicoop.dxnode.framework.TransferEngine</listener-class>
 </listener>
+<listener>
+		<listener-class>org.tsicoop.dxnode.runtime.RuntimeStarter</listener-class>
+</listener>
 	
 <filter-mapping>
 	<filter-name>TSI_DX_Node</filter-name>
@@ -50,12 +53,6 @@
 <filter-mapping>
 	<filter-name>CONSOLE_AUTH_FILTER</filter-name>
 	<url-pattern>/transfers.html</url-pattern>
-	<dispatcher>REQUEST</dispatcher>
-	<dispatcher>FORWARD</dispatcher>
-</filter-mapping>
-<filter-mapping>
-	<filter-name>CONSOLE_AUTH_FILTER</filter-name>
-	<url-pattern>/consent.html</url-pattern>
 	<dispatcher>REQUEST</dispatcher>
 	<dispatcher>FORWARD</dispatcher>
 </filter-mapping>

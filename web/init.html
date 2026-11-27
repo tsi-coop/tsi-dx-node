@@ -115,6 +115,17 @@
                     <input type="text" id="nodeId" required placeholder="e.g., YOURDOMAIN-001"
                         class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl outline-none transition-all text-sm font-mono input-focus">
                 </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2 px-1">Node Role</label>
+                    <select id="nodeRole" required
+                        class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl outline-none transition-all text-sm font-bold input-focus">
+                        <option value="" disabled selected>Choose the role of this node</option>
+                        <option value="CM">CM: Consent Manager (carries consent, never data)</option>
+                        <option value="DF">DF: Data Fiduciary</option>
+                        <option value="DP">DP: Data Processor</option>
+                    </select>
+                    <p class="text-[10px] text-slate-400 mt-1 px-1">Permanent. The role cannot be changed after setup, and the registry must list this node with the same role.</p>
+                </div>
                 <div class="grid grid-cols-3 gap-4">
                     <div class="col-span-2">
                         <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2 px-1">Public FQDN</label>
@@ -188,6 +199,7 @@
             
             const nodeId = document.getElementById('nodeId').value;
             const fqdn = document.getElementById('fqdn').value;
+            const nodeRole = document.getElementById('nodeRole').value;
             const port = document.getElementById('networkPort').value;
             const email = document.getElementById('email').value;
             const name = document.getElementById('name').value;
@@ -206,6 +218,7 @@
             try {
                 const payload = {
                     "node_id": nodeId,
+                    "node_role": nodeRole,
                     "fqdn": fqdn,
                     "network_port": parseInt(port),
                     "email": email,

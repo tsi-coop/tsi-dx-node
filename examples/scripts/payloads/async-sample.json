@@ -1,7 +1,14 @@
 {
-  "applicant_id": "A-1001",
-  "mobile": "9876543210",
-  "product": "loan",
-  "amount": 250000,
-  "pincode": "600001"
+  "dpdp_ref": {
+    "basis": { "type": "CONSENT", "artefact_id": "pca_demo_0001" },
+    "subject_ref": { "scheme": "CM_TOKEN", "id": "sub_0123456789ab" },
+    "purpose_code": "LOAN_PROCESSING"
+  },
+  "payload": {
+    "applicant_id": "A-1001",
+    "mobile": "9876543210",
+    "product": "loan",
+    "amount": 250000,
+    "pincode": "600001"
+  }
 }

@@ -44,6 +44,11 @@ SYNC_CID="$(state_need sync_contract_id ./03-define-contract.sh)" || exit 1
 VALID_ASYNC="$(jq -c . "$PAYLOADS/async-sample.json")"
 VALID_SYNC="$(jq -c . "$PAYLOADS/sync-sample.json")"
 
+# v0.4: a data contract carries data-leg messages, {dpdp_ref, payload}. dl wraps business fields in one, with a valid
+# basis and an opaque subject token. dl_subject builds one with a chosen subject id, to test what is refused.
+dl()         { jq -nc --argjson p "$1" '{dpdp_ref:{basis:{type:"CONSENT",artefact_id:"pca_neg_test"},subject_ref:{scheme:"CM_TOKEN",id:"sub_0123456789ab"},purpose_code:"NEG_TEST"},payload:$p}'; }
+dl_subject() { jq -nc --arg id "$1" --arg sc "${2:-CM_TOKEN}" '{dpdp_ref:{basis:{type:"CONSENT",artefact_id:"pca_neg_test"},subject_ref:{scheme:$sc,id:$id},purpose_code:"NEG_TEST"},payload:{applicant_id:"x",mobile:"****3210",product:"loan",amount:1}}'; }
+
 # --- tiny assertion harness ---------------------------------------------------------------
 PASSED=0; FAILED=0; LINES=()
 # expect ID DESCRIPTION CODE_REGEX [BODY_REGEX]   - judges the last CODE/RESP
@@ -214,7 +219,7 @@ send_async "$ASYNC_CID" "ok-$RUN_ID.json" "$(b64s "$VALID_ASYNC")"
 expect A12 "plain file_name still accepted (control)" 201
 
 step "Async lane - contract rules enforced after acceptance"
-BAD='{"applicant_id":"A-1","product":"not-a-product","amount":"lots"}'
+BAD="$(dl '{"applicant_id":"A-1","product":"not-a-product","amount":"lots"}')"
 send_async "$ASYNC_CID" "bad-$RUN_ID.json" "$(b64s "$BAD")"
 expect A13a "schema-violating payload is accepted for processing" 201
 wait_transfer "$(printf '%s' "$RESP" | jq -r .transfer_id)"
@@ -228,8 +233,8 @@ stream() {   # sender file_name seq timestamp [contract] [payload_json] [transfe
     '{_func:"receive_transfer_stream",transfer_id:$t,contract_id:$c,sender_node_id:$s,file_name:$f,file_data:$d,sequence_number:$q,message_timestamp:$ts}'
 }
 # what a sender's node would transmit after governance (hash of "A-1000", masked mobile)
-GOVERNED_ASYNC="$(jq -nc --arg h "$(printf 'A-1000' | sha256sum | cut -d' ' -f1)" \
-  '{applicant_id:$h,mobile:"****3210",product:"loan",amount:250000}')"
+GOVERNED_ASYNC="$(dl "$(jq -nc --arg h "$(printf 'A-1000' | sha256sum | cut -d' ' -f1)" \
+  '{applicant_id:$h,mobile:"****3210",product:"loan",amount:250000}')")"
 
 peer "$NODE_B_URL" transfers "$(stream "$NODE_A_ID" "../../../../tmp/dx-pwned-$RUN_ID" 999999 "$FRESH_TS")"
 expect R01 "path-traversing file_name from a peer" 400 "file_name"
@@ -261,15 +266,29 @@ expect P06 "a node signing as another partner (wrong key for that identity)" 401
 peer "$NODE_B_URL" transfers "$(stream "$NODE_B_ID" "r.json" 0 "$FRESH_TS")"
 expect P07 "body names a different sender than the signer" 401 "sender_node_id"
 PEER_SIGN=0 peer "$NODE_B_URL" partners '{"_func":"probe"}'
-expect P08 "probe (bootstrap) is the one call that may be unsigned" 200
+expect P08 "probe is no longer exempt: there is no unsigned bootstrap" 401
+PEER_SIGN=0 peer "$NODE_B_URL" partners '{"_func":"receive_partnership_proposal","node_id":"x"}'
+expect P09 "an unsigned partnership proposal is refused: trust comes from the registry only" 401
+peer "$NODE_B_URL" partners '{"_func":"receive_partnership_proposal","node_id":"x"}'
+expect P10 "even a signed partnership proposal is refused: the handshake no longer exists" 401|403|400
 
 step "Async lane - receiver enforces its own contract"
 peer "$NODE_B_URL" transfers "$(stream "$NODE_A_ID" "v.json" 1 "$FRESH_TS" "$C_ASYNC_PEER" \
-  '{"applicant_id":"x","mobile":"****3210","product":"not-a-product","amount":"lots"}')"
+  "$(dl '{"applicant_id":"x","mobile":"****3210","product":"not-a-product","amount":"lots"}')")"
 expect V01 "payload breaks the receiver's schema (a sender skipped L1)" 400 "contract violation"
 peer "$NODE_B_URL" transfers "$(stream "$NODE_A_ID" "v.json" 1 "$FRESH_TS" "$C_ASYNC_PEER" \
-  '{"applicant_id":"A-1000","mobile":"9876543210","product":"loan","amount":1}')"
+  "$(dl '{"applicant_id":"A-1000","mobile":"9876543210","product":"loan","amount":1}')")"
 expect V02 "PII sent in clear: applicant_id not hashed, mobile not masked (a sender skipped L2)" 400 "anonymised"
+peer "$NODE_B_URL" transfers "$(stream "$NODE_A_ID" "v.json" 1 "$FRESH_TS" "$C_ASYNC_PEER" "$(dl_subject 'ravi@nidhicm.example.in')")"
+expect D01 "a consent handle as subject_ref.id (DL-003)" 400 "subject token|ERR_INVALID_REQUEST"
+peer "$NODE_B_URL" transfers "$(stream "$NODE_A_ID" "v.json" 1 "$FRESH_TS" "$C_ASYNC_PEER" "$(dl_subject 'sub_xyz')")"
+expect D02 "a malformed subject token" 400 "ERR_INVALID_REQUEST"
+peer "$NODE_B_URL" transfers "$(stream "$NODE_A_ID" "v.json" 1 "$FRESH_TS" "$C_ASYNC_PEER" "$(dl_subject 'sub_0123456789ab' 'HANDLE')")"
+expect D03 "an unknown subject scheme" 400 "ERR_INVALID_REQUEST"
+peer "$NODE_B_URL" transfers "$(stream "$NODE_A_ID" "v.json" 1 "$FRESH_TS" "$C_ASYNC_PEER" '{"applicant_id":"x","mobile":"****3210","product":"loan","amount":1}')"
+expect D04 "the old top-level shape: no dpdp_ref basis" 400 "ERR_BASIS_MISSING"
+peer "$NODE_B_URL" transfers "$(stream "$NODE_A_ID" "v.json" 1 "$FRESH_TS" "$C_ASYNC_PEER" '{"cef_version":"1.0","events":[{"event_id":"e1","event_type":"CONSENT_GRANTED","event_time":"2026-11-27T10:00:00Z","fiduciary_id":"f","principal_id":"p"}]}')"
+expect D05 "a CEF v1 document: CEF is gone" 400 "ERR_BASIS_MISSING|ERR_INVALID_REQUEST"
 peer "$NODE_B_URL" transfers "$(stream "$NODE_A_ID" "v.json" 1 "$FRESH_TS" "$C_SYNC_PEER")"
 expect V03 "contract is a sync contract, not async" 403 "async"
 peer "$NODE_B_URL" transfers "$(stream "$NODE_A_ID" "v.json" 1 "$FRESH_TS" "$RANDOM_UUID")"
@@ -319,9 +338,9 @@ expect A14 "contract suspended by the receiver" 403
 step "Sync lane - client API"
 call_sync "$SYNC_CID" "$VALID_SYNC" "$APP_KEY" "wrong-secret"
 expect S01 "wrong API secret" 401
-call_sync "$SYNC_CID" '{"customer_id":"C-001"}'
+call_sync "$SYNC_CID" "$(dl '{"customer_id":"C-001"}')"
 expect S02 "request breaks the contract schema (L1)" 400 "contract violation|required"
-call_sync "$SYNC_CID" '{"customer_id":"C-1","mobile":123,"product":"loan"}'
+call_sync "$SYNC_CID" "$(dl '{"customer_id":"C-1","mobile":123,"product":"loan"}')"
 expect S03 "wrong field type (mobile is a number)" 400 "contract violation|type|string"
 client "$NODE_A_URL" "$APP_KEY" "$APP_SECRET" "$(jq -n --arg c "$SYNC_CID" '{_func:"execute_sync_request",contract_id:$c}')"
 expect S04 "request_payload missing" 400 "request_payload"
@@ -344,7 +363,7 @@ idem_call "$VALID_SYNC"
 expect S15a "first call with a new idempotency key runs" 200 'duration_ms[^0-9]*[1-9]'
 idem_call "$VALID_SYNC"
 expect S15b "same key and same request: recorded answer returned, partner not called again" 200 "idempotent_replay"
-idem_call '{"customer_id":"C-999","mobile":"9876543210","product":"loan"}'
+idem_call "$(dl '{"customer_id":"C-999","mobile":"9876543210","product":"loan"}')"
 expect S15c "same key with a different request" 400 "idempotency_key"
 admin "$NODE_B_URL" "$TOKEN_B" transfers '{"_func":"list_sync_audit_logs"}'
 N_B="$(printf '%s' "$RESP" | jq --arg k "$IDEM" '[.data[]|select(.idempotency_key==$k)]|length')"
@@ -353,16 +372,17 @@ expect S15d "the partner executed it once (one audit row on the receiver)" 200 "
 
 HASHED="$(printf 'C-001' | sha256sum | cut -d' ' -f1)"
 client "$NODE_A_URL" "$APP_KEY" "$APP_SECRET" "$(jq -n --arg c "$C_SYNC_HASH" --arg i "neg-hash-$RUN_ID" \
-  '{_func:"execute_sync_request",contract_id:$c,idempotency_key:$i,request_payload:{customer_id:"C-001",mobile:"9876543210",product:"loan"}}')"
+  --argjson p "$(dl '{"customer_id":"C-001","mobile":"9876543210","product":"loan"}')" \
+  '{_func:"execute_sync_request",contract_id:$c,idempotency_key:$i,request_payload:$p}')"
 expect S16a "contract with a HASH rule: call succeeds" 200
 admin "$NODE_B_URL" "$TOKEN_B" transfers '{"_func":"list_sync_audit_logs"}'
-SEEN_ID="$(printf '%s' "$RESP" | jq -r --arg k "neg-hash-$RUN_ID" '[.data[]|select(.idempotency_key==$k)][0].request_payload.customer_id')"
+SEEN_ID="$(printf '%s' "$RESP" | jq -r --arg k "neg-hash-$RUN_ID" '[.data[]|select(.idempotency_key==$k)][0].request_payload.payload.customer_id')"
 CODE=200; RESP="{\"message\":\"receiver_saw=$SEEN_ID\"}"
 expect S16b "receiver saw SHA-256 of the id exactly once (not a hash of a hash)" 200 "receiver_saw=$HASHED"
 
 step "Sync lane - receiver peer endpoint (signed as Node A)"
 NONCE="neg-nonce-$RUN_ID"
-GOVERNED_SYNC='{"customer_id":"C-001","mobile":"****3210","product":"loan"}'
+GOVERNED_SYNC="$(dl '{"customer_id":"C-001","mobile":"****3210","product":"loan"}')"
 sync_in() {   # nonce contract_id [payload]
   jq -n --arg n "$1" --arg c "$2" --argjson p "${3:-$GOVERNED_SYNC}" \
     '{_func:"receive_sync_request",contract_id:$c,nonce:$n,sender_node_id:"'"$NODE_A_ID"'",idempotency_key:"neg",request_payload:$p}'
@@ -377,9 +397,9 @@ post_json "$NODE_B_URL/api/admin/transfers" "$(sync_in "neg-nonce-b-$RUN_ID" "$S
 expect R13 "same call without the peer handshake header" 401
 PEER_SIGN=0 peer "$NODE_B_URL" transfers "$(sync_in "neg-nonce-c-$RUN_ID" "$SYNC_CID")"
 expect R14 "same call, handshake header but no signature" 401 "not signed"
-peer "$NODE_B_URL" transfers "$(sync_in "neg-nonce-d-$RUN_ID" "$SYNC_CID" '{"customer_id":"C-001"}')"
+peer "$NODE_B_URL" transfers "$(sync_in "neg-nonce-d-$RUN_ID" "$SYNC_CID" "$(dl '{"customer_id":"C-001"}')")"
 expect R15 "request breaks the receiver's schema" 400 "contract violation"
-peer "$NODE_B_URL" transfers "$(sync_in "neg-nonce-e-$RUN_ID" "$SYNC_CID" '{"customer_id":"C-001","mobile":"9876543210","product":"loan"}')"
+peer "$NODE_B_URL" transfers "$(sync_in "neg-nonce-e-$RUN_ID" "$SYNC_CID" "$(dl '{"customer_id":"C-001","mobile":"9876543210","product":"loan"}')")"
 expect R16 "mobile sent in clear: the caller skipped the mask" 400 "anonymised"
 
 step "Sync lane - responder failures (calls to Node B's responder go wrong)"

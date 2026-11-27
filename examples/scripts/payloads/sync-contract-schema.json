@@ -1,10 +1,17 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
-  "required": ["customer_id", "mobile", "product"],
+  "required": ["dpdp_ref", "payload"],
   "properties": {
-    "customer_id": { "type": "string", "x-pii": true },
-    "mobile":      { "type": "string", "x-pii": true },
-    "product":     { "type": "string" }
+    "dpdp_ref": { "type": "object" },
+    "payload": {
+      "type": "object",
+      "required": ["customer_id", "mobile", "product"],
+      "properties": {
+        "customer_id": { "type": "string", "x-pii": true },
+        "mobile":      { "type": "string", "x-pii": true },
+        "product":     { "type": "string" }
+      }
+    }
   }
 }

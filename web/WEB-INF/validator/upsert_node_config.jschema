@@ -23,6 +23,14 @@
     },
     "logging_level": {
       "type": "string"
+    },
+    "node_role": {
+      "type": "string",
+      "enum": [
+        "CM",
+        "DF",
+        "DP"
+      ]
     }
   },
   "required": [
@@ -32,6 +40,7 @@
     "network_port",
     "storage_active_path",
     "storage_archive_path",
-    "logging_level"
+    "logging_level",
+    "node_role"
   ]
 }

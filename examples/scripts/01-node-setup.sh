@@ -22,12 +22,12 @@ set -uo pipefail
 require_tools
 
 setup_node() {
-  local label="$1" url="$2" node_id="$3" host="$4" token="$5"
+  local label="$1" url="$2" node_id="$3" host="$4" token="$5" role="$6"
   step "Node ${label^^} ($url)"
   post_json "$url/api/admin/registeradmin" "$(jq -n \
-      --arg id "$node_id" --arg fqdn "$host" --argjson port "$P2P_PORT" \
+      --arg id "$node_id" --arg role "$role" --arg fqdn "$host" --argjson port "$P2P_PORT" \
       --arg u "$ADMIN_USERNAME" --arg e "$ADMIN_EMAIL" --arg p "$ADMIN_PASSWORD" --arg t "$token" \
-      '{node_id:$id,fqdn:$fqdn,network_port:$port,username:$u,email:$e,password:$p,confirm:$p,setup_token:$t}')"
+      '{node_id:$id,node_role:$role,fqdn:$fqdn,network_port:$port,username:$u,email:$e,password:$p,confirm:$p,setup_token:$t}')"
   case "$CODE" in
     201) ok "Initialised node '$node_id' with administrator $ADMIN_EMAIL" ;;
     409) ok "Already initialised - skipping" ;;
@@ -43,9 +43,9 @@ setup_node() {
 
 WHICH="${1:-both}"
 case "$WHICH" in
-  a|A|both) setup_node a "$NODE_A_URL" "$NODE_A_ID" "$NODE_A_HOST" "$SETUP_TOKEN_A" ;;
+  a|A|both) setup_node a "$NODE_A_URL" "$NODE_A_ID" "$NODE_A_HOST" "$SETUP_TOKEN_A" "$NODE_A_ROLE" ;;
 esac
 case "$WHICH" in
-  b|B|both) setup_node b "$NODE_B_URL" "$NODE_B_ID" "$NODE_B_HOST" "$SETUP_TOKEN_B" ;;
+  b|B|both) setup_node b "$NODE_B_URL" "$NODE_B_ID" "$NODE_B_HOST" "$SETUP_TOKEN_B" "$NODE_B_ROLE" ;;
 esac
 step "Done"

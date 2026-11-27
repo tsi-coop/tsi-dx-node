@@ -143,9 +143,6 @@ public class DXManager implements Action {
             String fileDataBase64 = (String) input.get("file_data");
             SafeFilePath.requireSafeName(fileName);
 
-            // The consent channel (CEF-EVENTS) needs no invitation: make sure its contract copies exist.
-            CefEvents.syncIfCef(UUID.fromString(contractId));
-
             // Derive receiver from contract (not from UI input)
             String receiverNodeId;
             pstmt = conn.prepareStatement(
@@ -212,9 +209,6 @@ public class DXManager implements Action {
         if (input.get("sequence_number") != null) {
             sequenceNumber = (long) input.get("sequence_number");
         }
-
-        // The consent channel (CEF-EVENTS) is open to Active partners: make sure they are participants.
-        CefEvents.syncIfCef(UUID.fromString(contractId));
 
         // Participant authorisation check
         {

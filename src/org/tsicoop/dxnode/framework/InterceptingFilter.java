@@ -30,9 +30,6 @@ public class InterceptingFilter implements Filter {
      */
     private static final Map<String, Set<String>> P2P_ALLOWED_FUNCS = new HashMap<>();
     static {
-        P2P_ALLOWED_FUNCS.put("/api/admin/partners", new HashSet<>(Arrays.asList(
-                "probe", "receive_partnership_proposal",
-                "receive_termination_request", "receive_termination_finalization")));
         P2P_ALLOWED_FUNCS.put("/api/admin/contracts", new HashSet<>(Arrays.asList(
                 "receive_contract_invitation", "confirm_invitation", "decline_invitation",
                 "notify_participant_suspended", "notify_contract_suspended", "receive_contract_update")));
@@ -87,6 +84,14 @@ public class InterceptingFilter implements Filter {
                          String reason = PeerAuth.verify(req, peerFunction(req), peerBody(req));
                          if (reason != null) {
                              res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized - " + reason);
+                             return;
+                         }
+                         // Role lock, enforcement point 4 (receive): independent of the caller's own check, and judged
+                         // from the registry's role for the verified signer.
+                         try {
+                             org.tsicoop.dxnode.runtime.Gates.onReceive((String) req.getAttribute(PeerAuth.ATTR_PEER));
+                         } catch (org.tsicoop.dxnode.role.RoleException | org.tsicoop.dxnode.registry.RegistryException refused) {
+                             res.sendError(HttpServletResponse.SC_FORBIDDEN, refused.getMessage());
                              return;
                          }
                          validheader = true;

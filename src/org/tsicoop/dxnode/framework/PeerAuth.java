@@ -46,9 +46,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * Receivers also enforce a +/-5 minute clock window, single use of the request id, that the target
  * (when present) is this node, and that any {@code sender_node_id} in the body equals the signer.
  *
- * Only the two bootstrap functions ({@link #BOOTSTRAP_FUNCS}) may arrive unsigned, because the
- * sender is not yet a known partner when they are sent; they only create Pending records that an
- * administrator has to accept.
+ * Every peer call must be signed, with no exception: there is no unsigned bootstrap and no optional mode.
+ * The signer must be a partner, and partners are derived from the registry (see PartnerSync), so a node
+ * the registry does not list, or lists as suspended, cannot get a call accepted.
  */
 public final class PeerAuth {
 
@@ -59,18 +59,11 @@ public final class PeerAuth {
     public static final String H_SIG    = "X-DX-SIGNATURE";
     public static final String ATTR_PEER = "dx.peer.node_id";
 
-    public static final Set<String> BOOTSTRAP_FUNCS = Set.of("probe", "receive_partnership_proposal");
-
     private static final long MAX_SKEW_MS = 5 * 60 * 1000L;
     private static final int  MAX_SEEN    = 100_000;
     private static final ConcurrentHashMap<String, Long> SEEN = new ConcurrentHashMap<>();
 
     private PeerAuth() {}
-
-    /** TSI_DX_NODE_P2P_SIGNATURES=optional accepts unsigned peer calls (rolling upgrades only). */
-    private static boolean enforced() {
-        return !"optional".equalsIgnoreCase(System.getenv("TSI_DX_NODE_P2P_SIGNATURES"));
-    }
 
     // ------------------------------------------------------------------ signing
 
@@ -85,7 +78,7 @@ public final class PeerAuth {
             String[] id = loadLocalIdentity();   // {node_id, private_key_pem}
             if (id == null) return builder;       // node not initialised: send unsigned, receiver decides
             String func = functionOf(body);
-            String ts = Long.toString(System.currentTimeMillis());
+            String ts = Long.toString(NodeClock.millis());
             String reqId = UUID.randomUUID().toString();
             String canonical = canonical(id[0], targetNodeId, func, ts, reqId, body);
 
@@ -113,21 +106,19 @@ public final class PeerAuth {
     public static String verify(HttpServletRequest req, String func, String body) {
         String node = req.getHeader(H_NODE), ts = req.getHeader(H_TS), reqId = req.getHeader(H_REQID),
                sigB64 = req.getHeader(H_SIG), target = req.getHeader(H_TARGET);
-        boolean bootstrap = func != null && BOOTSTRAP_FUNCS.contains(func.toLowerCase());
         boolean unsigned = node == null || ts == null || reqId == null || sigB64 == null;
 
         if (unsigned) {
-            if (bootstrap || !enforced()) return null;
             return "Peer request is not signed.";
         }
         try {
             long t = Long.parseLong(ts.trim());
-            if (Math.abs(System.currentTimeMillis() - t) > MAX_SKEW_MS) return "Peer request timestamp outside the allowed window.";
+            if (Math.abs(NodeClock.millis() - t) > MAX_SKEW_MS) return "Peer request timestamp outside the allowed window.";
 
             String[] partner = loadPartnerKey(node);   // {public_key_pem, status}
             if (partner == null) {
-                // Unknown signer. Only the bootstrap functions are allowed from a node we have not registered.
-                return bootstrap ? null : "Signer is not a registered partner.";
+                // Unknown signer: not in the registry, so not trusted.
+                return "Signer is not a registered partner.";
             }
             if ("Terminated".equalsIgnoreCase(partner[1]) || "Inactive".equalsIgnoreCase(partner[1])) {
                 return "Partner relationship is not active.";
@@ -172,7 +163,7 @@ public final class PeerAuth {
     }
 
     private static boolean claimRequestId(String id, long requestTs) {
-        long now = System.currentTimeMillis();
+        long now = NodeClock.millis();
         if (SEEN.size() > MAX_SEEN) SEEN.entrySet().removeIf(e -> now - e.getValue() > 2 * MAX_SKEW_MS);
         return SEEN.putIfAbsent(id, now) == null;
     }

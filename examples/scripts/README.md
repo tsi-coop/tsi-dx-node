@@ -1,31 +1,33 @@
 # Example scripts
 
-Shell scripts that drive two TSI DX Node instances through the whole exchange using only the public HTTP API: node setup, identity and partner handshake, data contract definition, an asynchronous transfer and a synchronous call. They are the scriptable equivalent of [Local Testing Guide](../../docs/guides/local-testing-guide.md) sections 5-11, and double as a worked reference for integrating against the API.
+Shell scripts that drive two TSI DX Node instances through the whole exchange using only the public HTTP API: node setup, identity and registry, data contract definition, an asynchronous transfer and a synchronous call. They are the scriptable equivalent of [Local Testing Guide](../../docs/guides/local-testing-guide.md) sections 5-11, and double as a worked reference for integrating against the API.
 
 Concepts behind each step: [Architecture](../../docs/design/architecture.md), [Asynchronous Integration Guide](../../docs/guides/asynchronous-integration-guide.md), [Synchronous Integration Guide](../../docs/guides/synchronous-integration-guide.md).
 
 ## Prerequisites
 
-- `curl`, `jq`, `openssl`, `base64`
+- `curl`, `jq`, `openssl`, `base64`, and `mvn` (step 02 runs the development registry helper from the repository)
 - **Two running nodes** (see "Start Node A and Node B" below). The scripts only talk to the nodes' HTTP APIs; they do not start them. If a node is down, `01-node-setup.sh` fails with `Cannot reach http://localhost:8082/... - is the node running?`
 - **The nodes' setup tokens.** The scripts send `SETUP_TOKEN_A` / `SETUP_TOKEN_B` (defaults `dev-node-a-setup-token`, `dev-node-b-setup-token`, matching `.env.node-a` / `.env.node-b`) to initialise each node. If you started the nodes with different `TSI_DX_NODE_BOOTSTRAP_TOKEN` values, export the matching ones first. If you removed the token after initialising the nodes, step 01 gets `503` (setup disabled) instead of `409`; skip step 01 or set the token again.
 - Fresh databases, or nodes you are happy to add example data to. The scripts are re-runnable, but they create contracts, applications and API keys.
 
 ## Start Node A and Node B
 
-**Run these from the repository root**, not from `examples/scripts` (the compose and `.env.node-*` files live there). Node A listens on `localhost:8082`, Node B on `localhost:8083`; they reach each other as `node-a-server-1` / `node-b-server-1` over the shared `tsi-p2p-net` network. The compose file also starts the mock responder the sync step uses.
+In v0.4 the two nodes have fixed roles and trust each other only through a signed registry. **Node A is a data fiduciary (DF) and Node B is its data processor (DP).** The example registry also lists a placeholder consent manager, because a fiduciary must name its intermediary.
+
+`stack.sh` starts both nodes (each with its own Postgres and a mock responder) and gives them the registry settings. Build the image first, from the repository root:
 
 ```bash
-cd "$(git rev-parse --show-toplevel)"   # repository root, if you are in examples/scripts
-
+cd "$(git rev-parse --show-toplevel)"
+mvn -q package -DskipTests && docker build -t tsi-dx-node:v0.4-dev .
 docker network create tsi-p2p-net      # once; ignore "already exists"
 
-docker compose -f docker-compose.yml -f docker-compose.p2p.yml \
-  --project-name node-a --env-file .env.node-a up --build -d
-
-docker compose -f docker-compose.yml -f docker-compose.p2p.yml \
-  --project-name node-b --env-file .env.node-b up --build -d
+cd examples/scripts
+./stack.sh up        # Node A on localhost:8082, Node B on localhost:8083
+./stack.sh down      # stop, keep data      ./stack.sh reset   # stop and delete the 0.4 volumes and .state
 ```
+
+The 0.4 volumes are named `dx_v04_*`, so a stack never reuses an earlier version's data (a 0.3 database cannot be upgraded). `stack.sh` mounts `.state/registry` into each node read-only, together with `TSI_DX_NODE_MODE=test`, `TSI_DX_NODE_REGISTRY_FILE`, `TSI_DX_NODE_REGISTRY_TRUST_ROOT` and `TSI_DX_NODE_PROFILE_DIR` (see `docker-compose.v04.yml`). The nodes may start before step 02 has written those files; they wait and pick them up.
 
 Check both are up before running any script (the first build takes a few minutes):
 
@@ -51,13 +53,12 @@ To stop or remove the nodes and the example data, see [Teardown](#teardown).
 | Script | What it does | API calls |
 |---|---|---|
 | [`01-node-setup.sh`](01-node-setup.sh) | Initialise each node: node identity + first administrator | `registeradmin`, `login`, `get_node_config` |
-| [`02-identity-and-partners.sh`](02-identity-and-partners.sh) | Generate certificates, activate them, register each node as the other's partner, run the handshake | `import_node_certificate`, `create_partner`, `accept_partnership`, `list_partners` |
+| [`02-identity-and-registry.sh`](02-identity-and-registry.sh) | Generate an EC P-256 key and certificate per node, activate them, write the example registry, trust root and profile (development helper), and wait until each node lists the other as an Active partner | `import_node_certificate`, `refresh_registry`, `list_partners`, `registry_status` |
 | [`03-define-contract.sh`](03-define-contract.sh) | Receiver authors an async and a sync contract, invites the sender, sender accepts | `create_contract`, `invite_node`, `accept_contract`, `get_contract`, `list_contracts` |
 | [`04-async-transfer.sh`](04-async-transfer.sh) | Send a governed package, track it to `Delivered`, show what the receiver stored | `create_app`, `generate_api_key`, client `initiate_transfer`, `get_transfer_status`, `list_transfers`, `get_transfer_payload` |
 | [`05-sync-call.sh`](05-sync-call.sh) | Real-time request/response through the responder; shows the audit row on both nodes. `--invalid` demonstrates L1 rejection | client `execute_sync_request`, `list_sync_audit_logs` |
 | [`06-negative-tests.sh`](06-negative-tests.sh) | Things that must be refused, for both lanes: bad input, missing authority, unsafe file names, replays, responder failures, contract lifecycle, node security. Asserts the expected status for each and exits non-zero on any surprise. **[Full test case list](#negative-test-scenarios-06-negative-testssh)** | client API, plus partner-endpoint calls as a peer node would make them |
-| [`07-consent-exchange.sh`](07-consent-exchange.sh) | Consent channel: Node A sends a CEF consent grant (two purposes), a withdrawal and an erasure request to Node B's built-in `CEF-EVENTS` contract (no contract setup); Node B replies with `ERASURE_CONFIRMED`. Also checks that malformed events are not delivered and that `CEF-EVENTS` cannot be edited or suspended. Needs only 01 and 02 | `list_contracts`, `initiate_transfer`, `list_transfers`, `get_transfer_payload`, `update_contract`, `deactivate_contract` |
-| [`run-all.sh`](run-all.sh) | Runs 01-07 in order and stops at the first failure | |
+| [`run-all.sh`](run-all.sh) | Runs 01-06 in order and stops at the first failure | |
 
 
 ## Roles
@@ -70,7 +71,7 @@ Each script is standalone and reads what earlier steps recorded in the state dir
 
 ```bash
 ./01-node-setup.sh                 # or: ./01-node-setup.sh a
-./02-identity-and-partners.sh
+./02-identity-and-registry.sh
 ./03-define-contract.sh            # or: async | sync
 ./04-async-transfer.sh [file.json] # default payloads/async-sample.json; run again to send more
 ./05-sync-call.sh [file.json]      # default payloads/sync-sample.json
@@ -104,7 +105,7 @@ NODE_A_URL=http://localhost:18082 NODE_B_URL=http://localhost:18083 ./run-all.sh
 ## What each step shows
 
 1. **Setup** - `registeradmin` is refused without the node's setup token, answers `409` once initialised, and a login proves the credentials.
-2. **Identity and handshake** - after `accept_partnership` both partner records are `Active`; the handshake carries each node's public key over HTTPS.
+2. **Identity and registry** - there is no handshake. Each node trusts the nodes in the signed registry and nothing else; after a refresh both partner records are `Active`, derived from the registry, with the transport key it publishes. The registry is made by a development helper (`DevRegistryTool`, in the test sources), is valid for 24 hours, and is not the registry used in conformance. Re-run step 02 to issue a fresh one.
 3. **Contracts** - the receiver's contract is `Draft`, becomes `Active` on both nodes when the sender accepts, and lists the sender as an `Active` participant.
 4. **Async** - the sender's copy is governed before dispatch; the receiver's stored payload shows `applicant_id` hashed and `mobile` masked, per the contract.
 5. **Sync** - the response is returned inside the call with `duration_ms`; both nodes have an audit row whose request payload is already masked.
@@ -154,6 +155,11 @@ How the script works:
 | R05 | The same call without the handshake header | `401` |
 | V01 | Payload breaks the receiver's own schema (a sender skipped L1) | `400` |
 | V02 | PII sent in clear: `applicant_id` not hashed, `mobile` not masked (a sender skipped L2) | `400` |
+| D01 | A consent handle (`ravi@nidhicm.example.in`) as `subject_ref.id` (DL-003) | `400` `ERR_INVALID_REQUEST` |
+| D02 | A malformed subject token (`sub_xyz`) | `400` `ERR_INVALID_REQUEST` |
+| D03 | An unknown subject scheme | `400` `ERR_INVALID_REQUEST` |
+| D04 | The old top-level payload shape: no `dpdp_ref` basis | `400` `ERR_BASIS_MISSING` |
+| D05 | A CEF v1 document: CEF is gone | `400` |
 | V03 | Contract is a sync contract, not async | `403` |
 | V04 | Contract does not exist on the receiver | `403` |
 | V05 | Control: a correctly governed payload is accepted | `200` |
@@ -170,7 +176,9 @@ How the script works:
 | P05 | Request addressed to a different node | `401` |
 | P06 | A node signing as a partner it is not (identity not registered / wrong key) | `401` |
 | P07 | Body names a different sender than the signer | `401` |
-| P08 | `probe`, the bootstrap call, may be unsigned | `200` |
+| P08 | `probe` is no longer exempt: there is no unsigned bootstrap | `401` |
+| P09 | An unsigned partnership proposal: trust comes from the registry only | `401` |
+| P10 | Even a signed partnership proposal: the handshake no longer exists | `400`/`401`/`403` |
 
 ### Sync lane
 
@@ -258,7 +266,7 @@ These need a container to be stopped or the node to be started with a different 
 ### Remaining limits (not asserted)
 
 - The Jetty connector does not require client certificates. Peers are authenticated by the message signature, which holds behind a TLS-terminating proxy; still keep the P2P port reachable only from partners.
-- `probe` and `receive_partnership_proposal` are accepted unsigned because the sender is not yet a known partner; they only create `Pending` records an administrator has to accept.
+- Every peer call must be signed. There is no unsigned bootstrap and no partner handshake: an unsigned `probe` or partnership proposal is refused with `401`, and a node the registry does not list or lists as suspended is refused too.
 - Node identity private keys are stored in the node database as PEM text. Protect the database and its backups accordingly.
 - Sequence ordering, the circuit breaker and the replay cache are per node process; run one node process per database.
 - A purged payload is deleted from the storage path; copies in backups of that volume are outside the node's control.

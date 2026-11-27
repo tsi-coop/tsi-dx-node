@@ -38,10 +38,21 @@ public class SystemConfig {
             appConfig = new Properties();
         }
         System.out.println("DB:"+System.getenv("POSTGRES_DB"));
-        appConfig.setProperty("framework.db.name",System.getenv("POSTGRES_DB"));
-        appConfig.setProperty("framework.db.user",System.getenv("POSTGRES_USER"));
-        appConfig.setProperty("framework.db.password",System.getenv("POSTGRES_PASSWD"));
-        appConfig.setProperty("framework.db.host",System.getenv("POSTGRES_HOST"));
+        configureDb(System.getenv("POSTGRES_HOST"), System.getenv("POSTGRES_DB"),
+                    System.getenv("POSTGRES_USER"), System.getenv("POSTGRES_PASSWD"));
+    }
+
+    /**
+     * Sets the database connection settings. {@code loadAppConfig} calls this with the environment;
+     * tests call it to point the pool at an embedded database. {@code host} is the JDBC URL prefix
+     * (for example {@code jdbc:postgresql://localhost:5432}).
+     */
+    public static void configureDb(String host, String name, String user, String password) {
+        if (appConfig == null) appConfig = new Properties();
+        appConfig.setProperty("framework.db.name", name);
+        appConfig.setProperty("framework.db.user", user);
+        appConfig.setProperty("framework.db.password", password);
+        appConfig.setProperty("framework.db.host", host);
     }
 
     public static Properties getAppConfig() {

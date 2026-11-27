@@ -77,7 +77,7 @@ define() {   # kind name
 
   # 3. Sender accepts
   local st; st="$(contract_status "$NODE_A_URL" "$TOKEN_A" "$cid")" || exit 1
-  [ -n "$st" ] || die "Node A has not received the invitation for $cid (is the partner handshake complete?)"
+  [ -n "$st" ] || die "Node A has not received the invitation for $cid (is Node B listed in the registry and Active on Node A?)"
   if [ "$st" = "Active" ]; then
     ok "Already accepted on Node A"
   else

@@ -18,6 +18,11 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.tsicoop.dxnode.registry.RegistryNode;
+import org.tsicoop.dxnode.role.ContractCreateGuard;
+import org.tsicoop.dxnode.role.InvitationAcceptGuard;
+import org.tsicoop.dxnode.role.NodeRoles;
+import org.tsicoop.dxnode.role.RoleException;
 
 /**
  * Manages Data Contracts under the receiver-authority model.
@@ -52,6 +57,9 @@ public class DataContract implements Action {
                     break;
 
                 case "create_contract":
+                    // Role lock, enforcement point 1: a CM never creates a data contract. Contracts made through this
+                    // API are data contracts; service contracts come from the profile, not from here.
+                    ContractCreateGuard.check(requireLocalRole(), ContractCreateGuard.Kind.DATA, false, null);
                     JSONObject created = createContract(input);
                     JSONObject cAudit = new JSONObject();
                     cAudit.put("name", getString(input, "name"));
@@ -76,7 +84,9 @@ public class DataContract implements Action {
                 }
 
                 case "receive_contract_invitation":
-                    // Inbound P2P: store contract and mark local node as Invited
+                    // Inbound P2P: store contract and mark local node as Invited.
+                    // Role lock, enforcement point 2: a CM cannot host or accept a data-contract invitation.
+                    InvitationAcceptGuard.checkAccept(requireLocalRole(), ContractCreateGuard.Kind.DATA);
                     receiveContractInvitation(input);
                     JSONObject riAudit = new JSONObject();
                     riAudit.put("sender", getString(input, "sender_node_id"));
@@ -87,6 +97,7 @@ public class DataContract implements Action {
 
                 case "accept_contract":
                     if (contractId == null) throw new IllegalArgumentException("contract_id required.");
+                    InvitationAcceptGuard.checkAccept(requireLocalRole(), ContractCreateGuard.Kind.DATA);
                     acceptContract(contractId);
                     JSONObject aAudit = new JSONObject();
                     aAudit.put("action", "ACCEPTED");
@@ -199,6 +210,9 @@ public class DataContract implements Action {
         } catch (NoRouteToHostException | ConnectException e) {
             OutputProcessor.errorResponse(res, 502, "P2P Connectivity Error",
                     "Target node unreachable.", req.getRequestURI());
+        } catch (RoleException | org.tsicoop.dxnode.registry.RegistryException e) {
+            // The message starts with the protocol code, for example ERR_ROLE_NOT_PERMITTED or ERR_CM_NOT_REGISTERED.
+            OutputProcessor.errorResponse(res, 403, "Forbidden", e.getMessage(), req.getRequestURI());
         } catch (IllegalArgumentException e) {
             OutputProcessor.errorResponse(res, 400, "Validation Error", e.getMessage(), req.getRequestURI());
         } catch (IllegalStateException e) {
@@ -207,6 +221,13 @@ public class DataContract implements Action {
             e.printStackTrace();
             OutputProcessor.errorResponse(res, 500, "Internal Error", e.getMessage(), req.getRequestURI());
         }
+    }
+
+    /** This node's configured role. A node with no role is not initialised, so nothing is allowed. */
+    private static RegistryNode.Role requireLocalRole() throws Exception {
+        RegistryNode.Role r = NodeRoles.current();
+        if (r == null) throw new IllegalStateException("The node is not initialised, so it has no role.");
+        return r;
     }
 
     // -------------------------------------------------------------------------
@@ -261,14 +282,13 @@ public class DataContract implements Action {
         return out;
     }
 
-    /** The built-in CEF-EVENTS contract is read-only: it is never edited, suspended or given invitations. */
+    /** Profile contracts are read-only: they are never edited, suspended by hand or given invitations. */
     private void requireNotSystem(UUID contractId) throws SQLException {
-        if (CefEvents.isSystemContract(contractId))
-            throw new IllegalStateException("CEF-EVENTS is a built-in system contract and cannot be changed.");
+        if (org.tsicoop.dxnode.profile.SystemContracts.isSystemContract(contractId))
+            throw new IllegalStateException("This is a profile contract created by the node and cannot be changed.");
     }
 
     private JSONArray listContracts() throws SQLException {
-        CefEvents.sync();   // the built-in CEF-EVENTS contracts are created on first use
         String sql =
             "SELECT dc.contract_id, dc.name, dc.status, dc.interaction_type, " +
             "       dc.receiver_node_id, dc.updated_at, " +
@@ -380,6 +400,8 @@ public class DataContract implements Action {
     // -------------------------------------------------------------------------
 
     private void inviteNode(UUID contractId, String nodeId) throws Exception {
+        // The invitee must be a routable registry node whose role may take part in a data contract.
+        org.tsicoop.dxnode.runtime.Gates.inviteeAllowed(nodeId);
         PoolDB pool = new PoolDB();
         Connection conn = null; PreparedStatement pstmt = null; ResultSet rs = null;
         try {
@@ -911,8 +933,20 @@ public class DataContract implements Action {
     // -------------------------------------------------------------------------
 
     private void dispatch(String fqdn, JSONObject payload) throws Exception {
-        String protocol  = (fqdn.contains(":443") || fqdn.contains(":8443")) ? "https://" : "http://";
-        String targetUrl = (fqdn.startsWith("http") ? fqdn : protocol + fqdn) + "/api/admin/contracts";
+        // Role lock, enforcement point 3 (send): resolve the peer from its registry-derived fqdn and gate the call.
+        String calleeNodeId = null;
+        PoolDB pool = new PoolDB();
+        Connection lc = null; PreparedStatement lps = null; ResultSet lrs = null;
+        try {
+            lc = pool.getConnection();
+            lps = lc.prepareStatement("SELECT node_id FROM partners WHERE fqdn = ?");
+            lps.setString(1, fqdn);
+            lrs = lps.executeQuery();
+            if (lrs.next()) calleeNodeId = lrs.getString(1);
+        } finally { pool.cleanup(lrs, lps, lc); }
+        if (calleeNodeId == null) throw new IllegalStateException("ERR_CM_NOT_REGISTERED: no registry entry for " + fqdn + ".");
+        org.tsicoop.dxnode.runtime.Gates.beforeSend(calleeNodeId);
+        String targetUrl = org.tsicoop.dxnode.runtime.RuntimeHolder.peerBaseUrl(fqdn) + "/api/admin/contracts";
         HttpRequest request = PeerAuth.sign(HttpRequest.newBuilder()
                 .uri(URI.create(targetUrl))
                 .header("Content-Type", "application/json")

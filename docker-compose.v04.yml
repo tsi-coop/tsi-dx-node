@@ -1,0 +1,24 @@
+# docker-compose.v04.yml
+# v0.4 overlay for a local test stack. Combine with docker-compose.yml and docker-compose.p2p.yml.
+# Use examples/scripts/stack.sh, which sets the variables below.
+#
+# Gives the node what it needs to trust anyone in v0.4: a registry directory (registry.jws, trust-root.json,
+# profile/) mounted read-only, and the settings that point at it. Test mode only. Volumes get their own names so a
+# 0.4 stack never reuses the data of an earlier version (a 0.3 database cannot be upgraded).
+
+services:
+  server:
+    environment:
+      TSI_DX_NODE_MODE: "test"
+      TSI_DX_NODE_REGISTRY_FILE: "/etc/dx/registry/registry.jws"
+      TSI_DX_NODE_REGISTRY_TRUST_ROOT: "/etc/dx/registry/trust-root.json"
+      TSI_DX_NODE_PROFILE_DIR: "/etc/dx/registry/profile"
+      TSI_DX_NODE_REGISTRY_POLL_SECONDS: "${DX_REGISTRY_POLL_SECONDS:-10}"
+    volumes:
+      - "${DX_REGISTRY_DIR:?set DX_REGISTRY_DIR (stack.sh does)}:/etc/dx/registry:ro"
+
+volumes:
+  postgres_data:
+    name: "${DX_PG_VOLUME:-dx_v04_postgres}"
+  tsi_reports_data:
+    name: "${DX_EXPORT_VOLUME:-dx_v04_reports}"

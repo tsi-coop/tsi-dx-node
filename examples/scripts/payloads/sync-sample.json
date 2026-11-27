@@ -1,5 +1,12 @@
 {
-  "customer_id": "C-001",
-  "mobile": "9876543210",
-  "product": "loan"
+  "dpdp_ref": {
+    "basis": { "type": "CONSENT", "artefact_id": "pca_demo_0002" },
+    "subject_ref": { "scheme": "CM_TOKEN", "id": "sub_ba9876543210" },
+    "purpose_code": "ELIGIBILITY_CHECK"
+  },
+  "payload": {
+    "customer_id": "C-001",
+    "mobile": "9876543210",
+    "product": "loan"
+  }
 }
