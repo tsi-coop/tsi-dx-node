@@ -392,6 +392,7 @@ Keep large or PII-heavy data on the async lane. Use sync only where something is
 |---|---|
 | `node_config` | This node's id, **role** (immutable), FQDN, port, storage paths |
 | `node_certificates` | Identity key pair and certificate (one active) |
+| `artefact_keys` | Artefact signing keys (EdDSA or ES256): private key, public JWK, `Active` or `Retired` (`db/09_node_keys.sql`) |
 | `partners` | A cache of the signed registry: every other node, its FQDN, transport public key and `Active`/`Inactive` status. Never edited by hand |
 | `data_contracts` | Data and profile contracts (§4), including `interaction_type`, `metadata`, `retention_policy_days` |
 | `contract_participants` | Invited / active / rejected / suspended senders per contract |
@@ -503,6 +504,7 @@ Full checklist: [Security Hardening Guide](../guides/security-hardening-guide.md
 | Artefact layer | `artefact/*` (JCS, JWS, JWK, key store, claims) |
 | Inbound delivery | `inbound/Arrivals`, `inbound/ArrivalDispatcher`, `api/client/DX` (`collect`, `acknowledge`) |
 | Time | `framework/NodeClock` |
+| Node keys | `artefact/ArtefactKeyStore` (sign by key id, optional persistence), `artefact/ArtefactKeyDb`, `PKIUtil.generateSelfSignedEc`, admin functions in `api/admin/Node`; `db/09_node_keys.sql` |
 | Trace and deadline | `delivery/Trace`, `delivery/Deadline`, `delivery/DeadlineExceededException`, used by `framework/SyncEngine` and the transfer paths; `db/08_trace.sql` |
 | Contracts, participants | `api/admin/DataContract` |
 | Async delivery, governance, retry, resend, maintenance | `framework/TransferEngine`, `delivery/RetryPolicy`, `framework/AuditEvents`, `api/admin/DXManager` (inbound) |

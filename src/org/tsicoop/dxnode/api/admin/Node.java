@@ -1,6 +1,11 @@
 package org.tsicoop.dxnode.api.admin;
 
 import org.tsicoop.dxnode.framework.*;
+import org.tsicoop.dxnode.artefact.ArtefactException;
+import org.tsicoop.dxnode.artefact.ArtefactKeyDb;
+import org.tsicoop.dxnode.artefact.ArtefactKeyStore;
+import org.tsicoop.dxnode.artefact.Jwk;
+import org.tsicoop.dxnode.artefact.Jws;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.json.simple.JSONObject;
@@ -62,6 +67,64 @@ public class Node implements Action {
                     OutputProcessor.send(res, HttpServletResponse.SC_OK, output);
                     break;
 
+                case "generate_transport_key":
+                    OutputProcessor.send(res, HttpServletResponse.SC_OK,
+                            generateTransportKey(Boolean.TRUE.equals(input.get("replace"))));
+                    break;
+
+                case "get_transport_public_key":
+                    OutputProcessor.send(res, HttpServletResponse.SC_OK, transportKeyExport());
+                    break;
+
+                case "generate_artefact_key":
+                    OutputProcessor.send(res, HttpServletResponse.SC_OK,
+                            generateArtefactKey((String) input.get("alg"), (String) input.get("kid")));
+                    break;
+
+                case "list_artefact_keys":
+                    OutputProcessor.send(res, HttpServletResponse.SC_OK, listArtefactKeys());
+                    break;
+
+                case "retire_artefact_key": {
+                    String kid = requireKid(input);
+                    artefactKeys().retire(kid);
+                    AuditEvents.record("ARTEFACT_KEY_RETIRED", "INFO", null, "NODE_KEY", null, details("kid", kid));
+                    OutputProcessor.send(res, HttpServletResponse.SC_OK, listArtefactKeys());
+                    break;
+                }
+
+                case "rotate_artefact_key": {
+                    String kid = requireKid(input);
+                    String alg = (String) input.get("alg");
+                    ArtefactKeyStore store = artefactKeys();
+                    String oldAlg = null;
+                    for (String[] k : store.list()) if (k[0].equals(kid)) oldAlg = k[1];
+                    if (oldAlg == null) throw new IllegalArgumentException("Unknown key id: " + kid);
+                    String newKid = (String) input.get("new_kid");
+                    if (newKid == null || newKid.isEmpty()) newKid = newArtefactKid();
+                    store.generate(alg != null ? alg : oldAlg, newKid);   // the new key first, so there is never no signing key
+                    store.retire(kid);
+                    AuditEvents.record("ARTEFACT_KEY_ROTATED", "INFO", null, "NODE_KEY", null, details("retired_kid", kid, "new_kid", newKid));
+                    JSONObject out = listArtefactKeys();
+                    out.put("new_kid", newKid);
+                    OutputProcessor.send(res, HttpServletResponse.SC_OK, out);
+                    break;
+                }
+
+                case "get_artefact_jwks":
+                    OutputProcessor.send(res, HttpServletResponse.SC_OK, jsonNodeToSimple(artefactKeys().publishedJwks()));
+                    break;
+
+                case "export_registry_keys": {
+                    JSONObject out = new JSONObject();
+                    out.put("success", true);
+                    out.put("transport_public_key", transportKeyExport().get("transport_public_key"));
+                    out.put("artefact_jwks", jsonNodeToSimple(artefactKeys().publishedJwks()));
+                    out.put("note", "Give these two values to the registry operator for this node's entry (transport_public_key, artefact_jwks).");
+                    OutputProcessor.send(res, HttpServletResponse.SC_OK, out);
+                    break;
+                }
+
                 case "get_node_status":
                     output = getNodeStatus();
                     OutputProcessor.send(res, HttpServletResponse.SC_OK, output);
@@ -97,6 +160,113 @@ public class Node implements Action {
             e.printStackTrace();
             OutputProcessor.errorResponse(res, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Internal Error", e.getMessage(), req.getRequestURI());
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // C11: the node's keys. The transport key is EC P-256 (peer-message signing and, with TLS, the certificate key); it
+    // is published in the registry as transport_public_key. Artefact keys (EdDSA or ES256) are published as
+    // artefact_jwks. Neither private key is ever returned.
+    // ---------------------------------------------------------------------------------------------------------------
+
+    private static ArtefactKeyStore artefactKeys() throws ArtefactException {
+        return new ArtefactKeyStore(new ArtefactKeyDb());
+    }
+
+    private static String newArtefactKid() {
+        return "art-" + java.time.LocalDate.now(java.time.ZoneOffset.UTC) + "-" + UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    private static String requireKid(JSONObject input) {
+        String kid = (String) input.get("kid");
+        if (kid == null || kid.trim().isEmpty()) throw new IllegalArgumentException("kid required.");
+        return kid;
+    }
+
+    private static JSONObject details(Object... kv) {
+        JSONObject d = new JSONObject();
+        for (int i = 0; i + 1 < kv.length; i += 2) d.put(kv[i], kv[i + 1]);
+        return d;
+    }
+
+    private static JSONObject jsonNodeToSimple(com.fasterxml.jackson.databind.JsonNode n) throws Exception {
+        return (JSONObject) new org.json.simple.parser.JSONParser().parse(n.toString());
+    }
+
+    private JSONObject generateArtefactKey(String alg, String kid) throws Exception {
+        String a = alg == null || alg.isEmpty() ? Jws.EDDSA : alg;
+        String id = kid == null || kid.isEmpty() ? newArtefactKid() : kid;
+        if (!id.matches("^[A-Za-z0-9._:-]{1,128}$")) throw new IllegalArgumentException("kid must be 1 to 128 letters, digits or . _ : - .");
+        try {
+            artefactKeys().generate(a, id);
+        } catch (ArtefactException e) {
+            throw new IllegalArgumentException(e.getMessage());
+        }
+        AuditEvents.record("ARTEFACT_KEY_GENERATED", "INFO", null, "NODE_KEY", null, details("kid", id, "alg", a));
+        JSONObject out = listArtefactKeys();
+        out.put("kid", id);
+        return out;
+    }
+
+    private JSONObject listArtefactKeys() throws Exception {
+        org.json.simple.JSONArray arr = new org.json.simple.JSONArray();
+        for (String[] k : artefactKeys().list()) arr.add(details("kid", k[0], "alg", k[1], "status", k[2]));
+        JSONObject out = new JSONObject();
+        out.put("success", true);
+        out.put("keys", arr);
+        return out;
+    }
+
+    /** Makes a new EC P-256 transport key with a self-signed certificate and makes it the active identity. */
+    private JSONObject generateTransportKey(boolean replace) throws Exception {
+        String fqdn = null; boolean hasActive;
+        Connection conn = null; PreparedStatement ps = null; ResultSet rs = null; PoolDB pool = new PoolDB();
+        try {
+            conn = pool.getConnection();
+            ps = conn.prepareStatement("SELECT fqdn, (SELECT COUNT(*) FROM node_certificates WHERE node_config_id = ? AND is_active) AS active " +
+                                       "FROM node_config WHERE config_id = ?");
+            ps.setObject(1, NODE_CONFIG_SINGLETON_ID); ps.setObject(2, NODE_CONFIG_SINGLETON_ID);
+            rs = ps.executeQuery();
+            if (!rs.next()) throw new IllegalArgumentException("The node is not configured yet.");
+            fqdn = rs.getString(1); hasActive = rs.getLong(2) > 0;
+        } finally { pool.cleanup(rs, ps, conn); }
+        if (fqdn == null || fqdn.trim().isEmpty()) throw new IllegalArgumentException("Set the node's FQDN first: it is the certificate's common name.");
+        if (hasActive && !replace) throw new IllegalArgumentException(
+            "The node already has an active transport key. Replacing it changes the node's identity: the registry entry must be updated " +
+            "with the new transport_public_key, or partners will refuse this node. Send replace=true to go ahead.");
+
+        JSONObject made = PKIUtil.generateSelfSignedEc(fqdn, "TSI DX Node", 730);
+        importCertificateAndActivate((String) made.get("certificate_pem"), (String) made.get("private_key_pem"));
+        AuditEvents.record("TRANSPORT_KEY_GENERATED", "INFO", null, "NODE_KEY", null, details("replaced", hasActive));
+        JSONObject out = transportKeyExport();
+        out.put("message", "EC P-256 transport key generated and activated. Publish transport_public_key in the registry entry for this node.");
+        return out;
+    }
+
+    /** The active transport key as the JWK the registry entry carries. */
+    private JSONObject transportKeyExport() throws Exception {
+        String certPem = null;
+        Connection conn = null; PreparedStatement ps = null; ResultSet rs = null; PoolDB pool = new PoolDB();
+        try {
+            conn = pool.getConnection();
+            ps = conn.prepareStatement("SELECT certificate_pem FROM node_certificates WHERE node_config_id = ? AND is_active ORDER BY created_at DESC LIMIT 1");
+            ps.setObject(1, NODE_CONFIG_SINGLETON_ID);
+            rs = ps.executeQuery();
+            if (rs.next()) certPem = rs.getString(1);
+        } finally { pool.cleanup(rs, ps, conn); }
+        if (certPem == null) throw new IllegalArgumentException("The node has no active transport key. Generate one first.");
+        java.security.PublicKey pub = PKIUtil.parseCertificatePem(certPem).getPublicKey();
+        com.fasterxml.jackson.databind.node.ObjectNode jwk;
+        try {
+            jwk = Jwk.toJwk(pub, "transport");
+        } catch (ArtefactException e) {
+            throw new IllegalArgumentException("The active transport key is not an EC P-256 key (" + pub.getAlgorithm() + "). Generate a new one.");
+        }
+        if (!"EC".equals(jwk.path("kty").asText())) throw new IllegalArgumentException("The active transport key is not an EC P-256 key.");
+        jwk.remove("kid");
+        JSONObject out = new JSONObject();
+        out.put("success", true);
+        out.put("transport_public_key", jsonNodeToSimple(jwk));
+        return out;
     }
 
     /**

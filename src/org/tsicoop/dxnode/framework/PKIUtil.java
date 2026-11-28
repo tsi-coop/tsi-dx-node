@@ -83,6 +83,39 @@ public class PKIUtil {
     }
 
     /**
+     * Generates an EC P-256 key pair and a self-signed certificate for it (C11). The one key serves as the node's
+     * transport identity: the peer-message signature key and, when TLS is used, the certificate key. The certificate
+     * public key is what the node publishes as {@code transport_public_key}.
+     *
+     * @return {@code certificate_pem}, {@code private_key_pem} (PKCS#8) and the validity as ISO instants
+     */
+    public static JSONObject generateSelfSignedEc(String commonName, String organization, int validDays) throws Exception {
+        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) Security.addProvider(new BouncyCastleProvider());
+        KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
+        g.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"), new SecureRandom());
+        KeyPair kp = g.generateKeyPair();
+        X500Name subject = new X500Name("CN=" + commonName + ", O=" + organization);
+        Instant from = Instant.now().minusSeconds(60), to = from.plusSeconds(validDays * 86400L);
+        X509v3CertificateBuilder b = new X509v3CertificateBuilder(subject, new BigInteger(64, new SecureRandom()),
+                java.util.Date.from(from), java.util.Date.from(to), subject, SubjectPublicKeyInfo.getInstance(kp.getPublic().getEncoded()));
+        ContentSigner signer = new JcaContentSignerBuilder("SHA256withECDSA").setProvider("BC").build(kp.getPrivate());
+        X509Certificate cert = new JcaX509CertificateConverter().setProvider("BC").getCertificate(b.build(signer));
+
+        JSONObject out = new JSONObject();
+        out.put("certificate_pem", pem("CERTIFICATE", cert.getEncoded()));
+        out.put("private_key_pem", pem("PRIVATE KEY", kp.getPrivate().getEncoded()));
+        out.put("issued_at_iso", from.toString());
+        out.put("expires_at_iso", to.toString());
+        return out;
+    }
+
+    private static String pem(String label, byte[] der) throws java.io.IOException {
+        StringWriter w = new StringWriter();
+        try (PemWriter pw = new PemWriter(w)) { pw.writeObject(new PemObject(label, der)); }
+        return w.toString().trim();
+    }
+
+    /**
      * Checks if a given PEM-encoded X.509 certificate matches a given PEM-encoded private key.
      *
      * @param certificatePem The PEM-encoded X.509 certificate.
@@ -146,7 +179,7 @@ public class PKIUtil {
     /**
      * Parses a PEM-encoded X.509 certificate.
      */
-    private static X509Certificate parseCertificatePem(String certificatePem) throws Exception {
+    public static X509Certificate parseCertificatePem(String certificatePem) throws Exception {
         try (PEMParser pemParser = new PEMParser(new StringReader(certificatePem))) {
             Object parsedObject = pemParser.readObject();
             if (parsedObject instanceof X509CertificateHolder) {

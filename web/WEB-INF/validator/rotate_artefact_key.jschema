@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Rotate Artefact Key",
+  "type": "object",
+  "required": ["_func", "kid"],
+  "properties": {
+    "_func": { "type": "string", "const": "rotate_artefact_key" },
+    "kid": { "type": "string" },
+    "new_kid": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
+    "alg": { "type": "string", "enum": ["EdDSA", "ES256"] }
+  },
+  "additionalProperties": false
+}

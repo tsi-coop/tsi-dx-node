@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Generate Transport Key",
+  "type": "object",
+  "required": ["_func"],
+  "properties": {
+    "_func": { "type": "string", "const": "generate_transport_key" },
+    "replace": { "type": "boolean", "description": "Required to replace an existing active key; the registry entry must then be updated." }
+  },
+  "additionalProperties": false
+}
