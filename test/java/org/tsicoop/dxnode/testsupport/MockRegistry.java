@@ -148,7 +148,10 @@ public final class MockRegistry {
             ObjectNode n = M.createObjectNode();
             n.put("node_id", s.nodeId).put("role", s.role).put("fqdn", s.fqdn).put("status", s.status);
             n.set("transport_public_key", Jwk.toJwk(s.realTransportKey != null ? s.realTransportKey : s.transport.getPublic(), "transport-" + s.nodeId).without("kid"));
-            n.set("artefact_jwks", s.artefactKeys.publishedJwks());
+            ObjectNode jwks = s.artefactKeys.publishedJwks();
+            if (!"test".equals(environment))   // a production snapshot carries no synthetic ("test-") key ids (D9)
+                for (com.fasterxml.jackson.databind.JsonNode k : jwks.get("keys")) ((ObjectNode) k).put("kid", k.get("kid").asText().replaceFirst("^test-", "prod-"));
+            n.set("artefact_jwks", jwks);
             ArrayNode pv = n.putArray("profile_versions");
             for (String v : s.versions) pv.add(v);
             if (s.cmId != null) {

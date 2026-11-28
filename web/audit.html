@@ -146,6 +146,13 @@
                     <label class="block text-[9px] font-black text-slate-400 uppercase mb-1.5">Full Text Search</label>
                     <input type="text" id="f-search" oninput="debounceFetch()" placeholder="Search UUID, Actor, or Details..." class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium outline-none transition-all focus:ring-2 focus:ring-blue-500/10">
                 </div>
+                <div class="md:col-span-4 flex items-end gap-3 border-t border-slate-100 pt-4">
+                    <div class="flex-1">
+                        <label class="block text-[9px] font-black text-slate-400 uppercase mb-1.5">Trace export: trace id (leave empty to export the last 24 hours)</label>
+                        <input type="text" id="f-trace" placeholder="e.g. demo-1795825385" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-mono outline-none">
+                    </div>
+                    <button onclick="exportTrace()" class="px-5 py-2.5 bg-slate-900 text-white rounded-lg text-[10px] font-black uppercase">Export (JSON)</button>
+                </div>
             </div>
 
             <div class="card overflow-hidden">
@@ -263,6 +270,19 @@
             }
         }
 
+        async function exportTrace() {
+            const trace = document.getElementById('f-trace').value.trim();
+            const body = { _func: 'export_audit' };
+            if (trace) body.trace_id = trace; else body.from = new Date(Date.now() - 86400000).toISOString();
+            const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('dx_token')}` }, body: JSON.stringify(body) });
+            const doc = await r.json();
+            if (!r.ok) { alert(doc.message || doc.error || 'Export failed'); return; }
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }));
+            a.download = 'dx-audit-' + (trace || 'last-24h') + '.json';
+            a.click(); URL.revokeObjectURL(a.href);
+        }
+
         async function callApi(url, data) {
             try {
                 const r = await fetch(url, { 
@@ -305,5 +325,6 @@
             fetch('/api/admin/login', { method: 'DELETE' }).catch(() => {}).finally(() => { localStorage.clear(); window.location.href = 'index.html'; });
         }
     </script>
+<script src="banner.js"></script>
 </body>
 </html>

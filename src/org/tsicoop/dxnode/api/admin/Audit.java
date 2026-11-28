@@ -43,6 +43,30 @@ public class Audit implements Action {
                     OutputProcessor.send(res, 200, listAuditLogs(input));
                     break;
 
+                case "export_audit": {
+                    String mode = "unknown", role = null;
+                    try {
+                        org.tsicoop.dxnode.runtime.NodeRuntime rt = org.tsicoop.dxnode.runtime.RuntimeHolder.require();
+                        mode = rt.client().mode() == org.tsicoop.dxnode.registry.RegistryClient.Mode.TEST ? "test" : "production";
+                        role = rt.role().name();
+                    } catch (Exception noRegistry) { /* a node with no registry still exports; mode says unknown */ }
+                    java.time.Instant from, to;
+                    try {
+                        from = input.get("from") == null ? null : java.time.Instant.parse((String) input.get("from"));
+                        to   = input.get("to")   == null ? null : java.time.Instant.parse((String) input.get("to"));
+                    } catch (java.time.format.DateTimeParseException bad) {
+                        throw new IllegalArgumentException("from and to must be ISO-8601 instants such as 2026-11-28T00:00:00Z.");
+                    }
+                    int lim = input.get("limit") instanceof Number ? ((Number) input.get("limit")).intValue() : 0;
+                    JSONObject doc = AuditExport.build((String) input.get("trace_id"), from, to, lim, mode, role);
+                    JSONObject ev = new JSONObject();
+                    ev.put("trace_id", doc.get("filter") instanceof JSONObject ? ((JSONObject) doc.get("filter")).get("trace_id") : null);
+                    ev.put("event_count", doc.get("event_count"));
+                    AuditEvents.record("AUDIT_EXPORTED", "INFO", null, "AUDIT", null, ev);
+                    OutputProcessor.send(res, 200, doc);
+                    break;
+                }
+
                 case "get_audit_log":
                     String logId = (String) input.get("log_id");
                     if (logId == null) throw new IllegalArgumentException("log_id is required.");

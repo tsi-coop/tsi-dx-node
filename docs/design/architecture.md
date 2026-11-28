@@ -419,6 +419,10 @@ The profile contracts and the built-in `DPDP-ARTEFACTS` contracts (§15) are ord
 
 Payloads are stored post-anonymisation; the logs never hold the raw PII a contract masks. Purged payloads leave the metadata row as evidence that the exchange happened.
 
+**Export.** `export_audit` (admin, Audit screen) returns one document of the node's own records, oldest first: for a `trace_id`, every sync call, transfer, arrival and audit event that carries it; for a `from`/`to` range, everything in the period (at most 20 000 events; the document says if it was cut). Each node exports its own side, so a call across two nodes is two exports joined by the trace id. Payloads are never exported: only ids, parties, status, duration, attempts and the reason for a failure. The document is marked `export_version: "0.4-provisional"` because the specification's trace schema has not been supplied; field names may change to match it. Each export is itself audited (`AUDIT_EXPORTED`).
+
+**Test mode.** `TSI_DX_NODE_MODE` is `test` or `production`. A node refuses a snapshot of the other environment, in both directions. In a test snapshot every artefact key id must start with `test-`, and in a production snapshot none may (a synthetic key never passes for a real one); the node applies the same rule when it generates keys. Peer calls use https unless the node is in test mode and `TSI_DX_NODE_PEER_SCHEME=http`. In test mode the console shows a banner on every page.
+
 ## 11. Operations
 
 | Job | Schedule | Does |
@@ -487,7 +491,6 @@ Full checklist: [Security Hardening Guide](../guides/security-hardening-guide.md
 | Shared state for scale-out | Required before running more than one node process per database |
 | Archive tier for retention | Retention deletes; the console's archive fields are not backed by a job |
 | Longer or cross-node idempotency | Only if callers need windows beyond 24 hours |
-| Responder authentication, audit export and test mode | Phase 2 of the v0.4 plan (C10 to C12) |
 | OpenAPI description of the Client API | None published |
 
 ## 14. Code map

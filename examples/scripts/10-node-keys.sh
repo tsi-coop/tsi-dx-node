@@ -39,7 +39,7 @@ printf '%s' "$RESP" | grep -q "registry entry must be updated" || die "The refus
 ok "Refused (400): it would change the node's identity, so the registry entry must be updated first"
 
 step "3. Artefact keys"
-K1="demo-ed-$RUN_ID"; K2="demo-es-$RUN_ID"
+K1="test-demo-ed-$RUN_ID"; K2="test-demo-es-$RUN_ID"
 admin "$NODE_A_URL" "$TOKEN_A" node "$(jq -n --arg k "$K1" '{_func:"generate_artefact_key",alg:"EdDSA",kid:$k}')"
 admin "$NODE_A_URL" "$TOKEN_A" node "$(jq -n --arg k "$K2" '{_func:"generate_artefact_key",alg:"ES256",kid:$k}')"
 admin "$NODE_A_URL" "$TOKEN_A" node '{"_func":"list_artefact_keys"}'
@@ -50,7 +50,7 @@ post_json "$NODE_A_URL/api/admin/node" "$(jq -n --arg k "$K1" '{_func:"generate_
 post_json "$NODE_A_URL/api/admin/node" '{"_func":"generate_artefact_key","alg":"RS256"}' "Authorization: Bearer $TOKEN_A"
 [ "$CODE" = "400" ] || die "RS256 should be refused (HTTP $CODE)"
 ok "A duplicate key id and RS256 are refused"
-K3="demo-ed2-$RUN_ID"
+K3="test-demo-ed2-$RUN_ID"
 admin "$NODE_A_URL" "$TOKEN_A" node "$(jq -n --arg k "$K1" --arg n "$K3" '{_func:"rotate_artefact_key",kid:$k,new_kid:$n}')"
 [ "$(printf '%s' "$RESP" | jq -r --arg k "$K1" '.keys[]|select(.kid==$k)|.status')" = "Retired" ] || die "The old key should be Retired after rotation: $RESP"
 [ "$(printf '%s' "$RESP" | jq -r --arg k "$K3" '.keys[]|select(.kid==$k)|.status')" = "Active" ] || die "The new key should be Active after rotation: $RESP"

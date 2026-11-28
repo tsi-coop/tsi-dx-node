@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Export Audit",
+  "description": "Exports the node's records (sync calls, transfers, arrivals, audit events) for one trace id and/or a time range. No payloads.",
+  "type": "object",
+  "required": ["_func"],
+  "properties": {
+    "_func": { "type": "string", "const": "export_audit" },
+    "trace_id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,64}$" },
+    "from": { "type": "string", "description": "ISO-8601 instant, inclusive" },
+    "to": { "type": "string", "description": "ISO-8601 instant, exclusive" },
+    "limit": { "type": "integer", "minimum": 1, "maximum": 20000 }
+  },
+  "additionalProperties": false
+}

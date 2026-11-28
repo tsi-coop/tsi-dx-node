@@ -26,6 +26,9 @@ import static org.tsicoop.dxnode.registry.RegistryException.*;
  */
 public final class SnapshotVerifier {
 
+    /** A synthetic (test) artefact key id starts with this and appears only in a snapshot with environment "test". */
+    public static final String TEST_KEY_PREFIX = "test-";
+
     public static final String TYP = "dpdp-registry+jwt";
     public static final Duration MAX_VALIDITY = Duration.ofHours(24);
 
@@ -78,7 +81,7 @@ public final class SnapshotVerifier {
         // Rules 6 to 9 (and field shape) per node.
         List<RegistryNode> parsed = new ArrayList<>();
         Set<String> nodeIds = new HashSet<>(), cmIds = new HashSet<>(), domains = new HashSet<>();
-        for (JsonNode n : nodes) parsed.add(parseNode(n));
+        for (JsonNode n : nodes) parsed.add(parseNode(n, env));
         for (RegistryNode n : parsed) {
             if (!nodeIds.add(n.nodeId)) throw invalid("Duplicate node_id " + n.nodeId + ".");                       // rule 6
             if (n.role == RegistryNode.Role.CM) {
@@ -121,7 +124,7 @@ public final class SnapshotVerifier {
 
     // ---------------------------------------------------------------- node parsing (rule 7 and shape)
 
-    private RegistryNode parseNode(JsonNode n) throws RegistryException {
+    private RegistryNode parseNode(JsonNode n, String env) throws RegistryException {
         if (!n.isObject()) throw invalid("nodes item is not an object.");
         for (Iterator<String> it = n.fieldNames(); it.hasNext(); ) {
             String f = it.next();
@@ -140,6 +143,12 @@ public final class SnapshotVerifier {
         if (!jwks.path("keys").isArray() || jwks.get("keys").size() == 0) throw invalid(nodeId + ": artefact_jwks has no keys.");
         for (JsonNode k : jwks.get("keys")) {
             try { Jwk.fromJwk(k); } catch (ArtefactException e) { throw invalid(nodeId + ": unusable artefact key."); }
+            // D9: a synthetic key is one whose id starts with "test-" in a snapshot that says environment: test. A test key
+            // in a production snapshot, or a real one in a test snapshot, is refused.
+            String kid = k.path("kid").asText("");
+            boolean synthetic = kid.startsWith(TEST_KEY_PREFIX);
+            if ("test".equals(env) && !synthetic) throw invalid(nodeId + ": artefact key '" + kid + "' in a test snapshot must have an id starting with " + TEST_KEY_PREFIX);
+            if ("production".equals(env) && synthetic) throw invalid(nodeId + ": synthetic artefact key '" + kid + "' in a production snapshot.");
         }
         JsonNode pv = req(n, "profile_versions");
         if (!pv.isArray() || pv.size() == 0) throw invalid(nodeId + ": profile_versions must be a non-empty array.");

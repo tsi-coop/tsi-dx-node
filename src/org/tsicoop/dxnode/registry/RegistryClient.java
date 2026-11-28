@@ -25,6 +25,9 @@ public final class RegistryClient {
 
     public enum Mode { TEST, PRODUCTION }
 
+    /** The mode this node runs in. */
+    public Mode mode() { return mode; }
+
     /** One refresh attempt: accepted, or refused with a reason. */
     public static final class RefreshEvent {
         public final Instant at; public final boolean accepted; public final String reason; public final String detail;

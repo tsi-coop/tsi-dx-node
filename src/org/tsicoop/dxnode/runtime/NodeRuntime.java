@@ -52,6 +52,7 @@ public final class NodeRuntime {
         java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
         m.put("node_id", localNodeId);
         m.put("node_role", configuredRole.name());
+        m.put("mode", client.mode() == RegistryClient.Mode.TEST ? "test" : "production");   // the console shows a banner in test mode
         try {
             RegistrySnapshot s = client.snapshot();
             m.put("snapshot_state", "valid");

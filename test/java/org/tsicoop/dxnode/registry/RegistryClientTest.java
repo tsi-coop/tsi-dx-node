@@ -263,6 +263,36 @@ class RegistryClientTest {
         assertRefreshRefused(reg.client(RegistryClient.Mode.PRODUCTION), RegistryException.SNAPSHOT_ENVIRONMENT);
     }
 
+    // ----------------------------------------------------------------- synthetic keys (D9, UT-AUD-02)
+
+    @Test
+    void registry_testKeyIdsWithTestEnvironment_areAccepted() throws Exception {
+        MockRegistry reg = w1();
+        reg.publish();
+        assertTrue(reg.client(RegistryClient.Mode.TEST).refresh().accepted);
+    }
+
+    @Test
+    void registry_productionSnapshotWithRealKeyIds_isAccepted() throws Exception {
+        MockRegistry reg = w1().environment("production");
+        reg.publish();
+        assertTrue(reg.client(RegistryClient.Mode.PRODUCTION).refresh().accepted);
+    }
+
+    @Test
+    void registry_testKeyIdInProductionSnapshot_isRefused() throws Exception {
+        MockRegistry reg = w1().environment("production");
+        reg.publishWith(p -> ((com.fasterxml.jackson.databind.node.ObjectNode) p.get("nodes").get(0).get("artefact_jwks").get("keys").get(0)).put("kid", "test-leaked-1"));
+        assertRefreshRefused(reg.client(RegistryClient.Mode.PRODUCTION), RegistryException.SNAPSHOT_INVALID);
+    }
+
+    @Test
+    void registry_realKeyIdInTestSnapshot_isRefused() throws Exception {
+        MockRegistry reg = w1();
+        reg.publishWith(p -> ((com.fasterxml.jackson.databind.node.ObjectNode) p.get("nodes").get(0).get("artefact_jwks").get("keys").get(0)).put("kid", "cm-a-2026"));
+        assertRefreshRefused(reg.client(RegistryClient.Mode.TEST), RegistryException.SNAPSHOT_INVALID);
+    }
+
     // ----------------------------------------------------------------- validity rules (rule 3)
 
     @Test

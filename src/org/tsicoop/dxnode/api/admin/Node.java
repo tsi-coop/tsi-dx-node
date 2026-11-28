@@ -102,6 +102,7 @@ public class Node implements Action {
                     if (oldAlg == null) throw new IllegalArgumentException("Unknown key id: " + kid);
                     String newKid = (String) input.get("new_kid");
                     if (newKid == null || newKid.isEmpty()) newKid = newArtefactKid();
+                    checkKidForMode(newKid);
                     store.generate(alg != null ? alg : oldAlg, newKid);   // the new key first, so there is never no signing key
                     store.retire(kid);
                     AuditEvents.record("ARTEFACT_KEY_ROTATED", "INFO", null, "NODE_KEY", null, details("retired_kid", kid, "new_kid", newKid));
@@ -172,8 +173,26 @@ public class Node implements Action {
         return new ArtefactKeyStore(new ArtefactKeyDb());
     }
 
+    /** "test" or "production" when the node has a registry configured, otherwise null (nothing to enforce against). */
+    private static String nodeMode() {
+        try { return org.tsicoop.dxnode.runtime.RuntimeHolder.require().client().mode()
+                == org.tsicoop.dxnode.registry.RegistryClient.Mode.TEST ? "test" : "production"; }
+        catch (Exception e) { return null; }
+    }
+
+    /** D9: in test mode an artefact key id starts with "test-"; in production it must not. */
+    private static void checkKidForMode(String kid) {
+        String mode = nodeMode();
+        boolean synthetic = kid.startsWith(org.tsicoop.dxnode.registry.SnapshotVerifier.TEST_KEY_PREFIX);
+        if ("test".equals(mode) && !synthetic)
+            throw new IllegalArgumentException("In test mode an artefact key id must start with 'test-' (the registry refuses a test snapshot with real key ids).");
+        if ("production".equals(mode) && synthetic)
+            throw new IllegalArgumentException("A key id starting with 'test-' is a synthetic key and is not allowed in production.");
+    }
+
     private static String newArtefactKid() {
-        return "art-" + java.time.LocalDate.now(java.time.ZoneOffset.UTC) + "-" + UUID.randomUUID().toString().substring(0, 8);
+        String prefix = "test".equals(nodeMode()) ? org.tsicoop.dxnode.registry.SnapshotVerifier.TEST_KEY_PREFIX : "";
+        return prefix + "art-" + java.time.LocalDate.now(java.time.ZoneOffset.UTC) + "-" + UUID.randomUUID().toString().substring(0, 8);
     }
 
     private static String requireKid(JSONObject input) {
@@ -196,6 +215,7 @@ public class Node implements Action {
         String a = alg == null || alg.isEmpty() ? Jws.EDDSA : alg;
         String id = kid == null || kid.isEmpty() ? newArtefactKid() : kid;
         if (!id.matches("^[A-Za-z0-9._:-]{1,128}$")) throw new IllegalArgumentException("kid must be 1 to 128 letters, digits or . _ : - .");
+        checkKidForMode(id);
         try {
             artefactKeys().generate(a, id);
         } catch (ArtefactException e) {
