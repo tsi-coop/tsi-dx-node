@@ -169,4 +169,19 @@ class PeerAuthClockTest {
         assertNull(PeerAuth.verify(asServletRequest(PeerAuth.sign(HttpRequest.newBuilder().uri(URI.create("http://node-a.test/x"))
                 .POST(HttpRequest.BodyPublishers.ofString(body)), body, null).build()), "receive_transfer_stream", body), "the untouched body still verifies");
     }
+
+    /** UT-PRT-05: no DPDP-* headers on the node binding. A stray one is ignored: it neither helps nor hurts, and it cannot stand in for what the signed body says. */
+    @Test
+    void peerAuth_strayDpdpHeaders_areIgnored_neverTrusted() {
+        HttpRequest withStray = PeerAuth.sign(HttpRequest.newBuilder().uri(URI.create("http://node-a.test/x"))
+                .POST(HttpRequest.BodyPublishers.ofString(BODY)), BODY, null)
+                .header("DPDP-Service", "cm.consent.withdraw").header("DPDP-Pack", "x").header("DPDP-Seq", "9").build();
+        assertNull(PeerAuth.verify(asServletRequest(withStray), "receive_transfer_stream", BODY), "a stray header does not break a valid signature");
+
+        String tampered = BODY.replace("\"x\":1", "\"x\":2");
+        HttpRequest forged = PeerAuth.sign(HttpRequest.newBuilder().uri(URI.create("http://node-a.test/x"))
+                .POST(HttpRequest.BodyPublishers.ofString(BODY)), BODY, null)
+                .header("DPDP-Service", "anything").build();
+        assertNotNull(PeerAuth.verify(asServletRequest(forged), "receive_transfer_stream", tampered), "a stray header cannot vouch for a changed body");
+    }
 }

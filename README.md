@@ -147,6 +147,20 @@ Real-world scenarios showing how TSI DX Node solves data exchange challenges acr
 |----------|-------------|
 | [LSP-Lender Data Exchange](usecases/lsp-bank-data-exchange.md) | How a loan service provider (LSP) and a bank use TSI DX Node to govern origination and servicing data across the loan lifecycle - lead intake, application, underwriting, booking, disbursement, and repayment. |
 
+## Known Limits (0.4)
+
+- **One node process per database.** Nothing coordinates two processes on one database. Run one instance per node.
+- **Per-process ordering and breaker state.** Transfer ordering, circuit-breaker state, the artefact replay cache and registry refresh events are kept in the process's memory and start empty after a restart. Ordering is not guaranteed across retries.
+- **No streaming.** A message is sent and received whole.
+- **Whole async package in memory.** An async package, including an artefact bundle, is held in memory while it is processed, which bounds its practical size.
+- **CSV data contracts are not checked** for the basis reference and handle rules (the spec defines them for JSON only); CSV behaves as in 0.3.
+- **Keys are plain PEM in the database** until C13 (keys encrypted at rest, mTLS at the connector). Place the node behind a TLS terminator and protect the database.
+- **Audit export is provisional** (`0.4-provisional`) until the spec's trace schema is supplied. It carries no payloads.
+- **Chain and receipt verification** (`artefact/ChainVerifier`) covers signatures, the event and receipt chains and the PCA window, not full schema validation or the rights, sharing and lifecycle packs.
+- **Not built yet:** auto-accept of approved templates, routing of a retired node to its successor (spec decision D8), a registry refresh on an unknown artefact `kid`.
+- **No upgrade from 0.3.** Use a new database. Migrations run only on a fresh volume; a database from earlier 0.4 development needs the newer `db/*.sql` files applied by hand.
+- **The console has no UI tests.** A manual checklist is in the [hand-back note](docs/handback/HANDBACK.md).
+
 ## Security
 
 ### Responder authentication
@@ -159,6 +173,8 @@ A sync contract's `sync_responder_url` is called by the receiving node. So that 
 - `test/mock_responder.py` (`/secure?secret=...`) is a working reference; `examples/scripts/09-responder-auth.sh` shows the refusals. Network placement still applies as a second layer. mTLS to the responder is planned (C13).
 
 Set `TSI_DX_NODE_BOOTSTRAP_TOKEN` and a unique `TSI_DX_NODE_JWT_SECRET` before exposing a node; first-time setup is refused without the token. See [Security Hardening Guide](docs/guides/security-hardening-guide.md) and [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+
+The hand-back note (build and run, gate state, manual console checklist) is [docs/handback/HANDBACK.md](docs/handback/HANDBACK.md), with the per-test [test report](docs/handback/test-report.md).
 
 ## License & Contributions
 
