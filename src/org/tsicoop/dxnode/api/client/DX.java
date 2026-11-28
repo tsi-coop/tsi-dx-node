@@ -323,6 +323,7 @@ public class DX implements Action {
                     if ("sync".equalsIgnoreCase(rs.getString("interaction_type")) && !isReceiver) {
                         meta.remove("sync_responder_url");
                     }
+                    meta.remove("sync_responder_secret");   // C10: the secret is shown once, at creation
                     c.put("metadata", meta);
                 } catch (Exception e) {}
                 return c;

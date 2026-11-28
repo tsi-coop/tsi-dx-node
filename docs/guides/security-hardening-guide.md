@@ -11,7 +11,7 @@ Security controls built into TSI DX Node, and the deployment settings that make 
 | `TSI_DX_NODE_ENV` | `development` / `local` / `dev` omit the `Secure` cookie flag so plain-http testing works. Any other value (default `production`) sets it. | Recommended |
 | `TSI_DX_NODE_P2P_SIGNATURES` | Leave unset. `optional` accepts unsigned peer calls and exists only for rolling upgrades between versions. | No |
 | `TSI_DX_NODE_MAINTENANCE_SECONDS` | Interval of the retention purge and nonce clean-up (default `3600`). | No |
-| Network placement | Keep the node's P2P port reachable only from partner nodes, and any `sync_responder_url` reachable only from the node. | Yes |
+| Network placement | Keep the node's P2P port reachable only from partner nodes, and any `sync_responder_url` reachable only from the node. Also make the responder verify `X-DX-Signature` (see the README). | Yes |
 
 Generate secrets with `openssl rand -hex 32`.
 

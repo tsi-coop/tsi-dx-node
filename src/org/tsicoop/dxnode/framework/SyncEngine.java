@@ -2,6 +2,7 @@ package org.tsicoop.dxnode.framework;
 
 import org.tsicoop.dxnode.delivery.Deadline;
 import org.tsicoop.dxnode.delivery.DeadlineExceededException;
+import org.tsicoop.dxnode.delivery.ResponderAuth;
 import org.tsicoop.dxnode.delivery.Trace;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -367,13 +368,24 @@ public class SyncEngine {
 
             // The responder is told the trace and how long it has (milliseconds). An application that makes a nested call
             // passes both on (Client API trace_id and deadline_ms), so the nested call shares this budget.
-            HttpRequest forwardRequest = HttpRequest.newBuilder()
+            // C10: sign the call with the contract's responder secret so the responder can refuse anyone else.
+            String forwardBody = governedRequest.toJSONString();
+            HttpRequest.Builder forwardBuilder = HttpRequest.newBuilder()
                     .uri(URI.create(responderUrl))
                     .header("Content-Type", "application/json")
                     .header("X-DX-Trace-Id", trace)
                     .header("X-DX-Deadline-Ms", Long.toString(forwardTimeoutMs))
-                    .timeout(Duration.ofMillis(forwardTimeoutMs))
-                    .POST(HttpRequest.BodyPublishers.ofString(governedRequest.toJSONString()))
+                    .timeout(Duration.ofMillis(forwardTimeoutMs));
+            Object responderSecret = metadata.get("sync_responder_secret");
+            if (responderSecret != null && !responderSecret.toString().isEmpty()) {
+                long signedAt = NodeClock.millis();
+                forwardBuilder.header(ResponderAuth.HEADER_CONTRACT, contractId.toString())
+                        .header(ResponderAuth.HEADER_TIMESTAMP, Long.toString(signedAt))
+                        .header(ResponderAuth.HEADER_SIGNATURE, ResponderAuth.sign(responderSecret.toString(),
+                                contractId.toString(), signedAt, forwardBody.getBytes(StandardCharsets.UTF_8)));
+            }
+            HttpRequest forwardRequest = forwardBuilder
+                    .POST(HttpRequest.BodyPublishers.ofString(forwardBody))
                     .build();
 
             HttpResponse<String> responderResp = internalClient.send(forwardRequest, HttpResponse.BodyHandlers.ofString());

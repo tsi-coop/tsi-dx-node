@@ -30,7 +30,7 @@ The receiving node sends one `POST` with `Content-Type: application/json`; the b
 - return an HTTP `2xx` within `sync_timeout_ms`, and
 - return a JSON **object** as the body.
 
-Anything else is a failure: the receiving node answers `502` for a non-2xx status or `504` for no answer in time. The responder receives no DX credentials; restrict it by network placement (reachable only from the node).
+Anything else is a failure: the receiving node answers `502` for a non-2xx status or `504` for no answer in time. The node signs the call so the responder can refuse anyone else (see **Responder authentication** in the README): verify `X-DX-Signature` with the contract's responder secret, which `create_contract` returns once, and answer `401` otherwise. Network placement still applies as a second layer.
 
 **What the node tells the responder.** Two headers, set by the node on the internal hop (they are not part of the node-to-node protocol): `X-DX-Trace-Id`, the trace id of this piece of work, and `X-DX-Deadline-Ms`, how many milliseconds the responder has to answer (the smaller of the contract's timeout and what the caller has left). If your responder makes a nested call through **its own node's Client API**, pass both on as `trace_id` and `deadline_ms`: the budget less the time you have already used **and a margin of your own to answer in** (a few hundred milliseconds), because your own answer must still get back inside the deadline you were given. The nested call then shares the budget instead of starting a fresh timeout, and every hop is recorded under the same trace id. A relay that waits, or forwards on a timeout of its own, therefore cannot run past the original caller's deadline.
 

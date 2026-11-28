@@ -808,6 +808,10 @@
                 showToast("Contract Registered", "Draft saved. Use the Invite button to add participants.", "success");
                 closeContractWizard();
                 fetchContracts();
+                if (res.sync_responder_secret) {
+                    // Shown once: the node keeps it, never shows it again and never sends it to participants.
+                    window.prompt("Responder secret (shown once). Configure your responder to verify X-DX-Signature with it. Copy it now:", res.sync_responder_secret);
+                }
             }
         }
 

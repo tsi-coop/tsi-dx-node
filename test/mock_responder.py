@@ -8,7 +8,13 @@
                 delay_ms (its own clock), then calls execute_sync_request on its node with the trace id it was given and
                 what is left of its budget. Query: node=<node base url>&key=&secret=&contract=<uuid>&delay_ms=N.
                 Always answers 200 and reports the nested call's HTTP status and body.
+  /secure       a responder that authenticates the node (C10). Query: secret=<the contract's responder secret>. It
+                recomputes X-DX-Signature (HMAC-SHA256 over "v1\n<contract id>\n<timestamp>\n<sha256 of body>"), refuses a
+                missing or wrong signature with 401 and a timestamp more than 5 minutes off with 401, and otherwise
+                answers {"result":"ok","authenticated":true,"contract_id":...}.
 """
+import hashlib
+import hmac
 import http.server
 import json
 import socketserver
@@ -36,6 +42,20 @@ class H(http.server.BaseHTTPRequestHandler):
         trace = self.headers.get('X-DX-Trace-Id')
         budget = self.headers.get('X-DX-Deadline-Ms')
 
+        if url.path == '/secure':
+            ts, sig, cid = self.headers.get('X-DX-Timestamp'), self.headers.get('X-DX-Signature'), self.headers.get('X-DX-Contract-Id')
+            secret = q.get('secret', '')
+            if not (ts and sig and cid and secret):
+                return self._send(401, {"error": "unauthenticated"})
+            try:
+                fresh = abs(time.time() * 1000 - int(ts)) <= 5 * 60 * 1000
+            except ValueError:
+                fresh = False
+            canonical = "v1\n%s\n%s\n%s" % (cid, ts, hashlib.sha256(body).hexdigest())
+            expected = "v1=" + hmac.new(secret.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+            if not fresh or not hmac.compare_digest(expected, sig):
+                return self._send(401, {"error": "bad signature or stale timestamp"})
+            return self._send(200, {"result": "ok", "authenticated": True, "contract_id": cid})
         if url.path == '/echo':
             time.sleep(int(q.get('sleep_ms', '0')) / 1000.0)
             return self._send(200, {"result": "ok", "trace_id": trace, "deadline_ms": int(budget) if budget else None})

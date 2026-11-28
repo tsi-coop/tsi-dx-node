@@ -159,7 +159,7 @@ There are no peer functions on `/api/admin/partners`: it is a read-only view of 
 | Signing key | `TSI_DX_NODE_JWT_SECRET` (32+ chars) has no built-in default; production refuses to start without it, development uses a random per-process key |
 | File names | `file_name` must be a single plain name; separators, `..`, `:`, NUL and control characters are rejected, and the resolved path must stay inside the storage directory. Applied on every write and every read of a stored file |
 | Directory listings | Disabled |
-| Responders | The node presents no credentials to `sync_responder_url`; secure it by network placement (responder authentication is planned, C10) |
+| Responders | The node signs each call to `sync_responder_url` with a per-contract secret (HMAC-SHA256 over contract id, timestamp and body; `X-DX-Signature`); the responder verifies it (C10). The secret is receiver-only, returned once at creation and rotatable. mTLS is planned (C13) |
 
 Deployment settings and the checklist are in the [Security Hardening Guide](../guides/security-hardening-guide.md).
 

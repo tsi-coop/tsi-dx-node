@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.api.admin;
 
+import org.tsicoop.dxnode.delivery.ResponderAuth;
 import org.tsicoop.dxnode.framework.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -193,6 +194,15 @@ public class DataContract implements Action {
                     break;
                 }
 
+                case "rotate_responder_secret": {
+                    if (contractId == null) throw new IllegalArgumentException("contract_id required.");
+                    requireNotSystem(contractId);
+                    JSONObject rotated = rotateResponderSecret(contractId);
+                    logAudit("RESPONDER_SECRET_ROTATED", "INFO", resolveActor(req), contractId.toString(), new JSONObject(), req);
+                    OutputProcessor.send(res, 200, rotated);
+                    break;
+                }
+
                 case "deactivate_contract":
                     if (contractId == null) throw new IllegalArgumentException("contract_id required.");
                     requireNotSystem(contractId);
@@ -274,6 +284,15 @@ public class DataContract implements Action {
                 "sync_responder_url must be an http:// or https:// URL.");
         }
 
+        // C10: a sync contract gets its own responder secret. It is never taken from the caller, and is returned once.
+        String responderSecret = null;
+        if (interactionType.equals("sync")) {
+            responderSecret = ResponderAuth.newSecret();
+            ((JSONObject) input.get("metadata")).put(SECRET_KEY, responderSecret);
+        } else if (input.get("metadata") instanceof JSONObject) {
+            ((JSONObject) input.get("metadata")).remove(SECRET_KEY);
+        }
+
         String sql = "INSERT INTO data_contracts " +
                      "(contract_id, name, receiver_node_id, schema_definition, metadata, " +
                      "pii_fields, interaction_type, retention_policy_days, status, updated_at) " +
@@ -302,6 +321,48 @@ public class DataContract implements Action {
         JSONObject out = new JSONObject();
         out.put("success", true);
         out.put("contract_id", id.toString());
+        if (responderSecret != null) {
+            out.put("sync_responder_secret", responderSecret);
+            out.put("sync_responder_secret_note", "Shown once. Configure your responder to verify X-DX-Signature with it; "
+                    + "it is not shown again and is never sent to participants. Use rotate_responder_secret to replace it.");
+        }
+        return out;
+    }
+
+    private static final String SECRET_KEY = "sync_responder_secret";
+
+    /** Removes the secret from metadata that is about to be shown or sent, and says whether the contract has one. */
+    private static Object withoutSecret(Object metadata) {
+        if (metadata instanceof JSONObject) {
+            JSONObject m = (JSONObject) metadata;
+            boolean has = m.get(SECRET_KEY) != null;
+            m.remove(SECRET_KEY);
+            if (has) m.put("sync_responder_auth", true);
+        }
+        return metadata;
+    }
+
+    /** Replaces a sync contract's responder secret (receiver only) and returns the new one, once. */
+    private JSONObject rotateResponderSecret(UUID contractId) throws SQLException {
+        String secret = ResponderAuth.newSecret();
+        PoolDB pool = new PoolDB();
+        Connection conn = null; PreparedStatement pstmt = null;
+        try {
+            conn = pool.getConnection();
+            pstmt = conn.prepareStatement(
+                "UPDATE data_contracts SET metadata = jsonb_set(metadata, '{" + SECRET_KEY + "}', to_jsonb(?::text)), updated_at = NOW() " +
+                "WHERE contract_id = ? AND interaction_type = 'sync' " +
+                "AND receiver_node_id = (SELECT node_id FROM node_config LIMIT 1)");
+            pstmt.setString(1, secret);
+            pstmt.setObject(2, contractId);
+            if (pstmt.executeUpdate() == 0)
+                throw new IllegalArgumentException("Only the receiver of a sync contract has a responder secret.");
+        } finally { pool.cleanup(null, pstmt, conn); }
+        JSONObject out = new JSONObject();
+        out.put("success", true);
+        out.put("contract_id", contractId.toString());
+        out.put("sync_responder_secret", secret);
+        out.put("sync_responder_secret_note", "Shown once. Update the responder now: calls signed with the old secret are refused.");
         return out;
     }
 
@@ -347,7 +408,7 @@ public class DataContract implements Action {
                 c.put("participant_status", rs.getString("participant_status"));
                 c.put("active_participant_count", rs.getLong("active_count"));
                 c.put("total_invited", rs.getLong("total_invited"));
-                try { c.put("metadata", new JSONParser().parse(rs.getString("metadata"))); } catch (Exception ignored) {}
+                try { c.put("metadata", withoutSecret(new JSONParser().parse(rs.getString("metadata")))); } catch (Exception ignored) {}
                 arr.add(c);
             }
         } finally { pool.cleanup(rs, pstmt, conn); }
@@ -382,7 +443,7 @@ public class DataContract implements Action {
             if (!rs.wasNull()) c.put("retention_policy_days", retentionDays);
             JSONParser parser = new JSONParser();
             try { c.put("schema_definition", parser.parse(rs.getString("schema_definition"))); } catch (Exception ignored) {}
-            try { c.put("metadata",          parser.parse(rs.getString("metadata"))); }          catch (Exception ignored) {}
+            try { c.put("metadata",          withoutSecret(parser.parse(rs.getString("metadata")))); }          catch (Exception ignored) {}
             java.sql.Array pii = rs.getArray("pii_fields");
             if (pii != null) {
                 JSONArray piiJson = new JSONArray();
@@ -467,6 +528,7 @@ public class DataContract implements Action {
 
             JSONObject meta = (JSONObject) new JSONParser().parse(rs.getString("metadata"));
             meta.remove("sync_responder_url"); // never expose internal URL to participants
+            meta.remove(SECRET_KEY);            // nor the secret the node signs responder calls with
             payload.put("metadata", meta);
 
             java.sql.Array pii = rs.getArray("pii_fields");
@@ -498,6 +560,7 @@ public class DataContract implements Action {
             pstmt.setString(2, getString(input, "name"));
             pstmt.setString(3, getString(input, "sender_node_id")); // sender is the receiver/owner
             pstmt.setString(4, ((JSONObject) input.get("schema_definition")).toJSONString());
+            ((JSONObject) input.get("metadata")).remove(SECRET_KEY);   // a sender's copy never holds a responder secret
             pstmt.setString(5, ((JSONObject) input.get("metadata")).toJSONString());
             JSONArray piiArr = (JSONArray) input.get("pii_fields");
             String[] pii = piiArr != null ? (String[]) piiArr.toArray(new String[0]) : new String[0];
