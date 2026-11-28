@@ -53,6 +53,8 @@ services:
       # Required to complete first-time node setup (init.html). No default: if unset,
       # setup is refused. Generate with: openssl rand -hex 32
       TSI_DX_NODE_BOOTSTRAP_TOKEN: "${TSI_DX_NODE_BOOTSTRAP_TOKEN:-}"
+      # White-label name for the console (optional, any length). Unset keeps "TSI DX Node".
+      TSI_DX_NODE_BRAND_NAME: "${TSI_DX_NODE_BRAND_NAME:-}"
       TSI_EXPORT_PATH: "${TSI_EXPORT_PATH:-/var/lib/tsi/exports/}"
     
     volumes:

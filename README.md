@@ -147,6 +147,16 @@ Real-world scenarios showing how TSI DX Node solves data exchange challenges acr
 |----------|-------------|
 | [LSP-Lender Data Exchange](usecases/lsp-bank-data-exchange.md) | How a loan service provider (LSP) and a bank use TSI DX Node to govern origination and servicing data across the loan lifecycle - lead intake, application, underwriting, booking, disbursement, and repayment. |
 
+## White-label name
+
+Set `TSI_DX_NODE_BRAND_NAME` to show your own name in place of "TSI DX Node" throughout the console: login and setup pages, sidebar, headings, page titles and the tour.
+
+```bash
+TSI_DX_NODE_BRAND_NAME="Acme Consent and Data Exchange Services" docker compose up -d
+```
+
+There is no length limit. The name is escaped into the page, and a long one wraps and is set smaller in the sidebar so the layout holds. The only refusal is a control character (a line break or tab), which stops the node at start. Unset or blank keeps the default and the node serves pages unchanged. Only the displayed name changes: the node id, the registry entry and the certificate organisation are not affected, and the "Direct Exchange" tagline stays.
+
 ## Known Limits (0.4)
 
 - **One node process per database.** Nothing coordinates two processes on one database. Run one instance per node.

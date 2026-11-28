@@ -30,6 +30,7 @@ cd examples/scripts && ./stack.sh reset && ./stack.sh up && ./run-all.sh
 | `TSI_DX_NODE_REGISTRY_TRUST_ROOT` | Path to the JWKS file holding the registry signer's public key. Only this key is trusted. |
 | `TSI_DX_NODE_PROFILE_DIR` | Directory holding the profile (services, schemas, terms). |
 | `TSI_DX_NODE_REGISTRY_POLL_SECONDS` | Refresh interval; a snapshot is also refreshed at half its validity. |
+| `TSI_DX_NODE_BRAND_NAME` | Optional. Display name for the console, any length. Unset keeps "TSI DX Node". |
 | `TSI_DX_NODE_PEER_SCHEME` | `https` (default) or `http`. `http` is accepted **only** in test mode. |
 | `TSI_DX_NODE_BOOTSTRAP_TOKEN`, `TSI_DX_NODE_JWT_SECRET` | Set both before exposing a node. |
 

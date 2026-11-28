@@ -28,6 +28,20 @@
 </filter-mapping>
 
 <!--
+  White-label name (TSI_DX_NODE_BRAND_NAME). Rewrites the product name in served HTML; does nothing when unset.
+-->
+<filter>
+	<filter-name>BRANDING_FILTER</filter-name>
+	<filter-class>org.tsicoop.dxnode.framework.BrandingFilter</filter-class>
+</filter>
+<filter-mapping>
+	<filter-name>BRANDING_FILTER</filter-name>
+	<url-pattern>*.html</url-pattern>
+	<dispatcher>REQUEST</dispatcher>
+	<dispatcher>FORWARD</dispatcher>
+</filter-mapping>
+
+<!--
   Server-side gate for the admin console pages. index.html (login), init.html
   (node setup), password_reset.html and /tour/ stay public.
 -->
