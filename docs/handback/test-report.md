@@ -2,7 +2,7 @@
 
 Generated from `mvn test` (surefire) joined with the spec's `DX-NODE-UNIT-TESTS.md`. 111 spec tests: **99 PASS, 0 FAIL, 12 NOT-COVERED-YET.** Total JUnit methods run: 233.
 
-Gate tests: 88; not covered: 2 (UT-REL-12, UT-AUD-01).
+Gate tests: 87; not covered: 1 (UT-AUD-01).
 
 | Id | Test | Tier | Result | Note |
 |---|---|---|---|---|
@@ -86,7 +86,7 @@ Gate tests: 88; not covered: 2 (UT-REL-12, UT-AUD-01).
 | UT-REL-09 | Trace id propagation | Gate | PASS |  |
 | UT-REL-10 | Responder-hop authentication | Gate | PASS |  |
 | UT-REL-11 | Receiver-side idempotency (sync) |  | NOT-COVERED-YET | the node records and replays a completed sync call by idempotency key (checked live) but there is no unit test yet |
-| UT-REL-12 | Handlers idempotent by business id | Gate | NOT-COVERED-YET | the spec author proposes dropping the Gate flag for the node and moving the test to the reference application (GAPS A17); needs the maintainer's approval. Until then: only the parts the node owns are tested (a transfer stored twice is one arrival, a request id is used once, a resend twice has one effect); the application-level handlers (erasure_request_id, artefact_id) are not in the node |
+| UT-REL-12 | Handlers idempotent by business id | Not Gate (moved to the reference application) | NOT-COVERED-YET | reclassified, approved by the maintainer and the spec author: not Gate for the node, because the handlers belong to the application; moved to the reference application and demo (GAPS A17). The parts the node owns are tested: a transfer stored twice is one arrival, a request id is used once, a resend twice has one effect |
 | UT-KEY-01 | EC P-256 transport key generated and published | Gate | PASS |  |
 | UT-KEY-02 | Artefact keys of each allowed type (EdDSA, ES256) generated and published | Gate | PASS |  |
 | UT-KEY-03 | Peer message signed and verified with the EC P-256 transport key | Gate | PASS |  |

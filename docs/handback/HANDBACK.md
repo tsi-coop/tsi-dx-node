@@ -47,7 +47,7 @@ Spec gate (`DX-NODE-UNIT-TESTS.md` section 5):
 
 | # | Condition | State |
 |---|---|---|
-| 1 | Every Gate test passes | 86 of 88 pass. `UT-AUD-01` waits on the trace schema, a spec-side deliverable (excepted by gate item 1). `UT-REL-12` is proposed by the author to move to the reference application; it needs the maintainer's approval |
+| 1 | Every Gate test passes | **Met.** 86 of 87 Gate tests pass. The one open, `UT-AUD-01`, waits on the trace schema, a spec-side deliverable that gate item 1 excepts. `UT-REL-12` is reclassified (approved): not Gate for the node, moved to the reference application |
 | 2 | `UT-ART-12` passes against the vectors checkout | **Pass, narrowed** as the author proposed: the artefact-layer vectors only (22 valid, 22 invalid; `SharedVectorsTest`, `-Dconformance.dir`). The explicit file list is still to be agreed. The rest is run by the other team at conformance |
 | 3 | The seven negative scenarios (section 4 of the spec list) | Pass (`UT-ROL-03/04/06/07/11`, `UT-REG-04/07`) |
 | 4 | `UT-PRT-05` to `07` | Pass |
@@ -58,14 +58,15 @@ Per-test PASS / FAIL / NOT-COVERED-YET: [test-report.md](test-report.md). Spike 
 
 ## 3. What is not covered
 
-Gate tests (2 of 88):
+Gate tests (1 of 87):
 
 - `UT-AUD-01` audit export against the trace schema. The schema is the author's to supply before Phase 2. The export is a provisional format (`version: 0.4-provisional`), no payloads.
-- `UT-REL-12` idempotent handlers. The handlers belong to the application, not the node. The author proposes dropping the Gate flag for the node and moving the test to the reference application (GAPS A17). The parts the node owns are tested.
+
+Reclassified: `UT-REL-12` (idempotent handlers) is no longer Gate for the node, by agreement of the maintainer and the spec author. The handlers belong to the application, so the test moves to the reference application and demo (GAPS A17). The parts the node owns are tested.
 
 Other: `UT-REG-10` (successor routing, D8, test written and disabled), `UT-PRO-11` (auto-accept), `UT-ART-09` (refresh on unknown kid), `UT-REL-05`, `UT-REL-11`, `UT-AUD-04` (banner, on the checklist below), `UT-KEY-04` and `UT-TLS-01` to `03` (Phase 4).
 
-The report lists 111 spec tests, of which 88 are marked Gate; the rest are not Gate.
+The report lists 111 spec tests, of which 87 are Gate after that change; the rest are not Gate.
 
 Also unproven or open:
 

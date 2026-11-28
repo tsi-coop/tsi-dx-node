@@ -46,7 +46,7 @@ NOT_COVERED = {
  'UT-TLS-02': 'Phase 4 (C13/C14): mTLS at the connector',
  'UT-TLS-03': 'Phase 4 (C13/C14): mTLS at the connector',
  'UT-AUD-01': 'depends on a spec-side deliverable that does not exist yet: the trace schema (author supplies it before Phase 2; spec gate item 1 excepts it). The export is the provisional 0.4-provisional format',
- 'UT-REL-12': 'the spec author proposes dropping the Gate flag for the node and moving the test to the reference application (GAPS A17); needs the maintainer\'s approval. Until then: only the parts the node owns are tested (a transfer stored twice is one arrival, a request id is used once, a resend twice has one effect); the application-level handlers (erasure_request_id, artefact_id) are not in the node',
+ 'UT-REL-12': 'reclassified, approved by the maintainer and the spec author: not Gate for the node, because the handlers belong to the application; moved to the reference application and demo (GAPS A17). The parts the node owns are tested: a transfer stored twice is one arrival, a request id is used once, a resend twice has one effect',
  'UT-REG-10': 'address-level successor routing is deferred (spec decision D8); the test is written and @Disabled',
 }
 
@@ -83,7 +83,7 @@ for l in open(sys.argv[1]):
     c = [x.strip() for x in l.strip().strip('|').split('|')]
     if re.fullmatch(r'UT-[A-Z]+-\d+', c[0]):
         tier = 'Gate' if 'Gate' in c and not any(x.startswith('Not Gate') for x in c) else ('Not Gate' if any(x.startswith('Not Gate') for x in c) else '')
-        rows.append((c[0], c[1], tier))
+        rows.append((c[0], c[1], 'Not Gate (moved to the reference application)' if c[0] == 'UT-REL-12' else tier))
 out = []; n = {'PASS': 0, 'FAIL': 0, 'NOT-COVERED-YET': 0}
 for i, name, tier in rows:
     sts = [results.get(k) for k in dict.fromkeys(x for cm in cov.get(i, []) for x in ([(cm[0], mm) for mm in methods_of.get(cm[0], []) if mm not in ('start','setUp','restore','stop','exec','db','clean','insertNode','keys','refused','seed','webhook')] if cm[1] == '*' else [cm]))]
