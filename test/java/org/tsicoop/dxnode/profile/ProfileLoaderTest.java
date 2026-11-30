@@ -35,6 +35,16 @@ class ProfileLoaderTest {
         assertEquals(5, p.services().get(1).retry.get("attempts").asInt());
     }
 
+    /** The idempotency key is one of three values; the loader refuses any other, including the message id. */
+    @Test
+    void profile_idempotencyKey_isAClosedSet() throws Exception {
+        for (String ok : new String[] {"request_id", "erasure_request_id", "artefact_digest"})
+            ProfilePack.parse(TestProfiles.cmPack("1").replace("\"idempotency_key\":\"request_id\"", "\"idempotency_key\":\"" + ok + "\""), "1", Role.CM);
+        refused(TestProfiles.cmPack("1").replace("\"idempotency_key\":\"request_id\"", "\"idempotency_key\":\"\""), "idempotency_key");
+        for (String bad : new String[] {"message_id", "body.request_id"})
+            refused(TestProfiles.cmPack("1").replace("\"idempotency_key\":\"request_id\"", "\"idempotency_key\":\"" + bad + "\""), "idempotency_key must be one of");
+    }
+
     /** UT-PRO-01: a missing required field refuses the pack. */
     @Test
     void profile_missingOrBrokenFields_areRefused() throws Exception {

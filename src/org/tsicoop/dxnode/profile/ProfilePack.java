@@ -90,6 +90,8 @@ public final class ProfilePack {
             } else if (resp != null || timeout != null) {
                 throw new ProfileException(id + ": response_schema and timeout_ms are for sync services only.");
             }
+            if (!IDEMPOTENCY_KEYS.contains(text(s, "idempotency_key")))
+                throw new ProfileException(id + ": idempotency_key must be one of " + IDEMPOTENCY_KEYS + ".");
             JsonNode retry = s.get("retry");
             if (retry != null) {
                 if (lane != Service.Lane.ASYNC) throw new ProfileException(id + ": retry is for async services only.");
@@ -106,6 +108,9 @@ public final class ProfilePack {
         }
         return new ProfilePack(version, role, out);
     }
+
+    /** What identifies a message for duplicate suppression: the request id, the erasure request id, or the digest of the signed record it carries. */
+    public static final Set<String> IDEMPOTENCY_KEYS = new java.util.LinkedHashSet<>(java.util.Arrays.asList("request_id", "erasure_request_id", "artefact_digest"));
 
     private static void unknown(JsonNode n, Set<String> allowed, String what) throws ProfileException {
         if (!n.isObject()) throw new ProfileException(what + " must be an object.");

@@ -24,7 +24,7 @@ public final class TestProfiles {
     private static String svc(String id, String callerRole, String rule, String lane, String extra) {
         String sync = lane.equals("sync") ? ",\"response_schema\":" + RESP + ",\"timeout_ms\":10000" : "";
         return "{\"id\":\"" + id + "\",\"caller_roles\":[\"" + callerRole + "\"],\"relationship\":\"" + rule + "\",\"lane\":\"" + lane
-                + "\",\"request_schema\":" + REQ + sync + ",\"ordering\":\"NONE\",\"idempotency_key\":\"message_id\"" + extra + "}";
+                + "\",\"request_schema\":" + REQ + sync + ",\"ordering\":\"NONE\",\"idempotency_key\":\"request_id\"" + extra + "}";
     }
 
     public static String cmPack(String version) {
