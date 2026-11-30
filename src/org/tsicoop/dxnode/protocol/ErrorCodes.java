@@ -14,14 +14,15 @@ public final class ErrorCodes {
     public static final Set<String> STANDARD = Set.of(
             "ERR_CM_NOT_REGISTERED", "ERR_INVALID_JWS_SIGNATURE", "ERR_NOTICE_HASH_MISMATCH", "ERR_ARTEFACT_EXPIRED",
             "ERR_REPLAY_DETECTED", "ERR_INVALID_HANDLE_FORMAT", "ERR_EVENT_CHAIN_BROKEN", "ERR_PROCESSOR_UNREACHABLE",
-            "ERR_PII_IN_PAYLOAD", "ERR_BASIS_MISSING", "ERR_EXTENSION_UNSUPPORTED", "ERR_INVALID_REQUEST");
+            "ERR_PII_IN_PAYLOAD", "ERR_BASIS_MISSING", "ERR_EXTENSION_UNSUPPORTED", "ERR_INVALID_REQUEST",
+            "ERR_ROLE_NOT_PERMITTED");   // ROL-011 (30 Nov 2026)
 
     /** Node codes and the standard code each maps onto. */
     private static final Map<String, String> MAPPED = Map.ofEntries(
             Map.entry("ERR_UNKNOWN_CM", "ERR_CM_NOT_REGISTERED"),
             Map.entry("ERR_CM_SUSPENDED", "ERR_CM_NOT_REGISTERED"),
             Map.entry("ERR_PROCESSOR_UNCONFIRMED", "ERR_PROCESSOR_UNREACHABLE"),
-            Map.entry("ERR_SHARE_NOT_CONSENTED", "ERR_INVALID_REQUEST"),
+            Map.entry("ERR_SHARE_NOT_CONSENTED", "ERR_INVALID_REQUEST"),      // SHR-002 names ERR_INVALID_REQUEST
             Map.entry("ERR_WITHDRAWAL_NOT_AUTHORISED", "ERR_INVALID_REQUEST"),
             // the node's code for a reply outside the contract's response schema (author, 27 Nov 2026)
             Map.entry("ERR_INVALID_RESPONSE", "ERR_INVALID_REQUEST"),
@@ -29,7 +30,7 @@ public final class ErrorCodes {
             Map.entry("ERR_REGISTRY_EXPIRED", "ERR_CM_NOT_REGISTERED"),
             Map.entry("ERR_REGISTRY_UNAVAILABLE", "ERR_CM_NOT_REGISTERED"));
 
-    /** Node-only: a refusal the standard set has no code for. It is reported as itself. */
+    /** A call the role lock does not allow (ROL-011). Standard since 30 Nov 2026. */
     public static final String ROLE_NOT_PERMITTED = "ERR_ROLE_NOT_PERMITTED";
     /** Node-only: the time budget of a piece of work ran out (C9). The standard set has no timeout code. */
     public static final String DEADLINE_EXCEEDED = "ERR_DEADLINE_EXCEEDED";
@@ -37,7 +38,7 @@ public final class ErrorCodes {
     private ErrorCodes() {}
 
     public static boolean isKnown(String code) {
-        return STANDARD.contains(code) || MAPPED.containsKey(code) || ROLE_NOT_PERMITTED.equals(code) || DEADLINE_EXCEEDED.equals(code);
+        return STANDARD.contains(code) || MAPPED.containsKey(code) || DEADLINE_EXCEEDED.equals(code);
     }
 
     /**

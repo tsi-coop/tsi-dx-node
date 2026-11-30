@@ -78,14 +78,13 @@ A CEF v1 document from 0.3 is refused on every contract.
 
 ### Mapping to the standard set
 
-The standard set is closed: `ERR_CM_NOT_REGISTERED`, `ERR_INVALID_JWS_SIGNATURE`, `ERR_NOTICE_HASH_MISMATCH`, `ERR_ARTEFACT_EXPIRED`, `ERR_REPLAY_DETECTED`, `ERR_INVALID_HANDLE_FORMAT`, `ERR_EVENT_CHAIN_BROKEN`, `ERR_PROCESSOR_UNREACHABLE`, `ERR_PII_IN_PAYLOAD`, `ERR_BASIS_MISSING`, `ERR_EXTENSION_UNSUPPORTED`, `ERR_INVALID_REQUEST`. The node reports finer codes locally and sends the standard code on the wire (`protocol.ErrorCodes`):
+The standard set is closed. `ERR_ROLE_NOT_PERMITTED` is in it (ROL-011), alongside `ERR_CM_NOT_REGISTERED`, `ERR_INVALID_JWS_SIGNATURE`, `ERR_NOTICE_HASH_MISMATCH`, `ERR_ARTEFACT_EXPIRED`, `ERR_REPLAY_DETECTED`, `ERR_INVALID_HANDLE_FORMAT`, `ERR_EVENT_CHAIN_BROKEN`, `ERR_PROCESSOR_UNREACHABLE`, `ERR_PII_IN_PAYLOAD`, `ERR_BASIS_MISSING`, `ERR_EXTENSION_UNSUPPORTED`, `ERR_INVALID_REQUEST`. The node reports finer codes locally and sends the standard code on the wire (`protocol.ErrorCodes`):
 
 | Node code | Standard code |
 |---|---|
 | `ERR_UNKNOWN_CM`, `ERR_CM_SUSPENDED` | `ERR_CM_NOT_REGISTERED` |
 | `ERR_REGISTRY_EXPIRED`, `ERR_REGISTRY_UNAVAILABLE` (fail closed, no valid snapshot) | `ERR_CM_NOT_REGISTERED` |
 | `ERR_PROCESSOR_UNCONFIRMED` | `ERR_PROCESSOR_UNREACHABLE` |
-| `ERR_SHARE_NOT_CONSENTED`, `ERR_WITHDRAWAL_NOT_AUTHORISED`, `ERR_INVALID_RESPONSE` | `ERR_INVALID_REQUEST` |
-| `ERR_ROLE_NOT_PERMITTED` | none: node-only, reported as itself |
+| `ERR_SHARE_NOT_CONSENTED` (SHR-002), `ERR_WITHDRAWAL_NOT_AUTHORISED`, `ERR_INVALID_RESPONSE` | `ERR_INVALID_REQUEST` |
 
 `ERR_INVALID_HANDLE_FORMAT` is for handle resolution only and is never used for a handle on the data leg (that is `ERR_INVALID_REQUEST`). The REST status for each code is not part of this table; the node today returns `400` for shape errors, `403` for role and registry refusals, and `502` for a bad reply.

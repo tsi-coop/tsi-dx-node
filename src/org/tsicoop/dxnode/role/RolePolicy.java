@@ -28,7 +28,7 @@ public final class RolePolicy {
                 break;
             case DF:
                 if (callee.role == Role.CM && callee.cmId.equals(caller.intermediaryCmId)) return;
-                if (callee.role == Role.DP && caller.declaredProcessors.contains(callee.nodeId)) return;
+                if (callee.role == Role.DP) return;      // any registered processor; the data contract, not a list, decides what it may receive
                 if (callee.role == Role.DF) {
                     if (liveShare) return;
                     throw new RoleException(RoleException.SHARE_NOT_CONSENTED,

@@ -123,7 +123,7 @@ The role policy says who may call whom, decided only from registry entries:
 | Caller | May call | Never |
 |---|---|---|
 | **CM** | Other CMs; a fiduciary whose `intermediary_cm_id` is this CM's `cm_id` (its callback services) | A processor; a fiduciary of another CM |
-| **DF** | Its own intermediary CM; its declared processors; another fiduciary only under a live share artefact | Another CM; any processor it did not declare |
+| **DF** | Its own intermediary CM; any registered processor; another fiduciary only under a live share artefact | Another CM |
 | **DP** | The fiduciaries that declare it | Any CM; another processor |
 
 It is enforced at four points, each by its own guard and each tested on its own, so a flaw at one end is caught at the other:
@@ -529,7 +529,7 @@ A **profile** is versioned and machine readable (format: [Profile file format](p
 
 - **Contract ids** are name-based UUIDs, version 5, over `<profile_version>|<service>|<owner node_id>` with a fixed namespace, so any node computes any partner's id without a lookup or an invitation.
 - **Reconcile** runs at start and after every accepted registry snapshot, and is a pure function of the snapshot and the profile. For each profile version the node supports (its registry entry lists it and a pack is loaded): it owns the services of its role's pack; each registry node whose role may call one under the service's relationship rule is a participant, `Active` while routable and supporting the version, suspended otherwise; and for each node that hosts a service this node may call there is a read-only local copy with this node as a participant. Adding a CM to the registry therefore creates its channels with no change on an existing fiduciary.
-- **Relationship rules** are a closed set named by their text: `any registered CM`, `caller.intermediary_cm_id == owner.cm_id`, `owner.intermediary_cm_id == caller.cm_id`, `caller in owner.declared_processors`, `owner in caller.declared_processors`.
+- **Relationship rules** are a closed set named by their text: `any registered CM`, `caller.intermediary_cm_id == owner.cm_id`, `owner.intermediary_cm_id == caller.cm_id`, `caller in owner.declared_processors`, `any registered DP`.
 - **Terms are frozen.** An existing contract is never rewritten, only un-retired. A new profile version creates new contracts; a version the registry no longer lists for this node, or a node that leaves it, retires its contracts. Data contracts are never touched by reconcile.
 
 ### 15.2 Messages

@@ -56,19 +56,15 @@ The file's `role` is the **owner** of every service in it. `profile_version` and
 | `caller.intermediary_cm_id == owner.cm_id` | CM | DF | a fiduciary calls its own intermediary CM |
 | `owner.intermediary_cm_id == caller.cm_id` | DF | CM | a CM calls its own fiduciary's callback service (spec decision D7) |
 | `caller in owner.declared_processors` | DF | DP | a processor calls a fiduciary that declares it |
-| `owner in caller.declared_processors` | DP | DF | a fiduciary calls one of its declared processors |
+| `any registered DP` | DP | DF | a fiduciary calls any registered processor |
 
-The first, third and fourth are in the specification text. The second and fifth are additions the node needs so that a fiduciary can call its CM and its processor; please confirm them or give the intended wording.
+All five are confirmed by the author (30 Nov 2026). A fiduciary calls only its own Consent Manager, and any registered processor. A processor calls only the fiduciaries that declare it. `declared_processors` therefore matters for one rule (`caller in owner.declared_processors`).
 
 ## Answered by the author (27 Nov 2026)
 
 - Replies are enveloped on profile contracts, so `response_schema` describes the whole envelope (see the rule on sync services above). A data contract's reply is not enveloped.
 
+- One owner role per file, and one caller role per service, is the intended shape (30 Nov 2026).
 - `ordering` is `NONE` for now, and it is the only value allowed (30 Nov 2026). The specification does not need the transport to order messages: consent events and receipts carry their own hash-chained sequence (`seq`, `receipt_seq`), so a receiver verifies order from the records. `PER_PARTNER` returns when the node can enforce it.
 
 - `idempotency_key` is one of three values (30 Nov 2026): `request_id` (the body carries a request id), `erasure_request_id`, or `artefact_digest` (the service carries a signed record, such as a receipt or acknowledgement, and a later one must not be taken for a duplicate). A second delivery with the same value for the same service is a duplicate, whatever its `message_id`. The loader refuses any other value. The node stores the value and does not yet drop duplicates itself; the application does.
-
-## Still to confirm
-
-1. Is one owner role per file, with one caller role per service, the intended shape? A service several roles may call would need `caller_roles` to hold more than one and the rule to be per caller role.
-2. ~~A sync service's `sync_responder_url` is local, so the node keeps it out of the profile.~~ **Settled and built:** the URL stays out of the profile. The host node sets it with `set_profile_responder` (Data Contracts API) after the contract exists. That is the only change allowed on a profile contract, and only on the hosting node. See the Registry and Profile Guide.

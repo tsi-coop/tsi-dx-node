@@ -43,7 +43,7 @@ public final class TestProfiles {
 
     public static String dpPack(String version) {
         return "{\"profile_version\":\"" + version + "\",\"role\":\"DP\",\"services\":["
-                + svc("proc.erasure.directive", "DF", "owner in caller.declared_processors", "async", "")
+                + svc("proc.erasure.directive", "DF", "any registered DP", "async", "")
                 + "]}";
     }
 

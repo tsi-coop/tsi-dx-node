@@ -22,9 +22,9 @@ public enum Relationship {
     CALLER_IN_OWNERS_PROCESSORS("caller in owner.declared_processors", Role.DF, Role.DP) {
         @Override public boolean holds(RegistryNode owner, RegistryNode caller) { return owner.declaredProcessors.contains(caller.nodeId); }
     },
-    /** A fiduciary calling one of its declared processors. */
-    OWNER_IN_CALLERS_PROCESSORS("owner in caller.declared_processors", Role.DP, Role.DF) {
-        @Override public boolean holds(RegistryNode owner, RegistryNode caller) { return caller.declaredProcessors.contains(owner.nodeId); }
+    /** A fiduciary calling a processor: any registered processor. */
+    ANY_REGISTERED_PROCESSOR("any registered DP", Role.DP, Role.DF) {
+        @Override public boolean holds(RegistryNode owner, RegistryNode caller) { return true; }
     },
     /**
      * Not usable in a profile. The node's built-in DPDP-ARTEFACTS contract uses it: a caller may use it exactly when

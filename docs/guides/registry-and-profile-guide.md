@@ -53,7 +53,7 @@ The first call also makes the responder secret and returns it once (`sync_respon
 | Caller | May call | Never |
 |---|---|---|
 | CM | Other CMs; a fiduciary whose intermediary it is | A processor; another CM's fiduciary |
-| DF | Its intermediary CM; its declared processors | Another CM; an undeclared processor; another fiduciary without a live share artefact |
+| DF | Its intermediary CM; any registered processor | Another CM; another fiduciary without a live share artefact |
 | DP | The fiduciaries that declare it | Any CM |
 
 A refusal is `ERR_ROLE_NOT_PERMITTED`, enforced at the caller and again at the receiver. A CM can never create, host or accept a data contract, and its contract schemas must be closed so it cannot carry personal data.

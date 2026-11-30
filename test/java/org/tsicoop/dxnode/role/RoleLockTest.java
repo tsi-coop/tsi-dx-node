@@ -183,7 +183,7 @@ class RoleLockTest {
         RegistryClient c = world();
         assertEquals("ALLOWED", codeOfSend(c, "df-1", Role.DF, "cm-b", false));      // DF to its CM-B
         assertEquals("ALLOWED", codeOfSend(c, "cm-a", Role.CM, "cm-b", false));      // CM to CM
-        assertEquals("ALLOWED", codeOfSend(c, "df-1", Role.DF, "dp-1", false));      // DF to its processor
+        assertEquals("ALLOWED", codeOfSend(c, "df-1", Role.DF, "dp-1", false));      // DF to a processor
         assertEquals("ALLOWED", codeOfSend(c, "dp-1", Role.DP, "df-1", false));      // DP to its fiduciary (ack)
         assertEquals("ALLOWED", codeOfSend(c, "cm-b", Role.CM, "df-1", false));      // CM-B to its own fiduciary (callback)
         assertEquals(DENIED, codeOfSend(c, "cm-a", Role.CM, "df-1", false));         // CM-A is not df-1's intermediary
@@ -191,10 +191,10 @@ class RoleLockTest {
     }
 
     @Test
-    void processor_mayCallOnlyTheFiduciariesThatDeclareIt() {
+    void fiduciaryMayCallAnyProcessor_butAProcessorMayCallOnlyTheFiduciariesThatDeclareIt() {
         RegistryClient c = world();
         assertEquals(DENIED, codeOfSend(c, "dp-1", Role.DP, "df-2", false), "df-2 declares no processors");
-        assertEquals(DENIED, codeOfSend(c, "df-2", Role.DF, "dp-1", false), "df-2 did not declare dp-1");
+        assertEquals("ALLOWED", codeOfSend(c, "df-2", Role.DF, "dp-1", false), "a fiduciary may call any registered processor, declared or not");
     }
 
     /** UT-ROL-10 (SHR-002): fiduciary to fiduciary needs a live share artefact; none exists in phase 1. */

@@ -11,12 +11,12 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Spec UT-PRT-08: node codes map onto the closed standard set; ERR_ROLE_NOT_PERMITTED is node-only. */
+/** Spec UT-PRT-08: node codes map onto the closed standard set; ERR_ROLE_NOT_PERMITTED is standard (ROL-011); ERR_SHARE_NOT_CONSENTED maps to ERR_INVALID_REQUEST (SHR-002). */
 class ErrorCodesTest {
 
     @Test
-    void standardSet_isTheTwelveCodes_andMapsToItself() {
-        assertEquals(12, ErrorCodes.STANDARD.size());
+    void standardSet_isTheThirteenCodes_andMapsToItself() {
+        assertEquals(13, ErrorCodes.STANDARD.size());
         for (String c : ErrorCodes.STANDARD) assertEquals(c, ErrorCodes.standardFor(c));
     }
 
@@ -25,15 +25,14 @@ class ErrorCodesTest {
         assertEquals("ERR_CM_NOT_REGISTERED", ErrorCodes.standardFor("ERR_UNKNOWN_CM"));
         assertEquals("ERR_CM_NOT_REGISTERED", ErrorCodes.standardFor("ERR_CM_SUSPENDED"));
         assertEquals("ERR_PROCESSOR_UNREACHABLE", ErrorCodes.standardFor("ERR_PROCESSOR_UNCONFIRMED"));
-        assertEquals("ERR_INVALID_REQUEST", ErrorCodes.standardFor("ERR_SHARE_NOT_CONSENTED"));
         assertEquals("ERR_INVALID_REQUEST", ErrorCodes.standardFor("ERR_WITHDRAWAL_NOT_AUTHORISED"));
         assertEquals("ERR_INVALID_REQUEST", ErrorCodes.standardFor("ERR_INVALID_RESPONSE"), "the author's answer on replies");
     }
 
     @Test
-    void roleNotPermitted_isPresent_butNodeOnly() {
-        assertTrue(ErrorCodes.isKnown("ERR_ROLE_NOT_PERMITTED"));
-        assertNull(ErrorCodes.standardFor("ERR_ROLE_NOT_PERMITTED"), "no standard form: reported as itself");
+    void roleNotPermitted_isStandard() {
+        assertEquals("ERR_ROLE_NOT_PERMITTED", ErrorCodes.standardFor("ERR_ROLE_NOT_PERMITTED"), "ROL-011");
+        assertEquals("ERR_INVALID_REQUEST", ErrorCodes.standardFor("ERR_SHARE_NOT_CONSENTED"), "SHR-002 names ERR_INVALID_REQUEST");
         assertFalse(ErrorCodes.isKnown("ERR_MADE_UP"));
         assertNull(ErrorCodes.standardFor("ERR_MADE_UP"));
     }
@@ -50,7 +49,7 @@ class ErrorCodesTest {
         for (String c : emitted) {
             assertTrue(ErrorCodes.isKnown(c), c + " is not in the mapping table");
             String std = ErrorCodes.standardFor(c);
-            if (c.equals(ErrorCodes.ROLE_NOT_PERMITTED) || c.equals(ErrorCodes.DEADLINE_EXCEEDED)) assertNull(std);
+            if (c.equals(ErrorCodes.DEADLINE_EXCEEDED)) assertNull(std);
             else assertTrue(ErrorCodes.STANDARD.contains(std), c + " -> " + std);
         }
     }

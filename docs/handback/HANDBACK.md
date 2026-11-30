@@ -9,7 +9,7 @@ Contents: 1 build and run, 2 the gate, 3 what is not covered, 4 manual console c
 **Needs:** JDK 17, Maven, Docker with Compose v2, `curl`, `jq`, `openssl`, `base64`. The first `mvn test` downloads an embedded Postgres.
 
 ```bash
-mvn test                                              # unit tests (233 methods, 1 skipped)
+mvn test                                              # unit tests (243 tests, 1 skipped)
 mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.4 .
 docker network create tsi-p2p-net                     # once
 cd examples/scripts && ./stack.sh reset && ./stack.sh up && ./run-all.sh

@@ -92,8 +92,8 @@ class ReconcileTest {
         // caller in owner.declared_processors : DP calls a fiduciary that declares it
         assertEquals(Set.of("dp-1"), activeParticipants(find(planFor(s, "df-1", p), "fid.processor.ack", "df-1")));
         assertEquals(Set.of(), activeParticipants(find(planFor(s, "df-2", p), "fid.processor.ack", "df-2")), "df-2 declares no processors");
-        // owner in caller.declared_processors : DF calls its processor
-        assertEquals(Set.of("df-1"), activeParticipants(find(planFor(s, "dp-1", p), "proc.erasure.directive", "dp-1")));
+        // any registered DP : a fiduciary calls any processor, declared by it or not
+        assertEquals(Set.of("df-1", "df-2"), activeParticipants(find(planFor(s, "dp-1", p), "proc.erasure.directive", "dp-1")));
         // any registered CM
         assertEquals(Set.of("cm-b"), activeParticipants(find(planFor(s, "cm-a", p), "relay.consent.decision", "cm-a")));
     }
@@ -105,7 +105,7 @@ class ReconcileTest {
         ProfileSet p = TestProfiles.set("1");
         ReconcilePlan df = planFor(s, "df-1", p);
         assertEquals(Set.of("cm.consent.withdraw@cm-b", "proc.erasure.directive@dp-1"), names(df, false),
-                "df-1 may call its own CM-B and its processor, and not CM-A");
+                "df-1 may call its own CM-B and a processor, and not CM-A");
         assertEquals(Set.of("df-1"), activeParticipants(find(df, "cm.consent.withdraw", "cm-b")));
         assertEquals(Set.of("fid.processor.ack@df-1"), names(planFor(s, "dp-1", p), false));
         assertEquals(Set.of("relay.consent.decision@cm-a", "fid.erasure.directive@df-1"), names(planFor(s, "cm-b", p), false),
