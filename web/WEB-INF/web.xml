@@ -63,7 +63,7 @@
 </filter-mapping>
 <filter-mapping>
 	<filter-name>CONSOLE_AUTH_FILTER</filter-name>
-	<url-pattern>/partners.html</url-pattern>
+	<url-pattern>/registry.html</url-pattern>
 	<dispatcher>REQUEST</dispatcher>
 	<dispatcher>FORWARD</dispatcher>
 </filter-mapping>

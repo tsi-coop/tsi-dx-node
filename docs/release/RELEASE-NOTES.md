@@ -1,6 +1,6 @@
-# TSI DX Node 0.4: hand-back note
+# TSI DX Node 0.4: release notes
 
-Branch `v0.4` of this repository. The commit id and the vectors-checkout id go in the table at the bottom when the hand-back is sent; a `0.4.0` tag is made only on the maintainer's word.
+How to build and run 0.4, what the release gate covers, what it does not, and a manual console checklist. A `0.4.0` tag is made only on the maintainer's word.
 
 Contents: 1 build and run, 2 the gate, 3 what is not covered, 4 manual console checklist, 5 where the rest is.
 
@@ -53,9 +53,9 @@ Spec gate (`DX-NODE-UNIT-TESTS.md` section 5):
 | 3 | The seven negative scenarios (section 4 of the spec list) | Pass (`UT-ROL-03/04/06/07/11`, `UT-REG-04/07`) |
 | 4 | `UT-PRT-05` to `07` | Pass |
 | 5 | `run-all.sh` green on the registry flow | **Pass** from a freshly reset stack (steps 01 to 11, 190 checks) |
-| 6 | Report, commit id, vectors commit id | Report: [test-report.md](test-report.md) (regenerate with `docs/handback/make_test_report.py`). Ids below. |
+| 6 | Test report | Report: [test-report.md](test-report.md) (regenerate with `docs/release/make_test_report.py`). |
 
-Per-test PASS / FAIL / NOT-COVERED-YET: [test-report.md](test-report.md). Spike answers (S1 to S7; S8 timings: one data point, about 130 ms for a sync call between the two nodes): [../plan/DX-NODE-SPIKES.md](../plan/DX-NODE-SPIKES.md).
+Per-test PASS / FAIL / NOT-COVERED-YET: [test-report.md](test-report.md).
 
 ## 3. What is not covered
 
@@ -76,7 +76,7 @@ Also unproven or open:
 - The node does not compare its own registry entry with its local keys.
 - CSV data contracts are not checked for the basis and handle rules (the spec defines them for JSON only).
 - `ChainVerifier` checks signatures, the event and receipt chains, the state path and the PCA window. It does not do JSON Schema validation, relay coverage, or the rights, sharing and lifecycle packs.
-- Waiting on the spec author: the first profile, the envelope schema, D8, the REST status for each error code, and whether `ERR_DEADLINE_EXCEEDED` stays node-only.
+- Open with the specification: successor routing (decision D8), the REST status for each error code, and whether `ERR_DEADLINE_EXCEEDED` stays node-only.
 
 ## 4. Manual console checklist
 
@@ -98,7 +98,7 @@ Run against the example stack (`./stack.sh up`, then steps 01 and 02) with node 
 - [ ] Shows the node role and the registry status (snapshot `seq`, environment, valid until).
 - [ ] With the registry file removed or expired, the status turns red and says the node fails closed.
 
-**Partners (registry view)**
+**Registry**
 - [ ] Lists nodes from the registry, read-only: no create, accept or terminate buttons.
 - [ ] Refresh Registry works and updates the snapshot `seq`.
 - [ ] A suspended or revoked entry shows as Inactive after a refresh, no restart.
@@ -135,9 +135,3 @@ Run against the example stack (`./stack.sh up`, then steps 01 and 02) with node 
 ## 5. Where the rest is
 
 Design: [../design/architecture.md](../design/architecture.md). Registry and profile: [../guides/registry-and-profile-guide.md](../guides/registry-and-profile-guide.md). Message formats: [../guides/message-formats-guide.md](../guides/message-formats-guide.md). Integration: the [synchronous](../guides/synchronous-integration-guide.md) and [asynchronous](../guides/asynchronous-integration-guide.md) guides. Security: [../guides/security-hardening-guide.md](../guides/security-hardening-guide.md). Changes: [../../CHANGELOG.md](../../CHANGELOG.md). Plan and progress: [../plan/v0.4-dpdp-interop-reference-node.md](../plan/v0.4-dpdp-interop-reference-node.md).
-
-| Item | Value |
-|---|---|
-| Source commit | _fill in at hand-back_ |
-| Spec vectors checkout commit | _fill in at hand-back_ |
-| Date | _fill in at hand-back_ |

@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** UT-ART-01: RFC 8785 examples. The full shared vector set is run by the conformance team after hand-back. */
+/** UT-ART-01: RFC 8785 examples. The full shared vector set is run by the conformance team after release. */
 class JcsTest {
 
     private static String num(long bits) throws Exception {

@@ -127,7 +127,7 @@ Enter the value in the **Setup Token** field of `/init.html`, or pass it as `set
 | `TSI_DX_NODE_BOOTSTRAP_TOKEN`, `TSI_DX_NODE_JWT_SECRET` | Set both before exposing a node. |
 | `TSI_DX_NODE_BRAND_NAME` | Optional display name for the console. |
 
-With the registry file, trust root and profile directory not all set, the node refuses every peer call. The [hand-back note](docs/handback/HANDBACK.md) has the full list and the gate state.
+With the registry file, trust root and profile directory not all set, the node refuses every peer call. The [release notes](docs/release/RELEASE-NOTES.md) has the full list and the gate state.
 
 ## Developer Guides
 
@@ -142,12 +142,6 @@ With the registry file, trust root and profile directory not all set, the node r
 | | Build to the message shapes and error codes | [Message Formats Guide](docs/guides/message-formats-guide.md) |
 | **5. Production** | Review the deployment checklist | [Security Hardening Guide](docs/guides/security-hardening-guide.md) |
 | **Reference** | See what changed | [Changelog](CHANGELOG.md) |
-
-## Use Cases
-
-| Use Case | Description |
-|----------|-------------|
-| [LSP-Lender Data Exchange](usecases/lsp-bank-data-exchange.md) | How a loan service provider and a bank govern origination and servicing data across the loan lifecycle. |
 
 ## White-label name
 
@@ -172,7 +166,7 @@ There is no length limit. The name is escaped, and a long one wraps and is set s
 - **CSV data contracts are not checked** for the basis reference and handle rules. The specification defines them for JSON only.
 - **Not built yet:** auto-accept of approved templates, routing of a retired node to its successor (decision D8), and a registry refresh on an unknown artefact `kid`.
 - **No upgrade from 0.3.** Use a new database. Migrations run only on a fresh volume.
-- **The console has no UI tests.** A manual checklist is in the [hand-back note](docs/handback/HANDBACK.md).
+- **The console has no UI tests.** A manual checklist is in the [release notes](docs/release/RELEASE-NOTES.md).
 
 ## Security
 
