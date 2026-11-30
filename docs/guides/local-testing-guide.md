@@ -141,7 +141,7 @@ docker network create tsi-p2p-net
 From the repository root, build the image from your checkout, then use the helper, which starts both nodes with their own databases, a mock responder, and the registry settings (`docker-compose.v04.yml`):
 
 ```bash
-mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.4-dev .
+mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.4 .
 cd examples/scripts
 ./stack.sh up          # Node A on :8082, Node B on :8083
 ```

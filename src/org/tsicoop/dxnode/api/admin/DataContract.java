@@ -194,9 +194,21 @@ public class DataContract implements Action {
                     break;
                 }
 
+                case "set_profile_responder": {
+                    // A sync service from the profile is created without a responder: the URL is local to this node
+                    // and never part of the profile. This is the one change allowed on a profile contract, and only
+                    // on the receiving node. The terms (schemas, timeout, relationship) stay frozen.
+                    if (contractId == null) throw new IllegalArgumentException("contract_id required.");
+                    JSONObject set = setProfileResponder(contractId, getString(input, "sync_responder_url").trim());
+                    JSONObject setAudit = new JSONObject();
+                    setAudit.put("changed", "sync_responder_url");
+                    logAudit("CONTRACT_UPDATED", "INFO", resolveActor(req), contractId.toString(), setAudit, req);
+                    OutputProcessor.send(res, 200, set);
+                    break;
+                }
+
                 case "rotate_responder_secret": {
                     if (contractId == null) throw new IllegalArgumentException("contract_id required.");
-                    requireNotSystem(contractId);
                     JSONObject rotated = rotateResponderSecret(contractId);
                     logAudit("RESPONDER_SECRET_ROTATED", "INFO", resolveActor(req), contractId.toString(), new JSONObject(), req);
                     OutputProcessor.send(res, 200, rotated);
@@ -340,6 +352,58 @@ public class DataContract implements Action {
             if (has) m.put("sync_responder_auth", true);
         }
         return metadata;
+    }
+
+    /**
+     * Sets the responder URL of a sync service created from the profile (receiver only). The first call also makes the
+     * responder secret and returns it once; later calls keep the secret and say so (use rotate_responder_secret for a new one).
+     */
+    static JSONObject setProfileResponder(UUID contractId, String url) throws Exception {
+        if (!url.startsWith("http://") && !url.startsWith("https://"))
+            throw new IllegalArgumentException("sync_responder_url must be an http:// or https:// URL.");
+        PoolDB pool = new PoolDB();
+        Connection conn = null; PreparedStatement pstmt = null; ResultSet rs = null;
+        String secret = null;
+        try {
+            conn = pool.getConnection();
+            pstmt = conn.prepareStatement(
+                "SELECT dc.interaction_type, dc.status, dc.metadata, (dc.receiver_node_id = cfg.node_id) AS is_receiver " +
+                "FROM data_contracts dc CROSS JOIN (SELECT node_id FROM node_config LIMIT 1) cfg WHERE dc.contract_id = ?");
+            pstmt.setObject(1, contractId);
+            rs = pstmt.executeQuery();
+            if (!rs.next()) throw new IllegalArgumentException("Contract not found.");
+            JSONObject metadata = (JSONObject) new JSONParser().parse(rs.getString("metadata"));
+            if (!org.tsicoop.dxnode.profile.SystemContracts.isSystem(metadata))
+                throw new IllegalStateException("This is not a profile contract. Use update_contract.");
+            if (!"sync".equals(rs.getString("interaction_type")))
+                throw new IllegalArgumentException("Only a sync service has a responder.");
+            if (!rs.getBoolean("is_receiver"))
+                throw new IllegalStateException("Only the node that hosts the service has a responder.");
+            if (!"Active".equals(rs.getString("status")))
+                throw new IllegalStateException("A " + rs.getString("status") + " contract cannot be changed.");
+            metadata.put("sync_responder_url", url);
+            if (metadata.get(SECRET_KEY) == null) {
+                secret = ResponderAuth.newSecret();
+                metadata.put(SECRET_KEY, secret);
+            }
+            rs.close(); pstmt.close();
+            pstmt = conn.prepareStatement("UPDATE data_contracts SET metadata = ?::jsonb, updated_at = NOW() WHERE contract_id = ?");
+            pstmt.setString(1, metadata.toJSONString());
+            pstmt.setObject(2, contractId);
+            pstmt.executeUpdate();
+        } finally { pool.cleanup(rs, pstmt, conn); }
+        JSONObject out = new JSONObject();
+        out.put("success", true);
+        out.put("contract_id", contractId.toString());
+        out.put("sync_responder_set", true);
+        if (secret != null) {
+            out.put("sync_responder_secret", secret);
+            out.put("sync_responder_secret_note", "Shown once. Configure your responder to verify X-DX-Signature with it; "
+                    + "it is not shown again and is never sent to participants. Use rotate_responder_secret to replace it.");
+        } else {
+            out.put("sync_responder_secret_note", "The responder secret is unchanged. Use rotate_responder_secret to replace it.");
+        }
+        return out;
     }
 
     /** Replaces a sync contract's responder secret (receiver only) and returns the new one, once. */

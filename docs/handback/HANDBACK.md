@@ -10,7 +10,7 @@ Contents: 1 build and run, 2 the gate, 3 what is not covered, 4 manual console c
 
 ```bash
 mvn test                                              # unit tests (233 methods, 1 skipped)
-mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.4-dev .
+mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.4 .
 docker network create tsi-p2p-net                     # once
 cd examples/scripts && ./stack.sh reset && ./stack.sh up && ./run-all.sh
 ```

@@ -19,7 +19,7 @@ In v0.4 the two nodes have fixed roles and trust each other only through a signe
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-mvn -q package -DskipTests && docker build -t tsi-dx-node:v0.4-dev .
+mvn -q package -DskipTests && docker build -t tsi-dx-node:v0.4 .
 docker network create tsi-p2p-net      # once; ignore "already exists"
 
 cd examples/scripts

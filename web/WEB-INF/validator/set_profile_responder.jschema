@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Set Profile Responder",
+  "description": "Sets the internal responder URL of a sync service created from the profile, on the node that hosts it. Returns the responder secret once, the first time. Nothing else on a profile contract can change.",
+  "type": "object",
+  "required": ["_func", "contract_id", "sync_responder_url"],
+  "properties": {
+    "_func": { "type": "string", "const": "set_profile_responder" },
+    "contract_id": { "type": "string", "format": "uuid" },
+    "sync_responder_url": { "type": "string", "minLength": 8 }
+  },
+  "additionalProperties": false
+}

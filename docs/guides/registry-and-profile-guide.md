@@ -38,6 +38,16 @@ A profile is supplied by the specification author, versioned, one file per role 
 
 Contract ids are computed, so two nodes agree without a lookup. Terms are frozen: a new profile version makes new contracts, and a version the registry stops listing for the node retires its contracts. The node also owns a built-in `DPDP-ARTEFACTS` contract for exchanging signed artefacts. These contracts appear in the Data Contracts screen labelled **Profile**, cannot be edited, invited to or suspended, and can be `Retired`.
 
+### A sync service needs a responder
+
+A profile cannot name the internal service that answers a sync service, because that address belongs to the node's operator. A node therefore creates each sync service without one, and it cannot answer calls until the operator sets it. On the node that hosts the service:
+
+```json
+{ "_func": "set_profile_responder", "contract_id": "<service contract id>", "sync_responder_url": "http://app:8080/relay" }
+```
+
+The first call also makes the responder secret and returns it once (`sync_responder_secret`); the node signs every forwarded call with it (see the Synchronous Integration Guide, section 2). A later call changes the URL and keeps the secret. `rotate_responder_secret` replaces the secret and works on profile contracts too. Nothing else on a profile contract can change: its schemas, timeout and relationship stay frozen. Only the hosting node may do this, and a call to a partner's copy, an async service or a data contract is refused.
+
 ## Roles in one table
 
 | Caller | May call | Never |

@@ -68,4 +68,4 @@ The first, third and fourth are in the specification text. The second and fifth 
 
 1. Is one owner role per file, with one caller role per service, the intended shape? A service several roles may call would need `caller_roles` to hold more than one and the rule to be per caller role.
 2. `ordering` and `idempotency_key` are stored but not yet acted on. What values are allowed?
-3. A sync service's `sync_responder_url` (the internal service the node forwards to) is local, so the node keeps it out of the profile. Confirm.
+3. ~~A sync service's `sync_responder_url` is local, so the node keeps it out of the profile.~~ **Settled and built:** the URL stays out of the profile. The host node sets it with `set_profile_responder` (Data Contracts API) after the contract exists. That is the only change allowed on a profile contract, and only on the hosting node. See the Registry and Profile Guide.

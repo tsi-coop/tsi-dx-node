@@ -31,6 +31,8 @@ The node becomes the reference runtime for an open DPDP interoperability specifi
 - **Console.** Role chosen at setup; a read-only **Registry** screen (replacing Partner Nodes) with refresh; registry status and role on the dashboard; profile contracts labelled and read-only; Arrivals tab; webhook setting; response schema in the contract wizard.
 - **Tests and tooling.** A JUnit 5 suite (`mvn test`, embedded Postgres, a controllable clock, a mock registry) and `examples/scripts/stack.sh`.
 
+- **Responder for profile sync services.** `set_profile_responder` sets `sync_responder_url` on a sync service created from the profile (hosting node only; terms stay frozen) and returns the responder secret once. `rotate_responder_secret` now works on profile contracts. Without it a profile sync service could never answer a call. The forwarded call also carries `X-DX-Caller-Node-Id`, so a responder knows which partner called.
+
 ### Changed
 
 - Node-to-node calls must be signed, with no exception. `DX-P2P-SIG-V1` is unchanged and the node binding carries no `DPDP-*` headers.

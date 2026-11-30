@@ -375,6 +375,7 @@ public class SyncEngine {
                     .header("Content-Type", "application/json")
                     .header("X-DX-Trace-Id", trace)
                     .header("X-DX-Deadline-Ms", Long.toString(forwardTimeoutMs))
+                    .header("X-DX-Caller-Node-Id", senderNodeId == null ? "" : senderNodeId)
                     .timeout(Duration.ofMillis(forwardTimeoutMs));
             Object responderSecret = metadata.get("sync_responder_secret");
             if (responderSecret != null && !responderSecret.toString().isEmpty()) {
