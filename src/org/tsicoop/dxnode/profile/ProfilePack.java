@@ -90,6 +90,8 @@ public final class ProfilePack {
             } else if (resp != null || timeout != null) {
                 throw new ProfileException(id + ": response_schema and timeout_ms are for sync services only.");
             }
+            if (!ORDERING_VALUES.contains(text(s, "ordering")))
+                throw new ProfileException(id + ": ordering must be one of " + ORDERING_VALUES + ".");
             if (!IDEMPOTENCY_KEYS.contains(text(s, "idempotency_key")))
                 throw new ProfileException(id + ": idempotency_key must be one of " + IDEMPOTENCY_KEYS + ".");
             JsonNode retry = s.get("retry");
@@ -108,6 +110,9 @@ public final class ProfilePack {
         }
         return new ProfilePack(version, role, out);
     }
+
+    /** The transport does not order messages: consent events and receipts carry their own hash-chained sequence. `PER_PARTNER` returns when the node can enforce it. */
+    public static final Set<String> ORDERING_VALUES = java.util.Collections.singleton("NONE");
 
     /** What identifies a message for duplicate suppression: the request id, the erasure request id, or the digest of the signed record it carries. */
     public static final Set<String> IDEMPOTENCY_KEYS = new java.util.LinkedHashSet<>(java.util.Arrays.asList("request_id", "erasure_request_id", "artefact_digest"));

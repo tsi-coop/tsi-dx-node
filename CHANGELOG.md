@@ -33,7 +33,7 @@ The node becomes the reference runtime for an open DPDP interoperability specifi
 
 - **Responder for profile sync services.** `set_profile_responder` sets `sync_responder_url` on a sync service created from the profile (hosting node only; terms stay frozen) and returns the responder secret once. `rotate_responder_secret` now works on profile contracts. Without it a profile sync service could never answer a call. The forwarded call also carries `X-DX-Caller-Node-Id`, so a responder knows which partner called.
 
-- **Profile rules, confirmed by the specification author (30 Nov 2026).** A fiduciary may call any registered processor (rule text `any registered DP`, replacing `owner in caller.declared_processors`); a processor still calls only fiduciaries that declare it. `idempotency_key` in a profile is one of `request_id`, `erasure_request_id` or `artefact_digest`, and the loader refuses any other value.
+- **Profile rules, confirmed by the specification author (30 Nov 2026).** A fiduciary may call any registered processor (rule text `any registered DP`, replacing `owner in caller.declared_processors`); a processor still calls only fiduciaries that declare it. `idempotency_key` in a profile is one of `request_id`, `erasure_request_id` or `artefact_digest`, and `ordering` is `NONE`; the loader refuses any other value of either.
 - **`ERR_ROLE_NOT_PERMITTED` is a standard code (ROL-011).** The standard set is now thirteen codes. `ERR_SHARE_NOT_CONSENTED` stays a node code that maps to `ERR_INVALID_REQUEST`, as SHR-002 says.
 
 ### Changed

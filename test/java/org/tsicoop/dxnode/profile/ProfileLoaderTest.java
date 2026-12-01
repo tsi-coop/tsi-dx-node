@@ -35,6 +35,14 @@ class ProfileLoaderTest {
         assertEquals(5, p.services().get(1).retry.get("attempts").asInt());
     }
 
+    /** Ordering is NONE only: the loader refuses PER_PARTNER and anything else until the node can enforce an order. */
+    @Test
+    void profile_ordering_isNoneOnly() throws Exception {
+        ProfilePack.parse(TestProfiles.cmPack("1"), "1", Role.CM);
+        for (String bad : new String[] {"PER_PARTNER", "STRICT"})
+            refused(TestProfiles.cmPack("1").replace("\"ordering\":\"NONE\"", "\"ordering\":\"" + bad + "\""), "ordering must be one of");
+    }
+
     /** The idempotency key is one of three values; the loader refuses any other, including the message id. */
     @Test
     void profile_idempotencyKey_isAClosedSet() throws Exception {

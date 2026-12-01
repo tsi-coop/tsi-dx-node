@@ -5,9 +5,9 @@ FROM jetty:jdk17
 ENV TZ=Asia/Kolkata
 
 # Set environment variables for Jetty/Application (optional, but good practice)
-ENV JETTY_BASE /var/lib/jetty
-ENV JETTY_HOME /usr/local/jetty
-ENV JETTY_RUN /tmp/jetty
+ENV JETTY_BASE=/var/lib/jetty
+ENV JETTY_HOME=/usr/local/jetty
+ENV JETTY_RUN=/tmp/jetty
 
 RUN java -jar "$JETTY_HOME/start.jar" --add-modules=http,ssl,https,jdbc,jndi,ee10-deploy
 

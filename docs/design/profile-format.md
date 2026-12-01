@@ -31,7 +31,7 @@ Status: proposal from the node team, 27 Nov 2026, for the spec author to confirm
       "lane": "async",
       "request_schema": { },
       "retry": { "attempts": 5, "schedule_seconds": [30, 120, 480, 1920] },
-      "ordering": "PER_PARTNER",
+      "ordering": "NONE",
       "idempotency_key": "request_id"
     }
   ]
@@ -65,6 +65,6 @@ All five are confirmed by the author (30 Nov 2026). A fiduciary calls only its o
 - Replies are enveloped on profile contracts, so `response_schema` describes the whole envelope (see the rule on sync services above). A data contract's reply is not enveloped.
 
 - One owner role per file, and one caller role per service, is the intended shape (30 Nov 2026).
-- `ordering` is `NONE` for now, and it is the only value allowed (30 Nov 2026). The specification does not need the transport to order messages: consent events and receipts carry their own hash-chained sequence (`seq`, `receipt_seq`), so a receiver verifies order from the records. `PER_PARTNER` returns when the node can enforce it.
+- `ordering` is `NONE` for now, and it is the only value allowed (30 Nov 2026). The loader refuses any other value. The specification does not need the transport to order messages: consent events and receipts carry their own hash-chained sequence (`seq`, `receipt_seq`), so a receiver verifies order from the records. `PER_PARTNER` returns when the node can enforce it.
 
 - `idempotency_key` is one of three values (30 Nov 2026): `request_id` (the body carries a request id), `erasure_request_id`, or `artefact_digest` (the service carries a signed record, such as a receipt or acknowledgement, and a later one must not be taken for a duplicate). A second delivery with the same value for the same service is a duplicate, whatever its `message_id`. The loader refuses any other value. The node stores the value and does not yet drop duplicates itself; the application does.
