@@ -13,7 +13,7 @@ RUN java -jar "$JETTY_HOME/start.jar" --add-modules=http,ssl,https,jdbc,jndi,ee1
 
 # Generate a dev self-signed keystore for the HTTPS/P2P connector on port 8443.
 # Partners.java always uses https:// (see normalizeUrl), so Jetty must serve TLS.
-# This cert is transport-only; mTLS identity validation is done at the app layer.
+# This cert is transport-only. Peers are authenticated at the app layer by message signature; mTLS is planned (C13).
 RUN mkdir -p ${JETTY_BASE}/etc && keytool -genkeypair -alias jetty \
     -keyalg RSA -keysize 2048 \
     -keystore ${JETTY_BASE}/etc/keystore.p12 \
@@ -43,7 +43,7 @@ USER jetty
 # Copy your WAR file into Jetty's webapps directory
 COPY target/tsi_dx_node.war ${JETTY_BASE}/webapps/root.war
 
-# Expose HTTP (browser UI) and HTTPS (P2P mTLS)
+# Expose HTTP (browser UI) and HTTPS (P2P; mTLS planned)
 EXPOSE 8080
 EXPOSE 8443
 

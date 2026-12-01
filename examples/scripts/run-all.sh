@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the whole example end to end against two running nodes: setup, identity + handshake,
+# Runs the whole example end to end against two running nodes: setup, identity and registry,
 # both contracts, one async transfer, one sync call, then the negative tests. Stops at the first failure.
 #
 # Prerequisite: both nodes up as described in docs/guides/local-testing-guide.md section 4

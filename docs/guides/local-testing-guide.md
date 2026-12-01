@@ -71,7 +71,7 @@ services:
     ports:
       # APP_PORT_MAP differs per node (.env.node-a=8082:8080 / .env.node-b=8083:8080)
       - "${APP_PORT_MAP:-8082:8080}"
-      # P2P_PORT_MAP exposes the HTTPS/mTLS port on the host, maps to Jetty HTTPS 8443
+      # P2P_PORT_MAP exposes the HTTPS port (mTLS planned) on the host, maps to Jetty HTTPS 8443
       # (.env.node-a=8443:8443 / .env.node-b=9443:8443)
       - "${P2P_PORT_MAP:-8443:8443}"
     networks:
