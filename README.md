@@ -1,8 +1,8 @@
 # TSI DX Node
 
-**The reference implementation of [DPDP Consent Managers: A Proposed Interoperability Protocol](https://github.com/tsi-coop/dpdp-interop-spec). An open-source, governed, peer-to-peer node for consent and data exchange between organisations.**
+**An open-source node that lets consent managers, fiduciaries and processors exchange consent and data directly.**
 
-The specification defines the network. DX Node is one node built to it, and it is held to the same conformance tests as any other. Anyone may build a node to the specification. DX Node is for parties who prefer not to build the trust layer themselves. TSI Coop builds both the specification and this node, so weigh the node accordingly: the specification, not the node, defines compatibility.
+The [DPDP Consent Managers: A Proposed Interoperability Protocol](https://github.com/tsi-coop/dpdp-interop-spec) specification defines the network. DX Node is the reference implementation, one node built to it, and it will be held to the same conformance tests as any other. No node is claimed to conform yet, and the known gaps are listed in the specification repository. Anyone may build a node to the specification. DX Node is for parties who prefer not to build the trust layer themselves. TSI Coop builds both the specification and this node, so weigh the node accordingly: the specification, not the node, defines compatibility.
 
 For the rationale behind the architecture, read the [soft launch post](https://techadvisory.substack.com/p/tsi-dx-node-open-source-b2b-data).
 
