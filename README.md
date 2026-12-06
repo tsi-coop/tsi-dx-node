@@ -4,8 +4,6 @@
 
 The [DPDP Consent Managers: A Proposed Interoperability Protocol](https://github.com/tsi-coop/dpdp-interop-spec) specification defines the network. DX Node is the reference implementation, one node built to it, and it will be held to the same conformance tests as any other. No node is claimed to conform yet, and the known gaps are listed in the specification repository. Anyone may build a node to the specification. DX Node is for parties who prefer not to build the trust layer themselves. TSI Coop builds both the specification and this node, so weigh the node accordingly: the specification, not the node, defines compatibility.
 
-For the rationale behind the architecture, read the [soft launch post](https://techadvisory.substack.com/p/tsi-dx-node-open-source-b2b-data).
-
 ## What problem does it solve?
 
 Two organisations exchange data. It usually moves through a shared platform, a bespoke API or a file drop. Afterwards nobody can say what was sent, to whom, under what agreement, and whether it was allowed.
