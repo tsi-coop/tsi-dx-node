@@ -24,7 +24,7 @@ admin "$NODE_A_URL" "$TOKEN_A" partners '{"_func":"registry_status"}'
 [ "$(printf '%s' "$RESP" | jq -r .environment)" = "test" ] || die "The snapshot is not a test snapshot: $RESP"
 ok "Node A reports mode=test on a test snapshot"
 curl -fsS "$NODE_A_URL/banner.js" | grep -q "Test mode" || die "The console does not serve banner.js"   # static scripts are public; it only reads the mode with the session token
-for p in dashboard audit contracts partners settings transfers apikeys users; do
+for p in dashboard audit contracts registry settings transfers apikeys users; do
   # the pages themselves sit behind the login, so check the sources this build was made from
   grep -q 'src="banner.js"' "$EXAMPLES_DIR/../../web/$p.html" || die "$p.html does not include the test-mode banner"
 done

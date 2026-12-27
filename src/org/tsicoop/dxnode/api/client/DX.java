@@ -8,8 +8,6 @@ import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 
-import java.io.File;
-import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -182,16 +180,10 @@ public class DX implements Action {
             }
 
             // 3. Sovereign Staging
-            File storageDir = new File(activePath);
-            if (!storageDir.exists()) storageDir.mkdirs();
-            
-            File targetFile = SafeFilePath.resolve(activePath, fileName).toFile();
-            try (FileOutputStream fos = new FileOutputStream(targetFile)) { 
-                fos.write(fileBytes); 
-            }
+            UUID tid = UUID.randomUUID();
+            Files.write(PayloadStore.create(activePath, tid, fileName), fileBytes);
 
             // 4. Register the Transfer Lifecycle
-            UUID tid = UUID.randomUUID();
             String insertSql = "INSERT INTO data_transfers (transfer_id, contract_id, sender_node_id, receiver_node_id, " +
                                "file_name, file_size_bytes, file_checksum, sequence_number, message_timestamp, status, start_time, trace_id) " +
                                "VALUES (?, ?, ?, ?, ?, ?, 'API_BASE64_INGEST', 0, NOW(), 'Pending', NOW(), ?)";
@@ -369,7 +361,7 @@ public class DX implements Action {
             pstmt.setObject(2, tid);
             rs = pstmt.executeQuery();
             if (rs.next()) {
-                Path p = SafeFilePath.resolve(rs.getString("storage_active_path"), rs.getString("file_name"));
+                Path p = PayloadStore.locate(rs.getString("storage_active_path"), tid, rs.getString("file_name"));
                 if (Files.exists(p)) {
                     JSONObject out = new JSONObject();
                     out.put("success", true);

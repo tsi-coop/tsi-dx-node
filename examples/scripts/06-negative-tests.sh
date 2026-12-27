@@ -332,6 +332,24 @@ expect A16a "maintenance run on the receiver reports what it purged" 200 "payloa
 admin "$NODE_B_URL" "$TOKEN_B" transfers "$(jq -n --arg t "$RET_TID" '{_func:"get_transfer_payload",transfer_id:$t}')"
 CODE=200; RESP="{\"message\":\"before=$before after=$(printf '%s' "$RESP" | jq -r .success)\"}"
 expect A16b "contract retention_policy_days=0: stored payload deleted by the purge" 200 "before=true after=false"
+
+step "Async lane - stored payloads"
+# two transfers with one file name: each node must keep both
+STORED=()
+for n in 1 2; do
+  send_async "$ASYNC_CID" "same-$RUN_ID.json" "$(b64s "$(dl "$(jq -nc --arg a "A-200$n" '{applicant_id:$a,mobile:"9876543210",product:"loan",amount:1000}')")")"
+  SAME_TID="$(printf '%s' "$RESP" | jq -r .transfer_id)"
+  wait_transfer "$SAME_TID"
+  STORED+=("$SAME_TID")
+done
+P1=""; P2=""
+admin "$NODE_B_URL" "$TOKEN_B" transfers "$(jq -n --arg t "${STORED[0]}" '{_func:"get_transfer_payload",transfer_id:$t}')"; P1="$(printf '%s' "$RESP" | jq -r .payload)"
+admin "$NODE_B_URL" "$TOKEN_B" transfers "$(jq -n --arg t "${STORED[1]}" '{_func:"get_transfer_payload",transfer_id:$t}')"; P2="$(printf '%s' "$RESP" | jq -r .payload)"
+H1="$(printf 'A-2001' | sha256sum | cut -d' ' -f1)"; H2="$(printf 'A-2002' | sha256sum | cut -d' ' -f1)"
+CODE=200; RESP="{\"message\":\"first=$(printf '%s' "$P1" | grep -c "$H1") second=$(printf '%s' "$P2" | grep -c "$H2")\"}"
+expect A17 "two transfers with the same file_name each keep their own content" 200 "first=1 second=1"
+peer "$NODE_B_URL" transfers "$(stream "$NODE_A_ID" "reuse-$RUN_ID.json" 999999 "$(TZ="$NODE_TZ" date '+%Y-%m-%d %H:%M:%S.000')" "$C_ASYNC_RET" "$GOVERNED_ASYNC" "${STORED[0]}")"
+expect R06 "a transfer_id that belongs to another contract is refused" 409 "already in use"
 step "Async lane - contract lifecycle"
 admin "$NODE_B_URL" "$TOKEN_B" contracts "$(jq -n --arg c "$C_ASYNC_LIFE" '{_func:"deactivate_contract",contract_id:$c}')"
 send_async "$C_ASYNC_LIFE" "life-$RUN_ID.json" "$(b64s "$VALID_ASYNC")"
@@ -495,6 +513,13 @@ peer "$NODE_B_URL" contracts "$(jq -n --arg c "$C_ASYNC_PEER" '{_func:"receive_c
 expect E14 "a partner that does not own the contract pushes an update (peer)" 403 "receiving node"
 peer "$NODE_B_URL" contracts "$(jq -n --arg c "$C_ASYNC_PEER" --arg n "$NODE_B_ID" '{_func:"confirm_invitation",contract_id:$c,node_id:$n}')"
 expect E15 "a partner confirms an invitation on behalf of another node (peer)" 403 "signing node"
+C_ASYNC_SUSP="$(new_contract async "Negative Test Async Suspended Participant $RUN_ID")" || exit 1
+CONFIRM="$(jq -n --arg c "$C_ASYNC_SUSP" --arg n "$NODE_A_ID" '{_func:"confirm_invitation",contract_id:$c,node_id:$n}')"
+peer "$NODE_B_URL" contracts "$CONFIRM"
+expect E18 "control: a repeated acceptance from an active participant is acknowledged (peer)" 200
+admin "$NODE_B_URL" "$TOKEN_B" contracts "$(jq -n --arg c "$C_ASYNC_SUSP" --arg n "$NODE_A_ID" '{_func:"deactivate_participant",contract_id:$c,node_id:$n}')"
+peer "$NODE_B_URL" contracts "$CONFIRM"
+expect E19 "a suspended participant cannot reinstate itself (peer)" 403 "no open invitation"
 
 # =============================== NODE SECURITY ================================================
 step "Node security"

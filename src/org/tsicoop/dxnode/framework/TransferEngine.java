@@ -169,7 +169,7 @@ public class TransferEngine implements ServletContextListener {
             }
 
             // 1. Read the staged file
-            Path filePath = SafeFilePath.resolve(activePath, fileName);
+            Path filePath = PayloadStore.locate(activePath, tid, fileName);
             if (!Files.exists(filePath)) { failFinal(tid, "Staged payload missing."); return; }
             byte[] fileBytes = Files.readAllBytes(filePath);
 
@@ -348,7 +348,7 @@ public class TransferEngine implements ServletContextListener {
             if (!rs.getBoolean("ours")) throw new IllegalStateException("Only the sending node can resend a transfer.");
             if (!"Failed".equals(rs.getString("status"))) throw new IllegalStateException("Only a Failed transfer can be resent; this one is " + rs.getString("status") + ".");
             if (!"Active".equals(rs.getString("retention_status"))) throw new IllegalStateException("The payload was archived or purged and cannot be resent.");
-            if (!Files.exists(SafeFilePath.resolve(rs.getString("storage_active_path"), rs.getString("file_name")))) {
+            if (!Files.exists(PayloadStore.locate(rs.getString("storage_active_path"), tid, rs.getString("file_name")))) {
                 throw new IllegalStateException("The staged payload is no longer on this node, so it cannot be resent.");
             }
             reason = rs.getString("error_message");
@@ -492,7 +492,7 @@ public class TransferEngine implements ServletContextListener {
 
                 for (Object[] d : due) {
                     try {
-                        Path f = SafeFilePath.resolve(activePath, (String) d[1]);
+                        Path f = PayloadStore.locate(activePath, (UUID) d[0], (String) d[1]);
                         if (Files.deleteIfExists(f)) purged++; else missing++;
                     } catch (Exception e) {
                         System.err.println("[TransferEngine] Could not purge " + d[1] + ": " + e.getMessage());

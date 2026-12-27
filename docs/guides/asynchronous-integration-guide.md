@@ -163,5 +163,5 @@ Fetch the content with `view_forensic_payload` and the `transfer_id`, then ackno
 - **Order.** Transfers on one contract to one receiver are sent one at a time, in order.
 - **Clocks.** Keep node clocks synchronised (NTP): messages more than 5 minutes off are refused.
 - **Size.** The whole package is held in memory and sent as one Base64 JSON message. Split very large datasets into several packages.
-- **Storage.** Staged and received files live in the node's active storage path (`TSI_EXPORT_PATH`), which should be a persistent volume.
+- **Storage.** Staged and received files live in the node's active storage path (`TSI_EXPORT_PATH`), which should be a persistent volume. From 0.5.0 each transfer has its own folder, `<storage path>/<transfer_id>/<file_name>`, so files with the same name do not overwrite each other. Files stored by earlier releases stay where they are and are still read.
 - **Retention.** Finished payloads older than the contract's `retention_policy_days` are deleted by the hourly maintenance job and the transfer is marked `Purged`; the metadata row stays. A purged payload can no longer be inspected.

@@ -10,12 +10,14 @@ import java.time.Duration;
 /**
  * Factory for outbound P2P HttpClients.
  *
- * Builds a client whose TrustStore includes the Jetty transport cert baked into
- * the Docker image (loaded from $JETTY_BASE/etc/keystore.p12). This allows TLS
- * connections to peer nodes whose Jetty presents that dev transport cert.
+ * The client trusts Java's default certificate authorities, so a peer with a
+ * publicly issued certificate is reachable, and also the Jetty transport cert
+ * baked into the Docker image (loaded from $JETTY_BASE/etc/keystore.p12), so
+ * that peers presenting that dev cert are reachable too. Host names are checked
+ * in both cases.
  *
- * Falls back to trust-all when the keystore file is absent (non-Docker
- * environments, production behind a TLS-terminating proxy, etc.).
+ * Falls back to trust-all only if the trust setup itself fails (for example a
+ * wrong keystore password).
  */
 public class P2PClient {
 
@@ -37,21 +39,7 @@ public class P2PClient {
             String ksPass    = System.getenv().getOrDefault("P2P_KEYSTORE_PASS", "dev-p2p-tsi");
             java.io.File ksFile = new java.io.File(jettyBase + "/etc/keystore.p12");
 
-            KeyStore trustStore = KeyStore.getInstance("PKCS12");
-            trustStore.load(null, null);
-
-            if (ksFile.exists()) {
-                KeyStore transportKs = KeyStore.getInstance("PKCS12");
-                try (FileInputStream fis = new FileInputStream(ksFile)) {
-                    transportKs.load(fis, ksPass.toCharArray());
-                }
-                java.util.Enumeration<String> aliases = transportKs.aliases();
-                while (aliases.hasMoreElements()) {
-                    String a = aliases.nextElement();
-                    java.security.cert.Certificate c = transportKs.getCertificate(a);
-                    if (c != null) trustStore.setCertificateEntry("transport-" + a, c);
-                }
-            }
+            KeyStore trustStore = trustStore(ksFile, ksPass);
 
             TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             tmf.init(trustStore);
@@ -69,6 +57,36 @@ public class P2PClient {
             System.err.println("[P2PClient] SSL setup failed, falling back to trust-all: " + e.getMessage());
             return buildTrustAll(timeout, redirect);
         }
+    }
+
+    /** Java's default trust anchors, plus the certificates in {@code transportKeystore} when that file exists. */
+    static KeyStore trustStore(java.io.File transportKeystore, String password) throws Exception {
+        KeyStore trustStore = KeyStore.getInstance("PKCS12");
+        trustStore.load(null, null);
+
+        TrustManagerFactory defaults = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        defaults.init((KeyStore) null);
+        int n = 0;
+        for (TrustManager tm : defaults.getTrustManagers()) {
+            if (!(tm instanceof X509TrustManager)) continue;
+            for (X509Certificate ca : ((X509TrustManager) tm).getAcceptedIssuers()) {
+                trustStore.setCertificateEntry("default-" + (n++), ca);
+            }
+        }
+
+        if (transportKeystore.exists()) {
+            KeyStore transportKs = KeyStore.getInstance("PKCS12");
+            try (FileInputStream fis = new FileInputStream(transportKeystore)) {
+                transportKs.load(fis, password.toCharArray());
+            }
+            java.util.Enumeration<String> aliases = transportKs.aliases();
+            while (aliases.hasMoreElements()) {
+                String a = aliases.nextElement();
+                java.security.cert.Certificate c = transportKs.getCertificate(a);
+                if (c != null) trustStore.setCertificateEntry("transport-" + a, c);
+            }
+        }
+        return trustStore;
     }
 
     private static HttpClient buildTrustAll(Duration timeout, HttpClient.Redirect redirect) {

@@ -8,8 +8,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 
-import java.io.File;
-import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -135,7 +133,7 @@ public class DXManager implements Action {
             
             if (rs.next()) {
                 String fileName = rs.getString("file_name");
-                Path filePath = SafeFilePath.resolve(activePath, fileName);
+                Path filePath = PayloadStore.locate(activePath, UUID.fromString(tid), fileName);
                 
                 if (Files.exists(filePath)) {
                     String content = Files.readString(filePath, StandardCharsets.UTF_8);
@@ -189,13 +187,9 @@ public class DXManager implements Action {
             pstmt.close();
 
             byte[] fileBytes = Base64.getDecoder().decode(fileDataBase64);
-            File storageDir = new File(activePath);
-            if (!storageDir.exists()) storageDir.mkdirs();
-            
-            File targetFile = SafeFilePath.resolve(activePath, fileName).toFile();
-            try (FileOutputStream fos = new FileOutputStream(targetFile)) { fos.write(fileBytes); }
-
             UUID tid = UUID.randomUUID();
+            Files.write(PayloadStore.create(activePath, tid, fileName), fileBytes);
+
             String sql = "INSERT INTO data_transfers (transfer_id, contract_id, sender_node_id, receiver_node_id, " +
                          "file_name, file_size_bytes, file_checksum, sequence_number, message_timestamp, status, start_time, trace_id) " +
                          "VALUES (?, ?, ?, ?, ?, ?, 'UPLOAD_STAGED', 0, NOW(), 'Pending', NOW(), ?)";
@@ -217,6 +211,21 @@ public class DXManager implements Action {
 
             return new JSONObject() {{ put("success", true); put("transfer_id", tid.toString()); }};
         } finally { pool.cleanup(rs, pstmt, conn); }
+    }
+
+    /** True when the id belongs to a transfer that is not this sender's on this contract. */
+    static boolean transferIdTaken(UUID transferId, String senderNodeId, UUID contractId) throws SQLException {
+        PoolDB pool = new PoolDB(); Connection conn = null; PreparedStatement ps = null; ResultSet rs = null;
+        try {
+            conn = pool.getConnection();
+            ps = conn.prepareStatement("SELECT 1 FROM data_transfers WHERE transfer_id = ? " +
+                    "AND (sender_node_id IS DISTINCT FROM ? OR contract_id IS DISTINCT FROM ?)");
+            ps.setObject(1, transferId);
+            ps.setString(2, senderNodeId);
+            ps.setObject(3, contractId);
+            rs = ps.executeQuery();
+            return rs.next();
+        } finally { pool.cleanup(rs, ps, conn); }
     }
 
     /**
@@ -294,6 +303,17 @@ public class DXManager implements Action {
             } finally { dupPool.cleanup(dupRs, dupPs, dupConn); }
         }
 
+        // The transfer id names where the payload is stored, so an id this node already holds for another sender or
+        // contract (including one of its own outbound transfers) is refused.
+        if (transferIdTaken(UUID.fromString(transferId), senderNodeId, UUID.fromString(contractId))) {
+            JSONObject details = new JSONObject();
+            details.put("sender", senderNodeId);
+            details.put("contract_id", contractId);
+            logAudit("SECURITY_TRANSFER_ID_REUSED", "CRITICAL", senderNodeId, transferId, details, req);
+            OutputProcessor.errorResponse(res, 409, "Conflict", "transfer_id is already in use.", req.getRequestURI());
+            return;
+        }
+
         try {
             // Perform freshness and monotonicity checks
             TransferEngine.getInstance().verifyIncomingTransfer(
@@ -364,9 +384,7 @@ public class DXManager implements Action {
             }
 
             // 3. Persist Payload
-            Path targetFile = SafeFilePath.resolve(activePath, fileName);
-            Files.createDirectories(targetFile.getParent());
-            Files.write(targetFile, data);
+            Files.write(PayloadStore.create(activePath, UUID.fromString(transferId), fileName), data);
 
             // 4. Update Registry with validated sequence and timestamp
             String sql = "INSERT INTO data_transfers (transfer_id, contract_id, sender_node_id, receiver_node_id, " +

@@ -82,7 +82,7 @@ The default servlet is configured with `dirAllowed=false`, so a directory withou
 
 ### 8. File names are confined to the storage directory
 
-`file_name` comes from client applications and, on the receiving side, from partner nodes, and is used to build a path under the node's storage directory. It must be a single plain name: path separators (`/`, `\`), `..`, `:`, NUL and control characters are rejected with `400`, and the resolved path is checked to stay inside the storage directory before anything is read or written. The check (`SafeFilePath`) runs on the Client API, the console upload path, the receiver's inbound stream handler (before any sequence number or registry row is touched) and on every read of a stored file.
+`file_name` comes from client applications and, on the receiving side, from partner nodes, and is used to build a path under the node's storage directory. It must be a single plain name: path separators (`/`, `\`), `..`, `:`, NUL and control characters are rejected with `400`, and the resolved path is checked to stay inside the storage directory before anything is read or written. The check (`SafeFilePath`) runs on the Client API, the console upload path, the receiver's inbound stream handler (before any sequence number or registry row is touched) and on every read of a stored file. Each transfer is stored in its own folder named by its `transfer_id`; an inbound `transfer_id` the node already holds for another sender or contract is refused with `409`.
 
 ### 9. Test coverage
 

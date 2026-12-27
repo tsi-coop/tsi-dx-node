@@ -148,6 +148,7 @@ How the script works:
 | A14 | Contract suspended by the receiver, then a transfer is initiated | `403` |
 | A15 | Six transfers started at the same moment on one contract all arrive (sequence numbers never collide) | all `Delivered` |
 | A16a/b | Contract with `retention_policy_days: 0`: after a maintenance run the stored payload is deleted and the transfer is marked purged | payload present, then gone |
+| A17 | Two transfers with the same `file_name` | each keeps its own content |
 
 ### Receiver peer endpoint, async (*peer*)
 
@@ -158,6 +159,7 @@ How the script works:
 | R03 | Message timestamp outside the 5-minute window (stale replay) | `403` |
 | R04 | Sequence number not greater than the last received (replay) | `403` |
 | R05 | The same call without the handshake header | `401` |
+| R06 | *peer:* a `transfer_id` that belongs to another contract is reused | `409` |
 | V01 | Payload breaks the receiver's own schema (a sender skipped L1) | `400` |
 | V02 | PII sent in clear: `applicant_id` not hashed, `mobile` not masked (a sender skipped L2) | `400` |
 | D01 | A consent handle (`ravi@nidhicm.example.in`) as `subject_ref.id` (DL-003) | `400` `ERR_INVALID_REQUEST` |
@@ -251,6 +253,8 @@ How the script works:
 | E13 | *peer:* a partner that does not own the contract tells this node to suspend it | `403` |
 | E14 | *peer:* a partner that does not own the contract pushes an update | `403` |
 | E15 | *peer:* a partner confirms an invitation on behalf of another node | `403` |
+| E18 | *peer:* control: an active participant repeats its acceptance | `200` |
+| E19 | *peer:* a suspended participant accepts again | `403` |
 
 ### Node security
 

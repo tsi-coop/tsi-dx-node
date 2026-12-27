@@ -721,17 +721,26 @@ public class DataContract implements Action {
         } finally { pool.cleanup(rs, pstmt, conn); }
     }
 
-    private void confirmInvitation(UUID contractId, String nodeId) throws SQLException {
+    /**
+     * The invitee says it has accepted. Only an open invitation can be accepted: a participant the receiver has suspended,
+     * or one that declined, must not be able to bring itself back. A repeat from a participant that is already Active is
+     * acknowledged, so a sender that missed the answer can retry.
+     *
+     * @throws IllegalStateException when the node has no open or accepted invitation on this contract
+     */
+    static void confirmInvitation(UUID contractId, String nodeId) throws SQLException {
         PoolDB pool = new PoolDB();
         Connection conn = null; PreparedStatement pstmt = null;
         try {
             conn = pool.getConnection();
+            // One statement, so a suspension arriving at the same moment cannot be overwritten.
             pstmt = conn.prepareStatement(
                 "UPDATE contract_participants SET status = 'Active' " +
-                "WHERE contract_id = ? AND node_id = ?");
+                "WHERE contract_id = ? AND node_id = ? AND status IN ('Invited','Active')");
             pstmt.setObject(1, contractId);
             pstmt.setString(2, nodeId);
-            pstmt.executeUpdate();
+            if (pstmt.executeUpdate() == 0)
+                throw new IllegalStateException("There is no open invitation for this node on this contract.");
             pool.cleanup(null, pstmt, null);
 
             // Activate contract if still Draft
