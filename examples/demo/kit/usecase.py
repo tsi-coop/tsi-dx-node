@@ -10,8 +10,9 @@ from .stack import DEMO_DIR
 
 
 def discover():
-    """Every sub-folder holding a usecase.json (DEMO-021)."""
-    return sorted(p.parent.name for p in DEMO_DIR.glob("*/usecase.json"))
+    """Every sub-folder holding a usecase.json (DEMO-021), in the order each asks for, then by name."""
+    found = DEMO_DIR.glob("*/usecase.json")
+    return [p.parent.name for p in sorted(found, key=lambda p: (json.loads(p.read_text()).get("order", 1000), p.parent.name))]
 
 
 class UseCase:
@@ -211,6 +212,29 @@ class UseCase:
             raise DemoError("Mismatches found %s, expected %s" % (found, step["mismatches"]))
         return {"key": key, "compare": step["compare"], "rows": rows,
                 "matched": len(set(mine) & set(theirs) - set(found))}
+
+    def _step_overdue(self, step):
+        """Flags a periodic message whose successor did not come by the time the message itself promised.
+
+        `at` and `due` name fields of the received records; times are compared as text, so use one ISO-8601 UTC form.
+        """
+        missing = [s for s in step["received_in"] if s not in self.arrived]
+        if missing:
+            raise DemoError("Run the step '%s' first" % missing[0])
+        got = [self.arrived[s] for s in step["received_in"]]
+        rows = []
+        for i, record in enumerate(got):
+            due = record[step["due"]]
+            following = got[i + 1][step["at"]] if i + 1 < len(got) else None
+            if following is not None:
+                outcome = "next one on time" if following <= due else "next one late"
+            else:
+                outcome = "overdue" if step["as_of"] > due else "not yet due"
+            rows.append({"at": record[step["at"]], "due": due, "outcome": outcome})
+        outcomes = [r["outcome"] for r in rows]
+        if outcomes != step["outcomes"]:
+            raise DemoError("Found %s, expected %s" % (outcomes, step["outcomes"]))
+        return {"as_of": step["as_of"], "at_field": step["at"], "due_field": step["due"], "rows": rows}
 
     def _step_suspend(self, step):
         node = self.parties[step["party"]]

@@ -1,0 +1,1 @@
+{"type": "object", "required": ["control_id"], "additionalProperties": false, "properties": {"control_id": {"type": "string"}}}

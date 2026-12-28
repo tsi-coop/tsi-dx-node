@@ -81,6 +81,8 @@ function label(c, field) { return c.labels[field] || field.replaceAll("_", " ");
 // The node's refusal in business words. Anything not recognised is shown as it is; the detail is always available.
 function plain(c, parties, reason) {
   const rules = [
+    [/\$\.payload\.(\w+): does not have a value in the enumeration \[([^\]]*)\]/, m => `${label(c, m[1])} must be one of: ${m[2]}.`],
+    [/\$\.payload\.(\w+)\[\d+\]\.(\w+): does not have a value in the enumeration \[([^\]]*)\]/, m => `${label(c, m[2])} in ${label(c, m[1])} must be one of: ${m[3]}.`],
     [/\$\.payload\.(\w+): does not match the regex/, m => `${label(c, m[1])} is not in the agreed format.`],
     [/required property '(\w+)' not found/, m => `${label(c, m[1])} is missing.`],
     [/_SUSPENDED: Node (\S+) is SUSPENDED/, m => `The ${parties.find(p => p.node_id === m[1])?.name.toLowerCase() ?? m[1]} is suspended in the registry.`],
@@ -94,9 +96,12 @@ function value(c, v, marked, order) {
   if (Array.isArray(v) && v.every(x => x && typeof x === "object")) {
     const columns = [...new Set([...(order || []).flatMap(Object.keys), ...v.flatMap(Object.keys)])];
     return el("table", {}, el("tr", {}, columns.map(k => el("th", {}, label(c, k)))),
-              v.map(row => el("tr", {}, columns.map(k => el("td", {}, String(row[k] ?? ""))))));
+              v.map(row => el("tr", {}, columns.map(k => el("td", {}, value(c, row[k] ?? ""))))));
   }
-  const text = v && typeof v === "object" ? JSON.stringify(v) : String(v);
+  if (typeof v === "string") v = v.replace(/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)(:00)?Z$/, "$1 $2 UTC");
+  const text = typeof v === "boolean" ? (v ? "yes" : "no")
+             : Array.isArray(v) ? v.join(", ")
+             : v && typeof v === "object" ? JSON.stringify(v) : String(v);
   return marked ? el("mark", { title: "Hidden by the sending node" }, text) : text;
 }
 
@@ -104,8 +109,14 @@ function value(c, v, marked, order) {
 function record(c, data, order, marked = []) {
   const fields = [...new Set([...Object.keys(order || data), ...Object.keys(data)])].filter(f => Object.hasOwn(data, f));
   if (!fields.length) return el("p", { class: "soft" }, "(empty)");
-  return el("table", {}, fields.map(f => el("tr", {}, el("th", {}, label(c, f)),
-                                            el("td", {}, value(c, data[f], marked.includes(f), order?.[f])))));
+  // A list of records needs the whole width, so it goes under its label.
+  const list = v => Array.isArray(v) && v.some(x => x && typeof x === "object");
+  return el("table", {}, fields.map(f => {
+    const name = el("th", list(data[f]) ? { colspan: "2" } : {}, label(c, f));
+    const shown = value(c, data[f], marked.includes(f), order?.[f]);
+    return list(data[f]) ? [el("tr", {}, name), el("tr", {}, el("td", { colspan: "2" }, shown))]
+                         : el("tr", {}, name, el("td", {}, shown));
+  }));
 }
 
 function view(title, refused, ...children) {
@@ -150,6 +161,14 @@ function reconcile(c, step, r) {
          [row.key, show(row.mine), show(row.theirs), row.problem || "matches"].map(t => el("td", {}, t)))))));
 }
 
+function overdue(c, r) {
+  return el("div", { class: "views" }, el("div", { class: "view", style: "grid-column:1/-1" },
+    el("h3", {}, "As of ", value(c, r.as_of)),
+    el("table", {}, el("tr", {}, [label(c, r.at_field), label(c, r.due_field), "Result"].map(t => el("th", {}, t))),
+       r.rows.map(row => el("tr", { class: /late|overdue/.test(row.outcome) ? "differs" : null },
+         [row.at, row.due, row.outcome].map(t => el("td", {}, value(c, t))))))));
+}
+
 function card(c, step, index) {
   const r = c.results[index], next = index === c.results.length;
   const tag = r && el("span", { class: "tag " + (r.refused ? "bad" : "ok") }, r.refused ? "Refused, as it should be" : "Done");
@@ -162,7 +181,8 @@ function card(c, step, index) {
        el("div", {}, el("p", { class: "soft" }, `Step ${index + 1} · ${who}`), el("h2", {}, step.label),
           step.note && el("p", { class: "soft" }, step.note)),
        tag || run),
-    r && (r.sent ? exchange(c, r) : r.action === "reconcile" ? reconcile(c, step, r) : el("p", {}, r.note)));
+    r && (r.sent ? exchange(c, r) : r.action === "reconcile" ? reconcile(c, step, r)
+          : r.action === "overdue" ? overdue(c, r) : el("p", {}, r.note)));
 }
 
 function render() {

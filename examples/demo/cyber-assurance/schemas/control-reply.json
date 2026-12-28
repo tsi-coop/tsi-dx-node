@@ -1,0 +1,6 @@
+{
+  "type": "object",
+  "required": ["control_id", "result"],
+  "additionalProperties": false,
+  "properties": {"control_id": {"type": "string"}, "result": {"type": "string"}, "observed_at": {"type": "string"}, "valid_until": {"type": "string"}}
+}

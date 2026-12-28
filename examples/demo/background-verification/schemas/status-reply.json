@@ -1,0 +1,6 @@
+{
+  "type": "object",
+  "required": ["request_id", "current"],
+  "additionalProperties": false,
+  "properties": {"request_id": {"type": "string"}, "current": {"type": "boolean"}, "valid_until": {"type": "string"}}
+}

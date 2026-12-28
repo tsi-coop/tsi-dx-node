@@ -33,6 +33,9 @@ def describe(result):
     if result["action"] == "reconcile":
         return ["%d records match" % result["matched"]] + [
             "Mismatch %s: %s" % (r["key"], r["problem"]) for r in result["rows"] if r["problem"]]
+    if result["action"] == "overdue":
+        return ["As of " + result["as_of"]] + [
+            "Sent %s, next due %s: %s" % (r["at"], r["due"], r["outcome"]) for r in result["rows"]]
     return [result["note"]]
 
 

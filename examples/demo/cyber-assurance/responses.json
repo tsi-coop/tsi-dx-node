@@ -1,0 +1,7 @@
+{
+  "control": {
+    "key": "control_id",
+    "answers": {"backup.restore_verified": {"control_id": "backup.restore_verified", "result": "PASS", "observed_at": "2026-12-20T00:00:00Z", "valid_until": "2027-01-19T00:00:00Z"}},
+    "default": {"control_id": "unknown", "result": "NOT_APPLICABLE"}
+  }
+}

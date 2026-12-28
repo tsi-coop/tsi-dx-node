@@ -1,0 +1,29 @@
+{
+  "order": 2,
+  "title": "Background verification",
+  "description": "An employer asks a verifier to check a candidate, the verifier returns the result, and the employer later asks whether that result still stands.",
+  "purpose_code": "BACKGROUND_VERIFICATION",
+  "parties": {"employer": "a", "verifier": "b"},
+  "party_names": {"employer": "Employer", "verifier": "Verifier"},
+  "labels": {
+    "request_id": "Request number", "candidate_name": "Candidate", "id_type": "ID type", "id_number": "ID number",
+    "checks": "Checks asked for", "requested_on": "Requested on", "outcome": "Outcome", "verified_on": "Verified on",
+    "valid_until": "Valid until", "remarks": "Remarks", "current": "Still current"
+  },
+  "contracts": [
+    {"id": "request", "name": "Verification request", "sender": "employer", "receiver": "verifier", "lane": "async",
+     "schema": "schemas/request.json", "pii": {"id_number": "MASK"}},
+    {"id": "result", "name": "Verification result", "sender": "verifier", "receiver": "employer", "lane": "async",
+     "schema": "schemas/result.json"},
+    {"id": "status", "name": "Result status", "sender": "employer", "receiver": "verifier", "lane": "sync",
+     "schema": "schemas/status-request.json", "response_schema": "schemas/status-reply.json"}
+  ],
+  "steps": [
+    {"id": "send-request", "action": "send", "by": "employer", "label": "Send verification request", "contract": "request", "data": "data/request.json", "note": "The employer's node masks the ID number before anything leaves it."},
+    {"id": "bad-request", "action": "send", "by": "employer", "label": "Send a request with a malformed ID number", "contract": "request", "data": "data/request-bad-id.json", "refused": "id_number", "note": "The employer's own node stops it, so it never reaches the verifier."},
+    {"id": "send-result", "action": "send", "by": "verifier", "label": "Return the verification result", "contract": "result", "data": "data/result.json"},
+    {"id": "bad-result", "action": "send", "by": "verifier", "label": "Return a result with an outcome nobody agreed", "contract": "result", "data": "data/result-bad-outcome.json", "refused": "outcome", "note": "Only the outcomes in the agreement can be sent."},
+    {"id": "still-current", "action": "ask", "by": "employer", "label": "Ask whether the result is still current", "contract": "status", "data": "data/status-request.json", "reply": {"request_id": "BGV-2001", "current": true}, "note": "A question answered while the employer waits."},
+    {"id": "bad-status", "action": "ask", "by": "employer", "label": "Ask without a request number", "contract": "status", "data": "data/status-request-bad.json", "refused": "request_id"}
+  ]
+}

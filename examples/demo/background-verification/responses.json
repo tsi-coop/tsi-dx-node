@@ -1,0 +1,7 @@
+{
+  "status": {
+    "key": "request_id",
+    "answers": {"BGV-2001": {"request_id": "BGV-2001", "current": true, "valid_until": "2027-12-04"}},
+    "default": {"request_id": "unknown", "current": false}
+  }
+}

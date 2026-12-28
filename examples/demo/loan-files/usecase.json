@@ -1,4 +1,5 @@
 {
+  "order": 1,
   "title": "Loan files and repayments",
   "description": "A lending partner sends loan files to a bank, the bank returns the repayments it received, and the partner checks a balance.",
   "purpose_code": "LOAN_SERVICING",

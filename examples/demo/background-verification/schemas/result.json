@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "required": ["request_id", "outcome", "verified_on", "valid_until"],
+  "additionalProperties": false,
+  "properties": {
+    "request_id": {"type": "string", "pattern": "^BGV-[0-9]{4}$"},
+    "outcome": {"type": "string", "enum": ["VERIFIED", "DISCREPANCY", "UNABLE_TO_VERIFY"]},
+    "verified_on": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "valid_until": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "remarks": {"type": "string"}
+  }
+}

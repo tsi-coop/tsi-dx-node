@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "required": ["incident_id", "update_type", "severity", "detected_at", "nature", "personal_data_impacted", "containment_status", "contact_phone"],
+  "additionalProperties": false,
+  "properties": {
+    "incident_id": {"type": "string"},
+    "update_type": {"type": "string", "enum": ["INITIAL", "INTERIM", "FINAL", "FALSE_POSITIVE"]},
+    "severity": {"type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]},
+    "detected_at": {"type": "string"},
+    "nature": {"type": "string", "enum": ["UNAUTHORIZED_ACCESS", "DATA_EXFILTRATION", "RANSOMWARE", "MISCONFIGURATION", "AVAILABILITY", "OTHER"]},
+    "personal_data_impacted": {"type": "boolean"},
+    "containment_status": {"type": "string", "enum": ["INVESTIGATING", "CONTAINED", "ERADICATED"]},
+    "contact_phone": {"type": "string", "pattern": "^[0-9]{10}$"}
+  }
+}

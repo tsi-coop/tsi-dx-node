@@ -1,0 +1,1 @@
+{"type": "object", "required": ["request_id"], "additionalProperties": false, "properties": {"request_id": {"type": "string", "pattern": "^BGV-[0-9]{4}$"}}}

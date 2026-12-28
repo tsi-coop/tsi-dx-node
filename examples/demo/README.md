@@ -31,6 +31,8 @@ name, network, volume or port with other stacks. Passwords are generated into `.
 | Use case | Between |
 |---|---|
 | [`loan-files`](loan-files/README.md) | Bank and lending partner |
+| [`background-verification`](background-verification/README.md) | Employer and verifier |
+| [`cyber-assurance`](cyber-assurance/README.md) (preview) | Bank and vendor |
 
 ## The screens
 
@@ -55,7 +57,7 @@ development key. There is no tunnel here: a run between two machines is a separa
 Create `examples/demo/<name>/` with a `usecase.json`, the schemas and data it names, a `responses.json` if it has a
 sync contract, and a README. `run` finds it by itself; no Java, database or other folder changes.
 
-`usecase.json` holds `title`, `description`, `purpose_code`, the screens' `party_names` and `labels` (field to words), `parties` (name to node `a` or `b`; node A may call node B
+`usecase.json` holds `order` (place in the list), `title`, `description`, `purpose_code`, the screens' `party_names` and `labels` (field to words), `parties` (name to node `a` or `b`; node A may call node B
 and be called by it), `contracts` and `steps`. Schemas describe the business record only.
 
 | Contract field | Meaning |
@@ -70,6 +72,7 @@ and be called by it), `contracts` and `steps`. Schemas describe the business rec
 | `send` | `contract`, `data`, optional `refused` | The record arrives, with `pii` fields anonymised |
 | `ask` | `contract`, `data`, `reply` or `refused` | The answer contains the fields in `reply` |
 | `reconcile` | `received_in`, `list`, `mine`, `key`, `compare`, `mismatches` | Exactly those mismatches are found |
+| `overdue` | `received_in` (steps, oldest first), `at`, `due`, `as_of`, `outcomes` | Each record's successor is judged as expected against its `due` time |
 | `suspend`, `reinstate` | `party` (for `suspend`) | Both nodes load the new registry |
 
 A step's optional `note` is shown under it on the screens. Every step needs `id` and `label`; `send` and `ask` also name the acting party in `by`. `refused` is text the refusal

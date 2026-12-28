@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "required": ["reporting_period_start", "reporting_period_end", "next_due_at", "records"],
+  "additionalProperties": false,
+  "properties": {
+    "reporting_period_start": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "reporting_period_end": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "next_due_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "records": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["control_id", "result", "source", "observed_at", "valid_until"],
+        "additionalProperties": false,
+        "properties": {
+          "control_id": {"type": "string"},
+          "result": {"type": "string", "enum": ["PASS", "PARTIAL", "FAIL", "NOT_APPLICABLE"]},
+          "source": {"type": "string", "enum": ["SELF_DECLARED", "TOOL_MEASURED"]},
+          "observed_at": {"type": "string"},
+          "valid_until": {"type": "string"}
+        }
+      }
+    }
+  }
+}
