@@ -50,7 +50,11 @@ Walk through the screens before each partner session: `run` does not exercise th
 
 v0.4 speaks only DPDP, so node A takes the data fiduciary role and node B the data processor role, and the runner wraps
 each record in a `dpdp_ref` block with made-up values. Use synthetic data only. The registry is signed by a throw-away
-development key. There is no tunnel here: a run between two machines is a separate check.
+development key.
+
+## Between two machines
+
+[`tunnel/README.md`](tunnel/README.md) has the kit for partners who each run a node on their own machine.
 
 ## Adding a use case
 

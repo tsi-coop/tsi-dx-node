@@ -26,6 +26,8 @@ def run(args, **kwargs):
 
 
 class Stack:
+    state = STATE
+
     def __init__(self):
         for tool in ("docker", "openssl", "mvn"):
             if not shutil.which(tool):
@@ -38,10 +40,10 @@ class Stack:
 
     # --- state: generated secrets and API keys, never committed ---------------------------------
     def _load(self):
-        path = STATE / "state.json"
+        path = self.state / "state.json"
         if path.exists():
             return json.loads(path.read_text())
-        data = {"admin_password": "Aa1!" + secrets.token_urlsafe(12), "db_password": secrets.token_hex(16),
+        data = {"admin_password": "Aa1!" + secrets.token_hex(12), "db_password": secrets.token_hex(16),
                 "jwt_a": secrets.token_hex(32), "jwt_b": secrets.token_hex(32),
                 "token_a": secrets.token_hex(32), "token_b": secrets.token_hex(32), "keys": {}}
         self.data = data
@@ -49,7 +51,7 @@ class Stack:
         return data
 
     def save(self):
-        path = STATE / "state.json"
+        path = self.state / "state.json"
         path.touch(mode=0o600)
         path.write_text(json.dumps(self.data, indent=2))
 
@@ -107,7 +109,7 @@ class Stack:
         node.login()
 
     def _activate_identity(self, name, node):
-        key, cert = STATE / ("node_%s.key" % name), STATE / ("node_%s.pem" % name)
+        key, cert = self.state / ("node_%s.key" % name), self.state / ("node_%s.pem" % name)
         if not (key.exists() and cert.exists()):
             run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
                  "-keyout", str(key), "-out", str(cert), "-days", "365", "-subj", "/CN=%s/O=TSI DX Node Demo" % node.host])

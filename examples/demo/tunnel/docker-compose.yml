@@ -1,0 +1,76 @@
+# One partner's node for a demo between machines (plan 2.3). Run it through partner.py, which sets the variables.
+# The tunnel shares a network with the filtering proxy only, so it cannot reach the node or the database directly.
+name: ${DX_PARTNER_PROJECT:-dxpartner}
+
+services:
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tsi_dx_node
+      POSTGRES_USER: tsi_admin
+      POSTGRES_PASSWORD: ${DX_PARTNER_DB_PASSWORD:?run this through partner.py}
+    volumes: ["pg:/var/lib/postgresql/data", "../../../db:/docker-entrypoint-initdb.d:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tsi_admin -d tsi_dx_node"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    networks: [back]
+
+  node:
+    image: ${DX_PARTNER_IMAGE:?}
+    user: "root"
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: jdbc:postgresql://db:5432
+      POSTGRES_DB: tsi_dx_node
+      POSTGRES_USER: tsi_admin
+      POSTGRES_PASSWD: ${DX_PARTNER_DB_PASSWORD:?}
+      TSI_DX_NODE_ENV: production
+      TSI_DX_NODE_MODE: test   # demo only, synthetic data (DEMO-002)
+      TSI_DX_NODE_JWT_SECRET: ${DX_PARTNER_JWT:?}
+      TSI_DX_NODE_BOOTSTRAP_TOKEN: ${DX_PARTNER_TOKEN:?}
+      TSI_EXPORT_PATH: /var/lib/tsi/exports/
+      TSI_DX_NODE_REGISTRY_FILE: /etc/dx/registry/registry.jws
+      TSI_DX_NODE_REGISTRY_TRUST_ROOT: /etc/dx/registry/trust-root.json
+      TSI_DX_NODE_PROFILE_DIR: /etc/dx/registry/profile
+      TSI_DX_NODE_REGISTRY_POLL_SECONDS: "10"
+    ports: ["127.0.0.1:${DX_PARTNER_PORT:-28182}:8080"]   # console and client API: this machine only
+    volumes: ["exports:/var/lib/tsi/exports/", "${DX_PARTNER_HOME:?}/registry:/etc/dx/registry:ro"]
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [back]
+
+  responder:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    command: python3 -I /demo/responder.py
+    volumes: ["..:/demo:ro"]
+    networks: [back]
+
+  proxy:
+    image: nginx:alpine
+    restart: unless-stopped
+    volumes: ["./proxy.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on: [node]
+    networks: [back, edge]
+
+  # Started only by "partner.py tunnel start": from then on the proxy is reachable from the internet.
+  tunnel:
+    image: ${DX_CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.12.2}
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: ${DX_PARTNER_TUNNEL_COMMAND:-tunnel --no-autoupdate --url http://proxy:8080}
+    environment:
+      TUNNEL_TOKEN: ${DX_PARTNER_TUNNEL_TOKEN:-}
+    depends_on: [proxy]
+    networks: [edge]
+
+networks:
+  back:
+  edge:
+
+volumes:
+  pg:
+  exports:

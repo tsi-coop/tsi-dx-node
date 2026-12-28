@@ -1,0 +1,21 @@
+# For loopback_test.py only. Stands in for Cloudflare on one machine: it ends TLS with the image's development
+# certificate and forwards to the filtering proxy, so peer calls take the same path as through a tunnel.
+services:
+  tunnel-sim:
+    image: nginx:alpine
+    volumes:
+      - "${DX_SIM_DIR:?}/sim.conf:/etc/nginx/conf.d/default.conf:ro"
+      - "${DX_SIM_DIR:?}/sim.pem:/etc/nginx/sim.pem:ro"
+    ports: ["127.0.0.1:${DX_SIM_PORT:?}:443"]
+    depends_on: [proxy]
+    networks:
+      edge:
+      loop:
+        aliases: ["${DX_SIM_ALIAS:?}"]
+  node:
+    networks: [back, loop]
+
+networks:
+  loop:
+    name: dxdemo-loopback
+    external: true

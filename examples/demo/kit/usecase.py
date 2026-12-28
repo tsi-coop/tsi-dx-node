@@ -15,12 +15,20 @@ def discover():
     return [p.parent.name for p in sorted(found, key=lambda p: (json.loads(p.read_text()).get("order", 1000), p.parent.name))]
 
 
+class Remote:
+    """The other organisation when it runs its node on its own machine: all that is known here is its node id."""
+    local, label = False, None
+
+    def __init__(self, node_id):
+        self.node_id = node_id
+
+
 class UseCase:
-    def __init__(self, stack, name):
+    def __init__(self, stack, name, parties=None):
         self.stack, self.name = stack, name
         self.dir = DEMO_DIR / name
         self.spec = json.loads((self.dir / "usecase.json").read_text())
-        self.parties = {party: stack.nodes[node] for party, node in self.spec["parties"].items()}
+        self.parties = parties or {party: stack.nodes[node] for party, node in self.spec["parties"].items()}
         self.contracts = {c["id"]: c for c in self.spec["contracts"]}
         self.ids = {}
         self.arrived = {}   # step id -> business record as the receiver holds it
@@ -42,44 +50,59 @@ class UseCase:
 
     # --- contracts and applications -------------------------------------------------------------
     def set_up(self):
-        for cid in self.contracts:
-            self._contract(cid)
+        """Does this machine's part of every contract. Returns what is still waiting for the other organisation."""
+        return [waiting for waiting in map(self._contract, self.contracts) if waiting]
 
     def _title(self, contract):
-        return "Demo %s: %s" % (self.spec["title"], contract["name"])
+        title = "Demo %s: %s" % (self.spec["title"], contract["name"])
+        sender, receiver = self.parties[contract["sender"]], self.parties[contract["receiver"]]
+        if not (sender.local and receiver.local):
+            title += " (%s to %s)" % (sender.node_id, receiver.node_id)
+        return title
 
     def _contract(self, key):
         c = self.contracts[key]
         receiver, sender = self.parties[c["receiver"]], self.parties[c["sender"]]
         title = self._title(c)
-        found = [x for x in receiver.admin("contracts", "list_contracts") if x.get("name") == title]
-        if found:
-            contract_id = found[0]["contract_id"]
-        else:
-            metadata = {"format": "json", "governance_rules": {"pii_anonymization": c.get("pii", {})}}
-            if c["lane"] == "sync":
-                metadata.update(sync_responder_url="http://responder:8099/%s/%s" % (self.name, key), sync_timeout_ms=10000,
-                                response_schema=self.load(c["response_schema"]))
-            contract_id = receiver.admin("contracts", "create_contract", name=title, description=self.spec["title"],
-                                         interaction_type=c["lane"], schema_definition=self.schema(c["schema"]),
-                                         metadata=metadata, pii_fields=sorted(c.get("pii", {})),
-                                         retention_policy_days=30)["contract_id"]
-        detail = receiver.admin("contracts", "get_contract", contract_id=contract_id)
-        if not any(p.get("node_id") == sender.node_id for p in detail.get("participants", [])):
-            receiver.admin("contracts", "invite_node", contract_id=contract_id, node_id=sender.node_id)
 
-        def status(node):
-            return next((x["status"] for x in node.admin("contracts", "list_contracts")
-                         if x["contract_id"] == contract_id), None)
+        def find(node):
+            return next((x for x in node.admin("contracts", "list_contracts") if x.get("name") == title), None)
 
-        if status(sender) != "Active":
-            sender.admin("contracts", "accept_contract", contract_id=contract_id)
-        for node in (sender, receiver):
-            if status(node) != "Active":
-                raise DemoError("Contract '%s' is not Active on node %s" % (title, node.label))
-        self.ids[key] = contract_id
-        self._app(sender, key)
-        self._app(receiver, key)
+        if receiver.local:   # the receiver authors the contract and invites the sender
+            found = find(receiver)
+            if found:
+                contract_id = found["contract_id"]
+            else:
+                metadata = {"format": "json", "governance_rules": {"pii_anonymization": c.get("pii", {})}}
+                if c["lane"] == "sync":
+                    metadata.update(sync_responder_url="http://responder:8099/%s/%s" % (self.name, key), sync_timeout_ms=10000,
+                                    response_schema=self.load(c["response_schema"]))
+                contract_id = receiver.admin("contracts", "create_contract", name=title, description=self.spec["title"],
+                                             interaction_type=c["lane"], schema_definition=self.schema(c["schema"]),
+                                             metadata=metadata, pii_fields=sorted(c.get("pii", {})),
+                                             retention_policy_days=30)["contract_id"]
+            self.ids[key] = contract_id
+            self._app(receiver, key)   # before the sender accepts: only applications that exist see an arrival
+            detail = receiver.admin("contracts", "get_contract", contract_id=contract_id)
+            if not any(p.get("node_id") == sender.node_id for p in detail.get("participants", [])):
+                receiver.admin("contracts", "invite_node", contract_id=contract_id, node_id=sender.node_id)
+
+        if sender.local:   # the sender accepts
+            found = find(sender)
+            if not found:
+                return "'%s': no invitation from %s yet" % (title, receiver.node_id)
+            self.ids[key] = found["contract_id"]
+            if found["status"] != "Active":
+                sender.admin("contracts", "accept_contract", contract_id=self.ids[key])
+            if find(sender)["status"] != "Active":
+                raise DemoError("Contract '%s' is not Active on node %s" % (title, sender.label))
+            self._app(sender, key)
+
+        if receiver.local and find(receiver)["status"] != "Active":
+            if sender.local:
+                raise DemoError("Contract '%s' is not Active on node %s" % (title, receiver.label))
+            return "'%s': waiting for %s to accept" % (title, sender.node_id)
+        return None
 
     def _app(self, node, key):
         """The API key of this use case's application for one contract on one node, created once."""
@@ -107,7 +130,45 @@ class UseCase:
     def _call(self, step):
         c = self.contracts[step["contract"]]
         sender, receiver = self.parties[c["sender"]], self.parties[c["receiver"]]
-        return c, sender, receiver, self._app(sender, step["contract"]), self._app(receiver, step["contract"])
+        if step["contract"] not in self.ids:
+            raise DemoError("The contract '%s' is not agreed yet" % c["name"])
+        keys = [self._app(node, step["contract"]) if node.local else None for node in (sender, receiver)]
+        return c, sender, receiver, keys[0], keys[1]
+
+    def expected_arrival(self, contract, record):
+        """The record as the receiver must hold it: the contract's personal fields anonymised."""
+        expected = dict(record)
+        for field, rule in contract.get("pii", {}).items():
+            if field in expected:
+                expected[field] = _anonymise(rule, str(expected[field]))
+        return expected
+
+    def inbox(self):
+        """What the other organisation sent here: collected, checked, acknowledged and kept for later steps."""
+        kept = self.stack.data.setdefault("arrived", {}).setdefault(self.name, {})
+        steps = {s["id"]: s for s in self.spec["steps"] if s["action"] == "send"}
+        got = []
+        for key, c in self.contracts.items():
+            receiver = self.parties[c["receiver"]]
+            if not receiver.local or c["lane"] != "async" or key not in self.ids:
+                continue
+            app = self._app(receiver, key)
+            _, body = receiver.client(app, "collect", limit=200)
+            for arrival in body.get("arrivals", []):
+                status, payload = receiver.client(app, "view_forensic_payload", transfer_id=arrival["transfer_id"])
+                if status != 200:
+                    raise DemoError("Cannot read what arrived: " + message(payload))
+                record = json.loads(payload["payload"])["payload"]
+                step = steps.get(arrival["file_name"].rsplit("-", 1)[0])
+                if step:
+                    if record != self.expected_arrival(c, self.load(step["data"])):
+                        raise DemoError("'%s' did not arrive as expected: %s" % (step["label"], record))
+                    kept[step["id"]] = record
+                    got.append((step, record))
+                receiver.client(app, "acknowledge", arrival_seqs=[arrival["arrival_seq"]])
+        self.stack.save()
+        self.arrived.update(kept)
+        return got
 
     @staticmethod
     def _refused(step, why, result):
@@ -144,6 +205,9 @@ class UseCase:
         if "refused" in step:
             raise DemoError("This record must be refused, but it was delivered")
 
+        if not receiver.local:
+            return result   # delivered; only the receiving organisation can see what it holds
+
         def arrival():
             _, got = receiver.client(receive_key, "collect", limit=200)
             return next((x for x in got.get("arrivals", []) if x["transfer_id"] == transfer), None)
@@ -154,10 +218,7 @@ class UseCase:
             raise DemoError("The receiver cannot read what arrived: " + message(body))
         arrived = json.loads(body["payload"])["payload"]
         receiver.client(receive_key, "acknowledge", arrival_seqs=[seq])
-        expected = dict(record)
-        for field, rule in c.get("pii", {}).items():
-            if field in expected:
-                expected[field] = _anonymise(rule, str(expected[field]))
+        expected = self.expected_arrival(c, record)
         if arrived != expected:
             raise DemoError("What arrived is not what was expected.\n  expected %s\n  arrived  %s" % (expected, arrived))
         self.arrived[step["id"]] = arrived
@@ -181,7 +242,7 @@ class UseCase:
         if wrong:
             raise DemoError("Unexpected reply %s, expected %s" % (reply, step["reply"]))
         # The request as the receiving node logged it.
-        log = receiver.admin("transfers", "list_sync_audit_logs")["data"]
+        log = receiver.admin("transfers", "list_sync_audit_logs")["data"] if receiver.local else []
         entry = next((x for x in log if x.get("idempotency_key") == key), None)
         if entry:
             seen = entry["request_payload"]
