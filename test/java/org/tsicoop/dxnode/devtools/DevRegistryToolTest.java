@@ -70,6 +70,26 @@ class DevRegistryToolTest {
         }
     }
 
+    /** A running node pins the trust root it loaded at start, so a re-issued registry must verify against it. */
+    @Test
+    void tool_reissuedSnapshot_isAcceptedByARunningNode() throws Exception {
+        KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
+        g.initialize(new ECGenParameterSpec("secp256r1"));
+        Path a = publicKeyFile(dir, "a.pem", g.generateKeyPair()), b = publicKeyFile(dir, "b.pem", g.generateKeyPair());
+        Path out = dir.resolve("out");
+        DevRegistryTool.write(out, "NODE-A", "a:8443", a, "NODE-B", "b:8443", b);
+        RegistryClient c = new RegistryClient(TrustRoot.load(out.resolve("trust-root.json")), new FileSnapshotSource(out.resolve("registry.jws")), RegistryClient.Mode.TEST);
+        assertTrue(c.refresh().accepted);
+
+        Thread.sleep(1100);   // the sequence number is the time in seconds
+        DevRegistryTool.write(out, "NODE-A", "a:8443", a, "NODE-B", "b:8443", b, "NODE-B");
+        assertTrue(c.refresh().accepted, c.events().get(c.events().size() - 1).detail);
+        assertThrows(Exception.class, () -> c.requireRoutable("NODE-B"), "the suspended node is no longer routable");
+        try (var files = Files.list(out)) {
+            assertTrue(files.noneMatch(f -> f.getFileName().toString().contains("signer")), "the private key stays outside the mounted folder");
+        }
+    }
+
     @Test
     void tool_refusesAFileThatIsNotACertificateOrPublicKey() throws Exception {
         Path junk = dir.resolve("junk.pem");

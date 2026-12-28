@@ -1,0 +1,5 @@
+{"statement_date": "2026-12-01", "repayments": [
+  {"reference": "UTR-0001", "loan_id": "LN-1001", "amount": 9000},
+  {"reference": "UTR-0002", "loan_id": "LN-1002", "amount": 14000},
+  {"reference": "UTR-0003", "loan_id": "LN-1001", "amount": 9000}
+]}

@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "required": ["statement_date", "repayments"],
+  "additionalProperties": false,
+  "properties": {
+    "statement_date": {"type": "string"},
+    "repayments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["reference", "loan_id", "amount"],
+        "additionalProperties": false,
+        "properties": {
+          "reference": {"type": "string"},
+          "loan_id": {"type": "string", "pattern": "^LN-[0-9]{4}$"},
+          "amount": {"type": "integer", "minimum": 1}
+        }
+      }
+    }
+  }
+}

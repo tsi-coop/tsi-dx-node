@@ -1,0 +1,84 @@
+# Two demo nodes on one machine, separate from every other stack: its own project name, containers, network,
+# volumes and ports. Both web ports listen on this machine only. Run it through demo.py, which sets the variables.
+name: ${DX_DEMO_PROJECT:-dxdemo}
+
+x-node: &node
+  image: ${DX_DEMO_IMAGE:?run this through demo.py}
+  user: "root"
+  restart: unless-stopped
+
+x-env: &env
+  POSTGRES_DB: tsi_dx_node
+  POSTGRES_USER: tsi_admin
+  POSTGRES_PASSWD: ${DX_DEMO_DB_PASSWORD:?}
+  TSI_DX_NODE_ENV: development
+  TSI_DX_NODE_MODE: test
+  TSI_EXPORT_PATH: /var/lib/tsi/exports/
+  TSI_DX_NODE_REGISTRY_FILE: /etc/dx/registry/registry.jws
+  TSI_DX_NODE_REGISTRY_TRUST_ROOT: /etc/dx/registry/trust-root.json
+  TSI_DX_NODE_PROFILE_DIR: /etc/dx/registry/profile
+  TSI_DX_NODE_REGISTRY_POLL_SECONDS: "10"
+
+x-db: &db
+  image: postgres:15-alpine
+  restart: unless-stopped
+  environment:
+    POSTGRES_DB: tsi_dx_node
+    POSTGRES_USER: tsi_admin
+    POSTGRES_PASSWORD: ${DX_DEMO_DB_PASSWORD:?}
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U tsi_admin -d tsi_dx_node"]
+    interval: 3s
+    timeout: 5s
+    retries: 20
+
+services:
+  node-a-db:
+    <<: *db
+    volumes: ["pg_a:/var/lib/postgresql/data", "../../db:/docker-entrypoint-initdb.d:ro"]
+  node-b-db:
+    <<: *db
+    volumes: ["pg_b:/var/lib/postgresql/data", "../../db:/docker-entrypoint-initdb.d:ro"]
+
+  node-a:
+    <<: *node
+    environment:
+      <<: *env
+      POSTGRES_HOST: jdbc:postgresql://node-a-db:5432
+      TSI_DX_NODE_JWT_SECRET: ${DX_DEMO_JWT_A:?}
+      TSI_DX_NODE_BOOTSTRAP_TOKEN: ${DX_DEMO_TOKEN_A:?}
+    ports: ["127.0.0.1:${DX_DEMO_PORT_A:-28082}:8080"]
+    volumes: ["exports_a:/var/lib/tsi/exports/", "./.state/registry:/etc/dx/registry:ro"]
+    networks:
+      default:
+        aliases: [node-a-server-1]   # a name the image's development certificate covers
+    depends_on:
+      node-a-db: {condition: service_healthy}
+
+  node-b:
+    <<: *node
+    environment:
+      <<: *env
+      POSTGRES_HOST: jdbc:postgresql://node-b-db:5432
+      TSI_DX_NODE_JWT_SECRET: ${DX_DEMO_JWT_B:?}
+      TSI_DX_NODE_BOOTSTRAP_TOKEN: ${DX_DEMO_TOKEN_B:?}
+    ports: ["127.0.0.1:${DX_DEMO_PORT_B:-28083}:8080"]
+    volumes: ["exports_b:/var/lib/tsi/exports/", "./.state/registry:/etc/dx/registry:ro"]
+    networks:
+      default:
+        aliases: [node-b-server-1]
+    depends_on:
+      node-b-db: {condition: service_healthy}
+
+  # Plays the receiving organisation's own system for sync calls: answers from each use case's responses.json.
+  responder:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    command: python3 -I /demo/responder.py
+    volumes: [".:/demo:ro"]
+
+volumes:
+  pg_a:
+  pg_b:
+  exports_a:
+  exports_b:

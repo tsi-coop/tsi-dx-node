@@ -1,0 +1,1 @@
+{"type": "object", "required": ["loan_id"], "additionalProperties": false, "properties": {"loan_id": {"type": "string", "pattern": "^LN-[0-9]{4}$"}}}

@@ -68,6 +68,15 @@ public final class MockRegistry {
         try { signer.generate(alg, SIGNER_KID); } catch (ArtefactException e) { throw new IllegalStateException(e); }
     }
 
+    /** Signs with a trust root that is kept between runs, so running nodes that pinned it accept the next snapshot. */
+    public MockRegistry signer(ArtefactKeyStore.Persistence kept) {
+        try {
+            signer = new ArtefactKeyStore(kept);
+            if (signer.resolve(SIGNER_KID) == null) signer.generate(alg, SIGNER_KID);
+        } catch (ArtefactException e) { throw new IllegalStateException(e); }
+        return this;
+    }
+
     // ------------------------------------------------------------- entries
 
     public MockRegistry cm(String nodeId, String cmId, String domain) {

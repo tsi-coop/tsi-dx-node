@@ -1,0 +1,10 @@
+{
+  "balance": {
+    "key": "loan_id",
+    "answers": {
+      "LN-1001": {"loan_id": "LN-1001", "outstanding": 232000, "as_of": "2026-12-01"},
+      "LN-1002": {"loan_id": "LN-1002", "outstanding": 586000, "as_of": "2026-12-01"}
+    },
+    "default": {"loan_id": "unknown", "outstanding": 0, "as_of": "2026-12-01"}
+  }
+}

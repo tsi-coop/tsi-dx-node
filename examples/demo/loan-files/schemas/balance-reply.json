@@ -1,0 +1,6 @@
+{
+  "type": "object",
+  "required": ["loan_id", "outstanding", "as_of"],
+  "additionalProperties": false,
+  "properties": {"loan_id": {"type": "string"}, "outstanding": {"type": "integer"}, "as_of": {"type": "string"}}
+}

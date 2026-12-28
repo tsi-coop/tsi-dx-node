@@ -1,0 +1,28 @@
+{
+  "title": "Loan files and repayments",
+  "description": "A lending partner sends loan files to a bank, the bank returns the repayments it received, and the partner checks a balance.",
+  "purpose_code": "LOAN_SERVICING",
+  "parties": {"bank": "a", "partner": "b"},
+  "contracts": [
+    {"id": "loan-file", "name": "Loan file", "sender": "partner", "receiver": "bank", "lane": "async",
+     "schema": "schemas/loan-file.json", "pii": {"borrower_pan": "MASK", "borrower_phone": "MASK"}},
+    {"id": "repayments", "name": "Repayments", "sender": "bank", "receiver": "partner", "lane": "async",
+     "schema": "schemas/repayments.json"},
+    {"id": "balance", "name": "Outstanding balance", "sender": "partner", "receiver": "bank", "lane": "sync",
+     "schema": "schemas/balance-request.json", "response_schema": "schemas/balance-reply.json"}
+  ],
+  "steps": [
+    {"id": "send-loan-1", "action": "send", "by": "partner", "label": "Send loan file LN-1001", "contract": "loan-file", "data": "data/loan-1001.json"},
+    {"id": "send-loan-2", "action": "send", "by": "partner", "label": "Send loan file LN-1002", "contract": "loan-file", "data": "data/loan-1002.json"},
+    {"id": "bad-loan", "action": "send", "by": "partner", "label": "Send a loan file with an invalid PAN", "contract": "loan-file", "data": "data/loan-bad-pan.json", "refused": "borrower_pan"},
+    {"id": "send-repayments", "action": "send", "by": "bank", "label": "Send repayments received", "contract": "repayments", "data": "data/repayments.json"},
+    {"id": "reconcile", "action": "reconcile", "by": "partner", "label": "Reconcile with the partner's own collections", "received_in": "send-repayments", "list": "repayments", "mine": "data/partner-collections.json", "key": "reference", "compare": ["loan_id", "amount"], "mismatches": {"UTR-0003": "different amount", "UTR-0004": "not received"}},
+    {"id": "balance", "action": "ask", "by": "partner", "label": "Ask the outstanding balance on LN-1001", "contract": "balance", "data": "data/balance-request.json", "reply": {"loan_id": "LN-1001", "outstanding": 232000}},
+    {"id": "bad-balance", "action": "ask", "by": "partner", "label": "Ask for a balance without a loan number", "contract": "balance", "data": "data/balance-request-bad.json", "refused": "loan_id"},
+    {"id": "suspend", "action": "suspend", "party": "partner", "label": "The partner is suspended in the registry"},
+    {"id": "suspended-send", "action": "send", "by": "partner", "label": "The suspended partner tries to send a loan file", "contract": "loan-file", "data": "data/loan-1002.json", "refused": "Partner relationship is not active"},
+    {"id": "suspended-receive", "action": "send", "by": "bank", "label": "The bank tries to send to the suspended partner", "contract": "repayments", "data": "data/repayments.json", "refused": "SUSPENDED"},
+    {"id": "reinstate", "action": "reinstate", "label": "The partner is reinstated"},
+    {"id": "after", "action": "ask", "by": "partner", "label": "The partner can ask for a balance again", "contract": "balance", "data": "data/balance-request.json", "reply": {"loan_id": "LN-1001"}}
+  ]
+}
