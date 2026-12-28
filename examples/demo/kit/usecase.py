@@ -1,8 +1,9 @@
 """Loads a use case folder and runs its steps. Nothing here knows about any particular use case."""
+import base64
 import hashlib
 import json
+import re
 import uuid
-import base64
 
 from .node import DemoError, message, wait_until
 from .stack import DEMO_DIR
@@ -96,8 +97,11 @@ class UseCase:
 
     # --- steps ----------------------------------------------------------------------------------
     def run_step(self, step):
-        """Runs one step and returns what to show. Raises DemoError when the outcome is not the expected one."""
-        return getattr(self, "_step_" + step["action"])(step)
+        """Runs one step and returns what happened, for the command line and the screens to show.
+
+        Raises DemoError when the outcome is not the one the step expects.
+        """
+        return {"action": step["action"], **getattr(self, "_step_" + step["action"])(step)}
 
     def _call(self, step):
         c = self.contracts[step["contract"]]
@@ -105,23 +109,27 @@ class UseCase:
         return c, sender, receiver, self._app(sender, step["contract"]), self._app(receiver, step["contract"])
 
     @staticmethod
-    def _refused(step, why):
+    def _refused(step, why, result):
         expected = step["refused"]
         if expected.lower() not in why.lower():
             raise DemoError("Refused, but not for the expected reason '%s': %s" % (expected, why))
-        return ["Refused: " + why]
+        # "Peer Rejected" means the message left this node and the other one refused it.
+        by = result["to"] if "peer rejected" in why.lower() else result["from"]
+        return {**result, "refused": {"by": by, "reason": plain_reason(why), "detail": why}}
 
     def _step_send(self, step):
         c, sender, receiver, send_key, receive_key = self._call(step)
         record = self.load(step["data"])
+        result = {"from": c["sender"], "to": c["receiver"], "sent": record}
         status, body = sender.client(send_key, "initiate_transfer", contract_id=self.ids[step["contract"]],
                                      file_name="%s-%s.json" % (step["id"], uuid.uuid4().hex[:8]),
                                      file_data=base64.b64encode(json.dumps(self.wrap(record)).encode()).decode())
         if status >= 400:
             if "refused" in step:
-                return self._refused(step, message(body))
+                return self._refused(step, message(body), result)
             raise DemoError("Send failed (HTTP %s): %s" % (status, message(body)))
         transfer = body["transfer_id"]
+        result["transfer_id"] = transfer
 
         def finished():
             _, now = sender.client(send_key, "get_transfer_status", transfer_id=transfer)
@@ -130,7 +138,7 @@ class UseCase:
         outcome = wait_until(finished, "the transfer to finish")
         if outcome["status"] == "Failed":
             if "refused" in step:
-                return self._refused(step, str(outcome.get("error")))
+                return self._refused(step, str(outcome.get("error")), result)
             raise DemoError("Transfer failed: %s" % outcome.get("error"))
         if "refused" in step:
             raise DemoError("This record must be refused, but it was delivered")
@@ -152,16 +160,18 @@ class UseCase:
         if arrived != expected:
             raise DemoError("What arrived is not what was expected.\n  expected %s\n  arrived  %s" % (expected, arrived))
         self.arrived[step["id"]] = arrived
-        return ["Sent:    " + json.dumps(record), "Arrived: " + json.dumps(arrived)]
+        return {**result, "arrived": arrived, "anonymised": sorted(set(c.get("pii", {})) & set(record))}
 
     def _step_ask(self, step):
-        c, sender, _, send_key, _ = self._call(step)
+        c, sender, receiver, send_key, _ = self._call(step)
         record = self.load(step["data"])
+        result = {"from": c["sender"], "to": c["receiver"], "sent": record}
+        key = "demo-" + uuid.uuid4().hex
         status, body = sender.client(send_key, "execute_sync_request", contract_id=self.ids[step["contract"]],
-                                     request_payload=self.wrap(record), idempotency_key="demo-" + uuid.uuid4().hex)
+                                     request_payload=self.wrap(record), idempotency_key=key)
         if status != 200:
             if "refused" in step:
-                return self._refused(step, message(body))
+                return self._refused(step, message(body), result)
             raise DemoError("Request failed (HTTP %s): %s" % (status, message(body)))
         if "refused" in step:
             raise DemoError("This request must be refused, but it was answered")
@@ -169,14 +179,24 @@ class UseCase:
         wrong = {k: v for k, v in step["reply"].items() if reply.get(k) != v}
         if wrong:
             raise DemoError("Unexpected reply %s, expected %s" % (reply, step["reply"]))
-        return ["Asked:  " + json.dumps(record), "Answer: " + json.dumps(reply)]
+        # The request as the receiving node logged it.
+        log = receiver.admin("transfers", "list_sync_audit_logs")["data"]
+        entry = next((x for x in log if x.get("idempotency_key") == key), None)
+        if entry:
+            seen = entry["request_payload"]
+            seen = json.loads(seen) if isinstance(seen, str) else seen
+            result["arrived"] = seen.get("payload", seen)
+            result["trace_id"] = entry.get("trace_id")
+        return {**result, "reply": reply}
 
     def _step_reconcile(self, step):
         """Compares one party's own records with a list it received, field by field."""
         key = step["key"]
+        if step["received_in"] not in self.arrived:
+            raise DemoError("Run the step '%s' first" % step["received_in"])
         mine = {r[key]: r for r in self.load(step["mine"])}
         theirs = {r[key]: r for r in self.arrived[step["received_in"]][step["list"]]}
-        found = {}
+        found, rows = {}, []
         for k in sorted(set(mine) | set(theirs)):
             if k not in theirs:
                 found[k] = "not received"
@@ -186,19 +206,30 @@ class UseCase:
                 differs = [f for f in step["compare"] if mine[k].get(f) != theirs[k].get(f)]
                 if differs:
                     found[k] = "different " + ", ".join(differs)
+            rows.append({"key": k, "mine": mine.get(k), "theirs": theirs.get(k), "problem": found.get(k)})
         if found != step["mismatches"]:
             raise DemoError("Mismatches found %s, expected %s" % (found, step["mismatches"]))
-        matched = len(set(mine) & set(theirs) - set(found))
-        return ["%d records match" % matched] + ["Mismatch %s: %s" % item for item in found.items()]
+        return {"key": key, "compare": step["compare"], "rows": rows,
+                "matched": len(set(mine) & set(theirs) - set(found))}
 
     def _step_suspend(self, step):
         node = self.parties[step["party"]]
         self.stack.publish_registry(suspended=node.label)
-        return ["The registry now lists %s as SUSPENDED" % node.node_id]
+        name = self.spec.get("party_names", {}).get(step["party"], step["party"])
+        return {"note": "The registry now lists the %s (%s) as SUSPENDED" % (name.lower(), node.node_id),
+                "suspended": step["party"]}
 
     def _step_reinstate(self, step):
         self.stack.publish_registry()
-        return ["The registry lists both nodes as ACTIVE again"]
+        return {"note": "The registry lists both nodes as ACTIVE again"}
+
+
+def plain_reason(why):
+    """The reason without the wrapping: a refusing node may answer with an HTML error page."""
+    title = re.search(r"<title>\s*Error \d+ [A-Za-z ]+? - (.*?)\s*</title>", why)
+    if title:
+        return title.group(1)
+    return re.sub(r"^(Governance Error: )?(Contract Violation: )?", "", why).strip()
 
 
 def _anonymise(rule, value):

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partner demo</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1c2430; --soft:#5d6878; --line:#dde2e9; --accent:#1f5fbf;
+          --ok:#1d7a45; --okbg:#e8f5ee; --bad:#b3261e; --badbg:#fdecea; --mark:#fff0c2; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171c; --card:#1d2229; --ink:#e7eaf0; --soft:#9aa5b5; --line:#2e3540; --accent:#7fb0ff;
+            --ok:#6fd39b; --okbg:#16301f; --bad:#ff9a92; --badbg:#3a1d1b; --mark:#54461a; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,sans-serif; }
+  header, main { max-width:1100px; margin:0 auto; padding:16px 20px; }
+  h1 { font-size:22px; margin:0; } h2 { font-size:17px; margin:0 0 4px; } h3 { font-size:13px; margin:0 0 8px; }
+  p { margin:4px 0; } .soft { color:var(--soft); } a { color:var(--accent); }
+  nav { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  button { font:inherit; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:8px;
+           padding:6px 14px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:var(--card); font-weight:600; }
+  button[aria-current=true] { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  .banner { background:var(--badbg); color:var(--bad); border-radius:8px; padding:10px 14px; margin-bottom:12px; }
+  .step { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:12px; }
+  .step.waiting { opacity:.55; }
+  .top { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+  .tag { font-size:12px; font-weight:700; border-radius:20px; padding:2px 10px; white-space:nowrap; }
+  .tag.ok { background:var(--okbg); color:var(--ok); } .tag.bad { background:var(--badbg); color:var(--bad); }
+  .views { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+  @media (max-width:700px) { .views { grid-template-columns:1fr; } }
+  .view { border:1px solid var(--line); border-radius:8px; padding:12px; min-width:0; overflow-x:auto; }
+  .view.refused { background:var(--badbg); border-color:var(--bad); }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { text-align:left; padding:3px 8px 3px 0; vertical-align:top; }
+  th { color:var(--soft); font-weight:500; }
+  mark { background:var(--mark); color:inherit; border-radius:3px; padding:0 3px; }
+  tr.differs td { background:var(--mark); }
+  details { margin-top:8px; font-size:13px; } pre { white-space:pre-wrap; word-break:break-word; margin:4px 0; }
+  .foot { font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Partner demo</h1>
+  <p class="soft">Two organisations, each running its own node, exchange records directly. All data is made up.</p>
+  <nav id="tabs"></nav>
+</header>
+<main id="main"><p>Loading…</p></main>
+<script>
+"use strict";
+const key = location.hash.slice(1);
+let state = null, current = null, busy = false, error = null, showPassword = false;
+
+// All text from the server goes in as text, never as markup.
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs || {})) {
+    if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else if (value !== false && value != null) node.setAttribute(name, value);
+  }
+  node.append(...children.flat(Infinity).filter(c => c != null && c !== false));
+  return node;
+}
+
+async function call(path, body) {
+  if (busy) return;
+  busy = true; error = null; if (state) render();
+  try {
+    const res = await fetch(path, { method: body ? "POST" : "GET", headers: { "X-Demo-Key": key },
+                                    body: body ? JSON.stringify(body) : undefined });
+    const answer = await res.json();
+    error = answer.error;
+    if (answer.cases) state = answer;
+  } catch (e) { error = "The screens are not running: " + e.message; }
+  busy = false; render();
+}
+
+function label(c, field) { return c.labels[field] || field.replaceAll("_", " "); }
+
+// The node's refusal in business words. Anything not recognised is shown as it is; the detail is always available.
+function plain(c, parties, reason) {
+  const rules = [
+    [/\$\.payload\.(\w+): does not match the regex/, m => `${label(c, m[1])} is not in the agreed format.`],
+    [/required property '(\w+)' not found/, m => `${label(c, m[1])} is missing.`],
+    [/_SUSPENDED: Node (\S+) is SUSPENDED/, m => `The ${parties.find(p => p.node_id === m[1])?.name.toLowerCase() ?? m[1]} is suspended in the registry.`],
+    [/Partner relationship is not active/, () => "The sender is not an active partner."],
+  ];
+  for (const [pattern, say] of rules) { const m = reason.match(pattern); if (m) return say(m); }
+  return reason;
+}
+
+function value(c, v, marked, order) {
+  if (Array.isArray(v) && v.every(x => x && typeof x === "object")) {
+    const columns = [...new Set([...(order || []).flatMap(Object.keys), ...v.flatMap(Object.keys)])];
+    return el("table", {}, el("tr", {}, columns.map(k => el("th", {}, label(c, k)))),
+              v.map(row => el("tr", {}, columns.map(k => el("td", {}, String(row[k] ?? ""))))));
+  }
+  const text = v && typeof v === "object" ? JSON.stringify(v) : String(v);
+  return marked ? el("mark", { title: "Hidden by the sending node" }, text) : text;
+}
+
+// Fields are listed in the order of the record that was sent, so both sides line up.
+function record(c, data, order, marked = []) {
+  const fields = [...new Set([...Object.keys(order || data), ...Object.keys(data)])].filter(f => Object.hasOwn(data, f));
+  if (!fields.length) return el("p", { class: "soft" }, "(empty)");
+  return el("table", {}, fields.map(f => el("tr", {}, el("th", {}, label(c, f)),
+                                            el("td", {}, value(c, data[f], marked.includes(f), order?.[f])))));
+}
+
+function view(title, refused, ...children) {
+  return el("div", { class: "view" + (refused ? " refused" : "") }, el("h3", {}, title), children);
+}
+
+function exchange(c, r) {
+  const from = c.parties[r.from], to = c.parties[r.to];
+  const sent = view(`${from.name} ${r.action === "ask" ? "asked" : "sent"}`, false, record(c, r.sent));
+  let other;
+  if (r.refused) {
+    const who = c.parties[r.refused.by].name;
+    other = view(`Refused by the ${who.toLowerCase()}'s node`, true, el("p", {}, plain(c, Object.values(c.parties), r.refused.reason)),
+                 el("p", { class: "soft" }, `Nothing was accepted by the ${to.name.toLowerCase()}.`),
+                 el("details", {}, el("summary", {}, "Technical detail"), el("pre", {}, r.refused.detail)));
+  } else if (r.action === "ask") {
+    other = view(`${to.name} received and answered`, false,
+                 r.arrived ? record(c, r.arrived, r.sent) : null, el("h3", {}, "Answer"), record(c, r.reply, r.sent));
+  } else {
+    other = view(`${to.name} received`, false, record(c, r.arrived, r.sent, r.anonymised),
+                 r.anonymised.length ? el("p", { class: "soft foot" }, "Highlighted values were hidden before sending.") : null);
+  }
+  // The console lists records by the first eight characters of their id.
+  const id = r.transfer_id || r.trace_id;
+  const ref = id && id.slice(0, 8);
+  const where = r.transfer_id ? `Find this exchange as ${ref} in the ` : `Find this call on the Sync tab, trace ${ref}, in the `;
+  const link = party => el("a", { href: party.console + "/transfers.html", target: "_blank", rel: "noopener" },
+                           `${party.name} console`);
+  // A refused record is only on record where it was sent from.
+  return [el("div", { class: "views" }, sent, other),
+          ref && el("p", { class: "soft foot" }, where, link(from),
+                    r.refused ? null : [" or the ", link(to)], ".")];
+}
+
+function reconcile(c, step, r) {
+  const show = row => row ? r.compare.map(f => `${label(c, f)}: ${row[f]}`).join(", ") : "none";
+  const by = c.parties[step.by].name;
+  return el("div", { class: "views" }, el("div", { class: "view", style: "grid-column:1/-1" },
+    el("h3", {}, `${r.matched} records match`),
+    el("table", {}, el("tr", {}, [label(c, r.key), `${by}'s own records`, "Received", "Result"].map(t => el("th", {}, t))),
+       r.rows.map(row => el("tr", { class: row.problem ? "differs" : null },
+         [row.key, show(row.mine), show(row.theirs), row.problem || "matches"].map(t => el("td", {}, t)))))));
+}
+
+function card(c, step, index) {
+  const r = c.results[index], next = index === c.results.length;
+  const tag = r && el("span", { class: "tag " + (r.refused ? "bad" : "ok") }, r.refused ? "Refused, as it should be" : "Done");
+  const run = next && el("button", { class: "primary", disabled: busy || (state.suspended && state.suspended.case !== c.name),
+                                     onclick: () => call("/api/run", { case: c.name, step: index }) },
+                         busy ? "Working…" : step.label);
+  const who = step.by ? c.parties[step.by].name : "Registry operator";
+  return el("section", { class: "step" + (!r && !next ? " waiting" : "") },
+    el("div", { class: "top" },
+       el("div", {}, el("p", { class: "soft" }, `Step ${index + 1} · ${who}`), el("h2", {}, step.label),
+          step.note && el("p", { class: "soft" }, step.note)),
+       tag || run),
+    r && (r.sent ? exchange(c, r) : r.action === "reconcile" ? reconcile(c, step, r) : el("p", {}, r.note)));
+}
+
+function render() {
+  const main = document.getElementById("main");
+  if (!state) { main.replaceChildren(el("div", { class: "banner" }, error || "Loading…")); return; }
+  const c = state.cases.find(x => x.name === current) || state.cases[0];
+  current = c.name;
+  document.getElementById("tabs").replaceChildren(...state.cases.map(x =>
+    el("button", { "aria-current": String(x.name === c.name), onclick: () => { current = x.name; error = null; render(); } }, x.title)));
+  const held = state.suspended && state.cases.find(x => x.name === state.suspended.case);
+  main.replaceChildren(...[
+    el("p", {}, c.description),
+    el("p", { class: "soft foot" }, "Consoles: ",
+       Object.values(c.parties).map(p => [el("a", { href: p.console, target: "_blank", rel: "noopener" }, p.name), " · "]),
+       showPassword ? `sign in as ${state.sign_in.email} with ${state.sign_in.password}`
+                    : el("button", { onclick: () => { showPassword = true; render(); } }, "Show sign-in")),
+    held && el("div", { class: "banner" }, `The ${held.parties[state.suspended.party].name.toLowerCase()} is suspended in the registry.`),
+    ...c.steps.map((s, i) => card(c, s, i)),
+    error && el("div", { class: "banner", role: "alert" }, error),
+    el("button", { disabled: busy, onclick: () => call("/api/restart", { case: c.name }) }, "Start this use case again"),
+  ].filter(Boolean));
+}
+
+call("/api/state");
+</script>
+</body>
+</html>

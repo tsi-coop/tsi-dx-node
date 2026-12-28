@@ -6,23 +6,43 @@ Two nodes on this machine exchange synthetic data directly. Each use case is a f
 examples/demo/demo.py run       # from a fresh checkout; exits non-zero on any failure
 ```
 
+To see it step by step as each of the two parties, start the screens and open the address it prints:
+
+```bash
+examples/demo/demo.py screens
+```
+
 You need Docker with Compose, a JDK and Maven, `openssl` and Python 3 (standard library only). The first run builds the
 image `tsi-dx-node:demo` from your checkout.
 
 | Command | Does |
 |---|---|
 | `demo.py run [use case ...]` | Starts the nodes if needed and runs the use cases (default: all) |
+| `demo.py screens` | Starts the nodes with contracts ready and serves the screens until Ctrl+C |
 | `demo.py up` | Starts the nodes with contracts ready, to look around in the consoles |
 | `demo.py down` | Stops them and keeps their data |
 | `demo.py reset` | Stops them and deletes their data and generated secrets |
 
 `--no-build` reuses the built image. `DX_IMAGE` runs another image. `DX_DEMO_PORT_A` and `DX_DEMO_PORT_B` change the
-console ports (default 28082 and 28083, this machine only). The stack is the Compose project `dxdemo` and shares no
+console ports (default 28082 and 28083, this machine only), and
+`DX_DEMO_PORT_SCREENS` the screens' port (28090). The stack is the Compose project `dxdemo` and shares no
 name, network, volume or port with other stacks. Passwords are generated into `.state/state.json`; never commit it.
 
 | Use case | Between |
 |---|---|
 | [`loan-files`](loan-files/README.md) | Bank and lending partner |
+
+## The screens
+
+The screens use the same folders and code as the command line. Steps run in order; "Start this use case again" goes back
+to the first. They hold the nodes' credentials, so they listen on this machine only and need the key in the printed
+address. Never put them behind a tunnel or proxy. Don't use `run` while someone is using the screens: both change the
+same nodes.
+
+The consoles are linked as `localhost` (node A) and `127.0.0.1` (node B) so that you can be signed in to both. The
+console cannot be linked to a single record, so each step quotes the ID to look for.
+
+Walk through the screens before each partner session: `run` does not exercise the page.
 
 ## What the demo is, and is not
 
@@ -35,7 +55,7 @@ development key. There is no tunnel here: a run between two machines is a separa
 Create `examples/demo/<name>/` with a `usecase.json`, the schemas and data it names, a `responses.json` if it has a
 sync contract, and a README. `run` finds it by itself; no Java, database or other folder changes.
 
-`usecase.json` holds `title`, `description`, `purpose_code`, `parties` (name to node `a` or `b`; node A may call node B
+`usecase.json` holds `title`, `description`, `purpose_code`, the screens' `party_names` and `labels` (field to words), `parties` (name to node `a` or `b`; node A may call node B
 and be called by it), `contracts` and `steps`. Schemas describe the business record only.
 
 | Contract field | Meaning |
@@ -52,7 +72,7 @@ and be called by it), `contracts` and `steps`. Schemas describe the business rec
 | `reconcile` | `received_in`, `list`, `mine`, `key`, `compare`, `mismatches` | Exactly those mismatches are found |
 | `suspend`, `reinstate` | `party` (for `suspend`) | Both nodes load the new registry |
 
-Every step needs `id` and `label`; `send` and `ask` also name the acting party in `by`. `refused` is text the refusal
+A step's optional `note` is shown under it on the screens. Every step needs `id` and `label`; `send` and `ask` also name the acting party in `by`. `refused` is text the refusal
 must contain. A use case MUST show a bad record being refused.
 
 A use case that needs a new role, call rule or message check is a new protocol, not a use case.

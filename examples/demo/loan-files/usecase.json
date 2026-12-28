@@ -3,6 +3,13 @@
   "description": "A lending partner sends loan files to a bank, the bank returns the repayments it received, and the partner checks a balance.",
   "purpose_code": "LOAN_SERVICING",
   "parties": {"bank": "a", "partner": "b"},
+  "party_names": {"bank": "Bank", "partner": "Lending partner"},
+  "labels": {
+    "loan_id": "Loan number", "borrower_pan": "Borrower PAN", "borrower_phone": "Borrower phone", "product": "Product",
+    "principal": "Principal (INR)", "disbursed_on": "Disbursed on", "statement_date": "Statement date",
+    "repayments": "Repayments", "reference": "Bank reference", "amount": "Amount (INR)",
+    "outstanding": "Outstanding (INR)", "as_of": "As of"
+  },
   "contracts": [
     {"id": "loan-file", "name": "Loan file", "sender": "partner", "receiver": "bank", "lane": "async",
      "schema": "schemas/loan-file.json", "pii": {"borrower_pan": "MASK", "borrower_phone": "MASK"}},
@@ -12,17 +19,17 @@
      "schema": "schemas/balance-request.json", "response_schema": "schemas/balance-reply.json"}
   ],
   "steps": [
-    {"id": "send-loan-1", "action": "send", "by": "partner", "label": "Send loan file LN-1001", "contract": "loan-file", "data": "data/loan-1001.json"},
+    {"id": "send-loan-1", "action": "send", "by": "partner", "label": "Send loan file LN-1001", "contract": "loan-file", "data": "data/loan-1001.json", "note": "The partner's node masks the PAN and phone before anything leaves it. The bank never holds the full values."},
     {"id": "send-loan-2", "action": "send", "by": "partner", "label": "Send loan file LN-1002", "contract": "loan-file", "data": "data/loan-1002.json"},
-    {"id": "bad-loan", "action": "send", "by": "partner", "label": "Send a loan file with an invalid PAN", "contract": "loan-file", "data": "data/loan-bad-pan.json", "refused": "borrower_pan"},
-    {"id": "send-repayments", "action": "send", "by": "bank", "label": "Send repayments received", "contract": "repayments", "data": "data/repayments.json"},
-    {"id": "reconcile", "action": "reconcile", "by": "partner", "label": "Reconcile with the partner's own collections", "received_in": "send-repayments", "list": "repayments", "mine": "data/partner-collections.json", "key": "reference", "compare": ["loan_id", "amount"], "mismatches": {"UTR-0003": "different amount", "UTR-0004": "not received"}},
-    {"id": "balance", "action": "ask", "by": "partner", "label": "Ask the outstanding balance on LN-1001", "contract": "balance", "data": "data/balance-request.json", "reply": {"loan_id": "LN-1001", "outstanding": 232000}},
-    {"id": "bad-balance", "action": "ask", "by": "partner", "label": "Ask for a balance without a loan number", "contract": "balance", "data": "data/balance-request-bad.json", "refused": "loan_id"},
-    {"id": "suspend", "action": "suspend", "party": "partner", "label": "The partner is suspended in the registry"},
-    {"id": "suspended-send", "action": "send", "by": "partner", "label": "The suspended partner tries to send a loan file", "contract": "loan-file", "data": "data/loan-1002.json", "refused": "Partner relationship is not active"},
-    {"id": "suspended-receive", "action": "send", "by": "bank", "label": "The bank tries to send to the suspended partner", "contract": "repayments", "data": "data/repayments.json", "refused": "SUSPENDED"},
-    {"id": "reinstate", "action": "reinstate", "label": "The partner is reinstated"},
+    {"id": "bad-loan", "action": "send", "by": "partner", "label": "Send a loan file with an invalid PAN", "contract": "loan-file", "data": "data/loan-bad-pan.json", "refused": "borrower_pan", "note": "The record breaks the agreed format, so the partner's own node stops it. It never reaches the bank."},
+    {"id": "send-repayments", "action": "send", "by": "bank", "label": "Send repayments received", "contract": "repayments", "data": "data/repayments.json", "note": "The bank sends the repayments it received, under its own agreement with the partner."},
+    {"id": "reconcile", "action": "reconcile", "by": "partner", "label": "Reconcile with the partner's own collections", "received_in": "send-repayments", "list": "repayments", "mine": "data/partner-collections.json", "key": "reference", "compare": ["loan_id", "amount"], "mismatches": {"UTR-0003": "different amount", "UTR-0004": "not received"}, "note": "The comparison is done by the partner's application. The node only carried the records."},
+    {"id": "balance", "action": "ask", "by": "partner", "label": "Ask the outstanding balance on LN-1001", "contract": "balance", "data": "data/balance-request.json", "reply": {"loan_id": "LN-1001", "outstanding": 232000}, "note": "A question answered while the partner waits."},
+    {"id": "bad-balance", "action": "ask", "by": "partner", "label": "Ask for a balance without a loan number", "contract": "balance", "data": "data/balance-request-bad.json", "refused": "loan_id", "note": "A request without a loan number is stopped before it is sent."},
+    {"id": "suspend", "action": "suspend", "party": "partner", "label": "The partner is suspended in the registry", "note": "The registry operator suspends the partner. Neither node is restarted."},
+    {"id": "suspended-send", "action": "send", "by": "partner", "label": "The suspended partner tries to send a loan file", "contract": "loan-file", "data": "data/loan-1002.json", "refused": "Partner relationship is not active", "note": "The bank's node refuses a suspended partner."},
+    {"id": "suspended-receive", "action": "send", "by": "bank", "label": "The bank tries to send to the suspended partner", "contract": "repayments", "data": "data/repayments.json", "refused": "SUSPENDED", "note": "The bank cannot send to it either."},
+    {"id": "reinstate", "action": "reinstate", "label": "The partner is reinstated", "note": "The registry operator lifts the suspension."},
     {"id": "after", "action": "ask", "by": "partner", "label": "The partner can ask for a balance again", "contract": "balance", "data": "data/balance-request.json", "reply": {"loan_id": "LN-1001"}}
   ]
 }
