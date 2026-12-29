@@ -144,7 +144,7 @@ public class Node implements Action {
                         (String) input.get("storage_active_path"),
                         (String) input.get("storage_archive_path"),
                         (String) input.get("logging_level"),
-                        org.tsicoop.dxnode.role.NodeRoles.parse((String) input.get("node_role")).name()
+                        org.tsicoop.dxnode.protocol.Protocol.require().parseRole((String) input.get("node_role"))
                     );
                     OutputProcessor.send(res, HttpServletResponse.SC_OK, output);
                     break;

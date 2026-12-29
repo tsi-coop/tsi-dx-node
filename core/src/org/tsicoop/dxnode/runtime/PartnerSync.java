@@ -45,7 +45,7 @@ public final class PartnerSync {
                         "ON CONFLICT (node_id) DO UPDATE SET name = EXCLUDED.name, fqdn = EXCLUDED.fqdn, public_key_pem = EXCLUDED.public_key_pem, " +
                         "public_key_fingerprint = EXCLUDED.public_key_fingerprint, status = EXCLUDED.status, updated_at = NOW()")) {
                     ps.setString(1, n.nodeId);
-                    ps.setString(2, n.nodeId + " (" + n.role + ")");
+                    ps.setString(2, n.nodeId + " (" + n.roleNames() + ")");
                     ps.setString(3, n.fqdn);
                     ps.setString(4, pem);
                     ps.setString(5, fingerprint);

@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.devtools;
 
+import org.tsicoop.dxnode.dpdp.DpdpNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,9 +51,9 @@ class DevRegistryToolTest {
         RegistryClient c = new RegistryClient(TrustRoot.load(out.resolve("trust-root.json")), new FileSnapshotSource(out.resolve("registry.jws")), RegistryClient.Mode.TEST);
         assertTrue(c.refresh().accepted, c.events().get(0).detail);
         RegistryNode nodeA = c.requireRoutable("NODE-A");
-        assertEquals(RegistryNode.Role.DF, nodeA.role);
+        assertEquals(org.tsicoop.dxnode.role.Role.DF, DpdpNode.of(nodeA).role);
         assertEquals("node-a-server-1:8443", nodeA.fqdn);
-        assertEquals(RegistryNode.Role.DP, c.requireRoutable("NODE-B").role);
+        assertEquals(org.tsicoop.dxnode.role.Role.DP, DpdpNode.of(c.requireRoutable("NODE-B")).role);
         assertEquals(a.getPublic(), org.tsicoop.dxnode.artefact.Jwk.fromJwk(nodeA.transportPublicKey), "the registry lists the node's real key");
 
         // and a node started with these files reconciles: its peer becomes an Active partner
@@ -60,7 +61,7 @@ class DevRegistryToolTest {
             st.executeUpdate("INSERT INTO node_config (node_id, fqdn, network_port, storage_active_path, storage_archive_path, node_role) "
                     + "VALUES ('NODE-A', 'node-a-server-1', 8443, '/a', '/b', 'DF')");
         }
-        NodeRuntime rt = new NodeRuntime(c, ProfileSet.load(out.resolve("profile")), "NODE-A", RegistryNode.Role.DF);
+        NodeRuntime rt = new NodeRuntime(c, ProfileSet.load(out.resolve("profile")), "NODE-A", org.tsicoop.dxnode.role.Role.DF.name());
         rt.tick();
         assertNull(rt.lastProblem());
         try (Connection cn = TestDb.connection(); Statement st = cn.createStatement();

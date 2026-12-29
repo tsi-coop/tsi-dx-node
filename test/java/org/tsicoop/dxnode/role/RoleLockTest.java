@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.role;
 
+import org.tsicoop.dxnode.dpdp.DpdpNode;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -9,7 +10,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.tsicoop.dxnode.framework.NodeClock;
 import org.tsicoop.dxnode.registry.RegistryClient;
 import org.tsicoop.dxnode.registry.RegistryException;
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
 import org.tsicoop.dxnode.testsupport.MockRegistry;
 import org.tsicoop.dxnode.testsupport.MutableClock;
 
@@ -43,13 +43,13 @@ class RoleLockTest {
     private RegistryClient world() { return load(MockRegistry.w1(clock, dir).df("df-2", MockRegistry.CM_B)); }
 
     private static String codeOfSend(RegistryClient c, String local, Role cfg, String callee, boolean share) {
-        try { SendGuard.check(c, local, cfg, callee, share); return "ALLOWED"; }
+        try { SendGuard.check(c, local, cfg.name(), callee, share); return "ALLOWED"; }
         catch (RoleException e) { return e.code(); }
         catch (RegistryException e) { return e.standardCode(); }
     }
 
     private static String codeOfReceive(RegistryClient c, String local, String signer, Role claimed, boolean share) {
-        try { ReceiveGuard.check(c, local, signer, claimed, share); return "ALLOWED"; }
+        try { ReceiveGuard.check(c, local, signer, claimed == null ? null : claimed.name(), share); return "ALLOWED"; }
         catch (RoleException e) { return e.code(); }
         catch (RegistryException e) { return e.standardCode(); }
     }
@@ -164,7 +164,7 @@ class RoleLockTest {
         assertEquals(Role.DP, ReceiveGuardRole(c, "x-1"));
     }
 
-    private static Role ReceiveGuardRole(RegistryClient c, String nodeId) throws Exception { return c.requireRoutable(nodeId).role; }
+    private static Role ReceiveGuardRole(RegistryClient c, String nodeId) throws Exception { return DpdpNode.of(c.requireRoutable(nodeId)).role; }
 
     @Test
     void receive_fromASuspendedSigner_isRefused() throws Exception {

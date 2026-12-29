@@ -54,7 +54,7 @@ public final class ContractStore {
         Service s = k.service;
         ObjectNode meta = M.createObjectNode();
         meta.put("format", "json").put("system", true).put("profile_version", k.profileVersion).put("service", s.id)
-            .put("owner_role", s.ownerRole.name()).put("relationship", s.relationship.text).put("lane", s.lane.name().toLowerCase())
+            .put("owner_role", s.ownerRole).put("relationship", s.relationship.text()).put("lane", s.lane.name().toLowerCase())
             .put("ordering", s.ordering).put("idempotency_key", s.idempotencyKey);
         if (s.timeoutMs != null) meta.put("sync_timeout_ms", s.timeoutMs);
         if (s.responseSchema != null) meta.set("response_schema", s.responseSchema);

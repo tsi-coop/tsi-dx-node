@@ -1,7 +1,7 @@
 package org.tsicoop.dxnode.role;
 
 import org.tsicoop.dxnode.registry.RegistryNode;
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
+import org.tsicoop.dxnode.dpdp.DpdpNode;
 
 /**
  * Who may call whom (spec 5.1), decided from registry entries only. Roles and relationships are taken
@@ -21,25 +21,26 @@ public final class RolePolicy {
      *                  Share artefacts are not implemented in phase 1, so callers pass false and such calls are refused.
      */
     public static void requireMayCall(RegistryNode caller, RegistryNode callee, boolean liveShare) throws RoleException {
-        switch (caller.role) {
+        DpdpNode from = DpdpNode.of(caller), to = DpdpNode.of(callee);
+        switch (from.role) {
             case CM:
-                if (callee.role == Role.CM) return;
-                if (callee.role == Role.DF && caller.cmId.equals(callee.intermediaryCmId)) return;
+                if (to.role == Role.CM) return;
+                if (to.role == Role.DF && from.cmId.equals(to.intermediaryCmId)) return;
                 break;
             case DF:
-                if (callee.role == Role.CM && callee.cmId.equals(caller.intermediaryCmId)) return;
-                if (callee.role == Role.DP) return;      // any registered processor; the data contract, not a list, decides what it may receive
-                if (callee.role == Role.DF) {
+                if (to.role == Role.CM && to.cmId.equals(from.intermediaryCmId)) return;
+                if (to.role == Role.DP) return;      // any registered processor; the data contract, not a list, decides what it may receive
+                if (to.role == Role.DF) {
                     if (liveShare) return;
                     throw new RoleException(RoleException.SHARE_NOT_CONSENTED,
                             caller.nodeId + " may call another fiduciary only under a live share artefact.");
                 }
                 break;
             case DP:
-                if (callee.role == Role.DF && callee.declaredProcessors.contains(caller.nodeId)) return;
+                if (to.role == Role.DF && to.declaredProcessors.contains(caller.nodeId)) return;
                 break;
         }
         throw new RoleException(RoleException.ROLE_NOT_PERMITTED,
-                caller.role + " " + caller.nodeId + " may not call " + callee.role + " " + callee.nodeId + ".");
+                from.role + " " + caller.nodeId + " may not call " + to.role + " " + callee.nodeId + ".");
     }
 }

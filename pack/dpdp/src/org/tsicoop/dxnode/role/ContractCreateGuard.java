@@ -1,7 +1,6 @@
 package org.tsicoop.dxnode.role;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
 
 /**
  * Enforcement point 1: contract create. A data contract is authored by the node that receives the data,

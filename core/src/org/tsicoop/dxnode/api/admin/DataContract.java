@@ -19,8 +19,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.tsicoop.dxnode.registry.RegistryNode;
-import org.tsicoop.dxnode.role.NodeRoles;
+import org.tsicoop.dxnode.role.ConfiguredRole;
 import org.tsicoop.dxnode.role.RoleException;
 
 /**
@@ -248,8 +247,8 @@ public class DataContract implements Action {
     }
 
     /** This node's configured role. A node with no role is not initialised, so nothing is allowed. */
-    private static RegistryNode.Role requireLocalRole() throws Exception {
-        RegistryNode.Role r = NodeRoles.current();
+    private static String requireLocalRole() throws Exception {
+        String r = ConfiguredRole.current();
         if (r == null) throw new IllegalStateException("The node is not initialised, so it has no role.");
         return r;
     }

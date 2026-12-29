@@ -3,7 +3,6 @@ package org.tsicoop.dxnode.role;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
 import org.tsicoop.dxnode.testsupport.TestDb;
 
 import java.sql.Connection;

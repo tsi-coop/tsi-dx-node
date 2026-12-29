@@ -187,9 +187,9 @@ tsi-dx-node/
 
 Paths are under `src/org/tsicoop/dxnode/` as it was before the split; the sources are now in `core/src/` and `pack/dpdp/src/`.
 
-**Progress:** the three modules exist, and `core` reaches the protocol through `protocol/ProtocolPack`, which `app` installs (`InstallPack`). In `pack/dpdp`: the call policy, data-contract guards, message checks, the built-in service, `ChainVerifier` and `ErrorCodes`.
+**Progress:** the three modules exist, and `core` reaches the protocol through `protocol/ProtocolPack`, which `app` installs (`InstallPack`). In `pack/dpdp`: the call policy, data-contract guards, message checks, the built-in service, `ChainVerifier` and `ErrorCodes`. The registry split (section 7) is done: `core` holds a node's role names as a set and passes the protocol's own fields to the pack, which supplies `typ`, the extra fields and top-level lists, and rules 7 to 10. Roles, `NodeRoles` and `Relationship` are in the pack. The old and new verifier gave identical answers, message for message, on 5,285 signed test registries (valid, broken and doubly broken).
 
-Still in `core`: the role names (`RegistryNode.Role`, `role/NodeRoles`), `profile/Relationship`, the DPDP registry fields, and the protocol codes in the neutral exceptions. They move with the registry split (section 7). Tests are still in `test/java`, run by `app`, which installs the pack for them; acceptance item 3 needs `core`'s tests moved into `core`.
+Still in `core`: the protocol codes in the neutral exceptions (`RegistryException`: `ERR_UNKNOWN_CM`, `ERR_CM_SUSPENDED`, `ERR_CM_NOT_REGISTERED`; one `ERR_CM_NOT_REGISTERED` message in `DataContract`). Tests are still in `test/java`, run by `app`, which installs the pack for them; acceptance item 3 needs `core`'s tests moved into `core`.
 
 | Today | Destination | Note |
 |---|---|---|

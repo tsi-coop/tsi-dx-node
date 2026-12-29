@@ -2,37 +2,46 @@ package org.tsicoop.dxnode.registry;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-/** One participant node from a verified snapshot (spec 10.3). Immutable. */
+/**
+ * One participant node from a verified snapshot (spec 10.3). Immutable. It holds what every protocol needs; the roles are
+ * names the pack defines, and the pack's other fields are read through its own view of {@link #field} (NODE-033).
+ */
 public final class RegistryNode {
 
-    public enum Role { CM, DF, DP }
     public enum Status { ACTIVE, RETIRING, SUSPENDED, REVOKED, RETIRED }
 
     public final String nodeId;
-    public final Role role;
+    public final Set<String> roles;
     public final String fqdn;
     public final Status status;
     public final JsonNode transportPublicKey;
     public final JsonNode artefactJwks;
     public final List<String> profileVersions;
-    public final String cmId;                 // CM only
-    public final String domain;               // CM only
-    public final String intermediaryCmId;     // DF only
-    public final List<String> declaredProcessors;   // DF only, may be empty
-    public final String successorCmId;
     public final String jwksUri;
+    private final Map<String, JsonNode> fields;
 
-    RegistryNode(String nodeId, Role role, String fqdn, Status status, JsonNode transportPublicKey, JsonNode artefactJwks,
-                 List<String> profileVersions, String cmId, String domain, String intermediaryCmId,
-                 List<String> declaredProcessors, String successorCmId, String jwksUri) {
-        this.nodeId = nodeId; this.role = role; this.fqdn = fqdn; this.status = status;
-        this.transportPublicKey = transportPublicKey; this.artefactJwks = artefactJwks;
-        this.profileVersions = profileVersions; this.cmId = cmId; this.domain = domain;
-        this.intermediaryCmId = intermediaryCmId; this.declaredProcessors = declaredProcessors;
-        this.successorCmId = successorCmId; this.jwksUri = jwksUri;
+    RegistryNode(String nodeId, Set<String> roles, String fqdn, Status status, JsonNode transportPublicKey, JsonNode artefactJwks,
+                 List<String> profileVersions, String jwksUri, Map<String, JsonNode> fields) {
+        this.nodeId = nodeId; this.roles = Collections.unmodifiableSet(new LinkedHashSet<>(roles)); this.fqdn = fqdn;
+        this.status = status; this.transportPublicKey = transportPublicKey; this.artefactJwks = artefactJwks;
+        this.profileVersions = profileVersions; this.jwksUri = jwksUri; this.fields = new LinkedHashMap<>(fields);
     }
+
+    /** A protocol's own field as it was in the snapshot, or null when the entry does not have it. A copy. */
+    public JsonNode field(String name) {
+        JsonNode value = fields.get(name);
+        return value == null ? null : value.deepCopy();
+    }
+
+    /** The role names as text, for messages. */
+    public String roleNames() { return String.join(",", roles); }
 
     /** True when peers may route to this node: ACTIVE or RETIRING (CON-005, DIR-005). */
     public boolean routable() { return status == Status.ACTIVE || status == Status.RETIRING; }

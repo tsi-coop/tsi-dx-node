@@ -1,12 +1,11 @@
 package org.tsicoop.dxnode.profile;
 
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
+import org.tsicoop.dxnode.protocol.Protocol;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
-import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -20,15 +19,15 @@ import java.util.stream.Stream;
  */
 public final class ProfileSet {
 
-    private final Map<String, Map<Role, ProfilePack>> packs = new LinkedHashMap<>();
+    private final Map<String, Map<String, ProfilePack>> packs = new LinkedHashMap<>();
 
     public static ProfileSet load(Path dir) throws ProfileException {
         ProfileSet set = new ProfileSet();
         try (Stream<Path> versions = Files.list(dir)) {
             for (Path vdir : versions.filter(Files::isDirectory).sorted().collect(Collectors.toList())) {
                 String version = vdir.getFileName().toString();
-                for (Role r : Role.values()) {
-                    Path f = vdir.resolve(r.name() + ".json");
+                for (String r : Protocol.require().roles()) {
+                    Path f = vdir.resolve(r + ".json");
                     if (Files.exists(f)) set.add(ProfilePack.load(f, version, r));
                 }
             }
@@ -39,12 +38,12 @@ public final class ProfileSet {
     }
 
     public ProfileSet add(ProfilePack p) {
-        packs.computeIfAbsent(p.profileVersion, v -> new EnumMap<>(Role.class)).put(p.role, p);
+        packs.computeIfAbsent(p.profileVersion, v -> new LinkedHashMap<>()).put(p.role, p);
         return this;
     }
 
-    public ProfilePack pack(String version, Role role) {
-        Map<Role, ProfilePack> m = packs.get(version);
+    public ProfilePack pack(String version, String role) {
+        Map<String, ProfilePack> m = packs.get(version);
         return m == null ? null : m.get(role);
     }
 

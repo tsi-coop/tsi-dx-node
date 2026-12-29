@@ -1,19 +1,20 @@
 package org.tsicoop.dxnode.protocol;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import org.json.simple.JSONObject;
+import org.tsicoop.dxnode.profile.ProfileException;
+import org.tsicoop.dxnode.profile.RelationshipRule;
+import org.tsicoop.dxnode.registry.RegistryException;
 import org.tsicoop.dxnode.profile.Service;
 import org.tsicoop.dxnode.registry.RegistryNode;
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
 import org.tsicoop.dxnode.role.RoleException;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * What a protocol adds to the node. core asks; the pack answers. A pack cannot switch off a core signature, registry or
  * replay check (NODE-010): nothing here is consulted by those checks.
- *
- * Roles and relationship rules are still core types (RegistryNode.Role, profile.Relationship); they move behind this
- * interface with the registry split.
  */
 public interface ProtocolPack {
 
@@ -27,10 +28,10 @@ public interface ProtocolPack {
     // --- data contracts -------------------------------------------------------------------------
 
     /** Whether this node, in its role, may author a data contract. */
-    void checkDataContractCreate(Role local) throws RoleException;
+    void checkDataContractCreate(String localRole) throws RoleException;
 
     /** Whether this node, in its role, may host or accept an invitation to a data contract. */
-    void checkDataContractAccept(Role local) throws RoleException;
+    void checkDataContractAccept(String localRole) throws RoleException;
 
     /** Whether this registry entry may be invited to a data contract. */
     void checkDataContractInvitee(RegistryNode invitee) throws RoleException;
@@ -53,5 +54,38 @@ public interface ProtocolPack {
     // --- built-in services ----------------------------------------------------------------------
 
     /** The services every node of this protocol hosts in the given role, without a profile. */
-    List<Service> builtInServices(Role owner);
+    List<Service> builtInServices(String ownerRole);
+
+    // --- roles and relationship rules -----------------------------------------------------------
+
+    /** The protocol's role names, in a fixed order. */
+    List<String> roles();
+
+    /** A role given at initialisation or held in the database.
+     *  @throws IllegalArgumentException when it is missing or not one of the roles */
+    String parseRole(String value);
+
+    /** The rule a profile names by this text. */
+    RelationshipRule relationship(String text) throws ProfileException;
+
+    // --- registry (NODE-031) --------------------------------------------------------------------
+    // core has already checked the signature when these are asked, and checks the common fields itself.
+
+    /** The JWS "typ" of this protocol's snapshots. */
+    String registryType();
+
+    /** The node fields this protocol adds. Any field neither here nor common refuses the snapshot. */
+    Set<String> registryNodeFields();
+
+    /** The top-level lists this protocol adds beside "nodes". Each must be present. */
+    List<String> registryLists();
+
+    /** The roles one entry lists, at least one. */
+    Set<String> registryRoles(JsonNode node) throws RegistryException;
+
+    /** The rules one entry's own fields must meet. */
+    void checkRegistryNode(RegistryNode node, JsonNode raw) throws RegistryException;
+
+    /** The rules across entries, after node ids are known to be unique. */
+    void checkRegistryNodes(List<RegistryNode> nodes, JsonNode payload) throws RegistryException;
 }

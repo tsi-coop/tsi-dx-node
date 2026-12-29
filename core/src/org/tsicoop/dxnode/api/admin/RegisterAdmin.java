@@ -79,7 +79,7 @@ public class RegisterAdmin implements Action {
             // The role (CM, DF or DP) is chosen here, once, and never changes. There is no default.
             String nodeRole;
             try {
-                nodeRole = org.tsicoop.dxnode.role.NodeRoles.parse((String) input.get("node_role")).name();
+                nodeRole = org.tsicoop.dxnode.protocol.Protocol.require().parseRole((String) input.get("node_role"));
             } catch (IllegalArgumentException e) {
                 OutputProcessor.errorResponse(res, HttpServletResponse.SC_BAD_REQUEST, "Bad Request", e.getMessage(), req.getRequestURI());
                 return;

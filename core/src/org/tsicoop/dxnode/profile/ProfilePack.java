@@ -2,7 +2,7 @@ package org.tsicoop.dxnode.profile;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
+import org.tsicoop.dxnode.protocol.Protocol;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,16 +36,16 @@ public final class ProfilePack {
     private static final Set<String> TOP_FIELDS = Set.of("profile_version", "role", "services");
 
     public final String profileVersion;
-    public final Role role;
+    public final String role;
     private final List<Service> services;
 
-    private ProfilePack(String version, Role role, List<Service> services) {
+    private ProfilePack(String version, String role, List<Service> services) {
         this.profileVersion = version; this.role = role; this.services = Collections.unmodifiableList(services);
     }
 
     public List<Service> services() { return services; }
 
-    public static ProfilePack load(Path file, String expectedVersion, Role expectedRole) throws ProfileException {
+    public static ProfilePack load(Path file, String expectedVersion, String expectedRole) throws ProfileException {
         try {
             return parse(new String(Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8), expectedVersion, expectedRole);
         } catch (IOException e) {
@@ -53,15 +53,15 @@ public final class ProfilePack {
         }
     }
 
-    public static ProfilePack parse(String json, String expectedVersion, Role expectedRole) throws ProfileException {
+    public static ProfilePack parse(String json, String expectedVersion, String expectedRole) throws ProfileException {
         JsonNode root;
         try { root = M.readTree(json); } catch (IOException e) { throw new ProfileException("Profile is not JSON: " + e.getMessage()); }
         if (root == null || !root.isObject()) throw new ProfileException("Profile must be a JSON object.");
         unknown(root, TOP_FIELDS, "profile");
         String version = text(root, "profile_version");
-        Role role = role(text(root, "role"));
+        String role = role(text(root, "role"));
         if (expectedVersion != null && !expectedVersion.equals(version)) throw new ProfileException("profile_version " + version + " does not match its folder " + expectedVersion + ".");
-        if (expectedRole != null && expectedRole != role) throw new ProfileException("role " + role + " does not match its file " + expectedRole + ".");
+        if (expectedRole != null && !expectedRole.equals(role)) throw new ProfileException("role " + role + " does not match its file " + expectedRole + ".");
         if (!root.path("services").isArray()) throw new ProfileException("services must be an array.");
 
         List<Service> out = new ArrayList<>();
@@ -70,10 +70,10 @@ public final class ProfilePack {
             unknown(s, SERVICE_FIELDS, "service");
             String id = text(s, "id");
             if (!ids.add(id)) throw new ProfileException("Duplicate service id " + id + ".");
-            Relationship rel = Relationship.parse(text(s, "relationship"));
-            if (rel.ownerRole != role) throw new ProfileException(id + ": rule '" + rel.text + "' is for services owned by " + rel.ownerRole + ", not " + role + ".");
-            if (!s.path("caller_roles").isArray() || s.get("caller_roles").size() != 1 || role(s.get("caller_roles").get(0).asText()) != rel.callerRole) {
-                throw new ProfileException(id + ": caller_roles must be exactly [" + rel.callerRole + "] for rule '" + rel.text + "'.");
+            RelationshipRule rel = Protocol.require().relationship(text(s, "relationship"));
+            if (!rel.ownerRole().equals(role)) throw new ProfileException(id + ": rule '" + rel.text() + "' is for services owned by " + rel.ownerRole() + ", not " + role + ".");
+            if (!s.path("caller_roles").isArray() || s.get("caller_roles").size() != 1 || !role(s.get("caller_roles").get(0).asText()).equals(rel.callerRole())) {
+                throw new ProfileException(id + ": caller_roles must be exactly [" + rel.callerRole() + "] for rule '" + rel.text() + "'.");
             }
             Service.Lane lane;
             switch (text(s, "lane")) {
@@ -105,7 +105,7 @@ public final class ProfilePack {
                     throw new ProfileException(id + ": " + e.getMessage());
                 }
             }
-            out.add(new Service(id, role, rel.callerRole, rel, lane, s.get("request_schema"), resp, timeout, retry,
+            out.add(new Service(id, role, rel.callerRole(), rel, lane, s.get("request_schema"), resp, timeout, retry,
                     text(s, "ordering"), text(s, "idempotency_key")));
         }
         return new ProfilePack(version, role, out);
@@ -130,7 +130,8 @@ public final class ProfilePack {
         return n.get(f).asText();
     }
 
-    private static Role role(String v) throws ProfileException {
-        try { return Role.valueOf(v); } catch (IllegalArgumentException e) { throw new ProfileException("Unknown role " + v + "."); }
+    private static String role(String v) throws ProfileException {
+        if (!Protocol.require().roles().contains(v)) throw new ProfileException("Unknown role " + v + ".");
+        return v;
     }
 }

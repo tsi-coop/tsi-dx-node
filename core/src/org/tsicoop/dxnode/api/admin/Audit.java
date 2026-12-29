@@ -48,7 +48,7 @@ public class Audit implements Action {
                     try {
                         org.tsicoop.dxnode.runtime.NodeRuntime rt = org.tsicoop.dxnode.runtime.RuntimeHolder.require();
                         mode = rt.client().mode() == org.tsicoop.dxnode.registry.RegistryClient.Mode.TEST ? "test" : "production";
-                        role = rt.role().name();
+                        role = rt.role();
                     } catch (Exception noRegistry) { /* a node with no registry still exports; mode says unknown */ }
                     java.time.Instant from, to;
                     try {

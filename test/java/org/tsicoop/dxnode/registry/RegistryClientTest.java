@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.registry;
 
+import org.tsicoop.dxnode.dpdp.DpdpNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,9 +56,9 @@ class RegistryClientTest {
         RegistryClient c = loaded(w1());
         assertEquals(4, c.snapshot().nodes().size());
         RegistryNode df = c.requireRoutable("df-1");
-        assertEquals(RegistryNode.Role.DF, df.role);
-        assertEquals(MockRegistry.CM_B, df.intermediaryCmId);
-        assertEquals("dp-1", df.declaredProcessors.get(0));
+        assertEquals(org.tsicoop.dxnode.role.Role.DF, DpdpNode.of(df).role);
+        assertEquals(MockRegistry.CM_B, DpdpNode.of(df).intermediaryCmId);
+        assertEquals("dp-1", DpdpNode.of(df).declaredProcessors.get(0));
         assertEquals("EC", df.transportPublicKey.get("kty").asText());
         assertEquals("test-df-1-1", df.artefactJwks.get("keys").get(0).get("kid").asText());
         assertEquals("1", df.profileVersions.get(0));
@@ -417,6 +418,6 @@ class RegistryClientTest {
         RegistryClient w3 = loaded(MockRegistry.w3(clock, dir));
         assertEquals("ERR_CM_NOT_REGISTERED", refused(w3, "cm-a").standardCode());
         RegistryClient w5 = loaded(MockRegistry.w5(clock, dir));
-        assertEquals(RegistryNode.Role.DP, w5.requireRoutable("x-1").role, "the registry role is DP whatever a client claims");
+        assertEquals(org.tsicoop.dxnode.role.Role.DP, DpdpNode.of(w5.requireRoutable("x-1")).role, "the registry role is DP whatever a client claims");
     }
 }

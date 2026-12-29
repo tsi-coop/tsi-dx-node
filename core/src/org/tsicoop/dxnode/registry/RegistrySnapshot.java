@@ -24,10 +24,4 @@ public final class RegistrySnapshot {
     public RegistryNode node(String nodeId) { return byNodeId.get(nodeId); }
 
     public List<RegistryNode> nodes() { return Collections.unmodifiableList(new java.util.ArrayList<>(byNodeId.values())); }
-
-    /** The CM node with this cm_id, or null. */
-    public RegistryNode cmByCmId(String cmId) {
-        for (RegistryNode n : byNodeId.values()) if (n.role == RegistryNode.Role.CM && cmId.equals(n.cmId)) return n;
-        return null;
-    }
 }

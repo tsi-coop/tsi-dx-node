@@ -250,7 +250,7 @@ class ReconcileTest {
 
         // The profile file for version 1 is edited in place: the stored contract must not follow it.
         ProfileSet edited = new ProfileSet();
-        edited.add(ProfilePack.parse(TestProfiles.cmPack("1").replace("purpose_code", "purpose_code_changed"), "1", RegistryNode.Role.CM));
+        edited.add(ProfilePack.parse(TestProfiles.cmPack("1").replace("purpose_code", "purpose_code_changed"), "1", org.tsicoop.dxnode.role.Role.CM.name()));
         ContractStore.apply(planFor(snapshot(MockRegistry.w1(clock, dir)), "cm-a", edited));
         assertEquals(schemaBefore, scalar("SELECT schema_definition::text FROM data_contracts WHERE contract_id = '" + v1 + "'"), "terms frozen");
 

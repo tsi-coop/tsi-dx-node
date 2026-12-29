@@ -3,7 +3,7 @@ package org.tsicoop.dxnode.testsupport;
 import org.tsicoop.dxnode.profile.ProfileException;
 import org.tsicoop.dxnode.profile.ProfilePack;
 import org.tsicoop.dxnode.profile.ProfileSet;
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
+import org.tsicoop.dxnode.role.Role;
 
 /**
  * A test profile covering all five relationship rules. It is not the author's profile: the real one is supplied
@@ -51,7 +51,7 @@ public final class TestProfiles {
         try {
             ProfileSet s = new ProfileSet();
             for (String v : versions) {
-                s.add(ProfilePack.parse(cmPack(v), v, Role.CM)).add(ProfilePack.parse(dfPack(v), v, Role.DF)).add(ProfilePack.parse(dpPack(v), v, Role.DP));
+                s.add(ProfilePack.parse(cmPack(v), v, Role.CM.name())).add(ProfilePack.parse(dfPack(v), v, Role.DF.name())).add(ProfilePack.parse(dpPack(v), v, Role.DP.name()));
             }
             return s;
         } catch (ProfileException e) { throw new IllegalStateException(e); }

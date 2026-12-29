@@ -19,17 +19,17 @@ public final class NodeRuntime {
     private final RegistryClient client;
     private final ProfileSet profiles;
     private final String localNodeId;
-    private final RegistryNode.Role configuredRole;
+    private final String configuredRole;
     private long reconciledSeq = -1;
     private volatile String lastProblem;
 
-    public NodeRuntime(RegistryClient client, ProfileSet profiles, String localNodeId, RegistryNode.Role configuredRole) {
+    public NodeRuntime(RegistryClient client, ProfileSet profiles, String localNodeId, String configuredRole) {
         this.client = client; this.profiles = profiles; this.localNodeId = localNodeId; this.configuredRole = configuredRole;
     }
 
     public RegistryClient client() { return client; }
     public String localNodeId() { return localNodeId; }
-    public RegistryNode.Role role() { return configuredRole; }
+    public String role() { return configuredRole; }
 
     /** The last reason the node could not reconcile, or null. Shown in the console and the audit stream (C12). */
     public String lastProblem() { return lastProblem; }
@@ -51,7 +51,7 @@ public final class NodeRuntime {
     public synchronized java.util.Map<String, Object> status() {
         java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
         m.put("node_id", localNodeId);
-        m.put("node_role", configuredRole.name());
+        m.put("node_role", configuredRole);
         m.put("mode", client.mode() == RegistryClient.Mode.TEST ? "test" : "production");   // the console shows a banner in test mode
         try {
             RegistrySnapshot s = client.snapshot();
@@ -93,8 +93,8 @@ public final class NodeRuntime {
     private void reconcile(RegistrySnapshot s) throws Exception {
         RegistryNode me = s.node(localNodeId);
         if (me == null) throw new IllegalStateException("This node (" + localNodeId + ") is not in the registry.");
-        if (me.role != configuredRole) {
-            throw new IllegalStateException("This node is initialised as " + configuredRole + " but the registry lists it as " + me.role + ".");
+        if (!me.roles.contains(configuredRole)) {
+            throw new IllegalStateException("This node is initialised as " + configuredRole + " but the registry lists it as " + me.roleNames() + ".");
         }
         ContractStore.apply(ProfileReconciler.plan(me, s, profiles));
         PartnerSync.apply(s, localNodeId);

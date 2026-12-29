@@ -6,8 +6,6 @@ import org.tsicoop.dxnode.artefact.KeyResolver;
 import org.tsicoop.dxnode.profile.ProfileSet;
 import org.tsicoop.dxnode.registry.FileSnapshotSource;
 import org.tsicoop.dxnode.registry.RegistryClient;
-import org.tsicoop.dxnode.registry.RegistryNode;
-import org.tsicoop.dxnode.role.NodeRoles;
 import org.tsicoop.dxnode.framework.PoolDB;
 
 import java.sql.Connection;
@@ -71,7 +69,7 @@ public class RuntimeStarter implements ServletContextListener {
                 String[] id = nodeIdAndRole();
                 if (id == null) return;                       // not initialised yet
                 RegistryClient client = new RegistryClient(trustRoot, new FileSnapshotSource(config.registryFile), config.mode);
-                runtime = new NodeRuntime(client, profiles, id[0], RegistryNode.Role.valueOf(id[1]));
+                runtime = new NodeRuntime(client, profiles, id[0], id[1]);
                 RuntimeHolder.install(runtime, config.peerScheme);
             }
             runtime.tick();
@@ -87,7 +85,7 @@ public class RuntimeStarter implements ServletContextListener {
             c = pool.getConnection();
             ps = c.prepareStatement("SELECT node_id, node_role FROM node_config LIMIT 1");
             rs = ps.executeQuery();
-            return rs.next() ? new String[]{rs.getString(1), NodeRoles.parse(rs.getString(2)).name()} : null;
+            return rs.next() ? new String[]{rs.getString(1), org.tsicoop.dxnode.protocol.Protocol.require().parseRole(rs.getString(2))} : null;
         } finally { pool.cleanup(rs, ps, c); }
     }
 

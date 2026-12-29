@@ -1,7 +1,6 @@
 package org.tsicoop.dxnode.profile;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
 
 /** One service a role hosts, as the profile defines it (spec 5.3). Immutable. */
 public final class Service {
@@ -9,9 +8,9 @@ public final class Service {
     public enum Lane { SYNC, ASYNC }
 
     public final String id;
-    public final Role ownerRole;
-    public final Role callerRole;
-    public final Relationship relationship;
+    public final String ownerRole;
+    public final String callerRole;
+    public final RelationshipRule relationship;
     public final Lane lane;
     public final JsonNode requestSchema;
     public final JsonNode responseSchema;     // sync only
@@ -20,7 +19,7 @@ public final class Service {
     public final String ordering;
     public final String idempotencyKey;
 
-    public Service(String id, Role ownerRole, Role callerRole, Relationship relationship, Lane lane, JsonNode requestSchema,
+    public Service(String id, String ownerRole, String callerRole, RelationshipRule relationship, Lane lane, JsonNode requestSchema,
             JsonNode responseSchema, Integer timeoutMs, JsonNode retry, String ordering, String idempotencyKey) {
         this.id = id; this.ownerRole = ownerRole; this.callerRole = callerRole; this.relationship = relationship; this.lane = lane;
         this.requestSchema = requestSchema; this.responseSchema = responseSchema; this.timeoutMs = timeoutMs; this.retry = retry;

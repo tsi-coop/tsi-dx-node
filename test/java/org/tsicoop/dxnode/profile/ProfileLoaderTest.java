@@ -2,7 +2,7 @@ package org.tsicoop.dxnode.profile;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
+import org.tsicoop.dxnode.role.Role;
 import org.tsicoop.dxnode.testsupport.TestProfiles;
 
 import java.nio.file.Files;
@@ -17,14 +17,14 @@ class ProfileLoaderTest {
     @TempDir Path dir;
 
     private static void refused(String json, String reasonContains) {
-        ProfileException e = assertThrows(ProfileException.class, () -> ProfilePack.parse(json, "1", Role.CM));
+        ProfileException e = assertThrows(ProfileException.class, () -> ProfilePack.parse(json, "1", Role.CM.name()));
         assertTrue(e.getMessage().contains(reasonContains), e.getMessage());
     }
 
     /** UT-PRO-01 */
     @Test
     void profile_validPack_loads() throws Exception {
-        ProfilePack p = ProfilePack.parse(TestProfiles.cmPack("1"), "1", Role.CM);
+        ProfilePack p = ProfilePack.parse(TestProfiles.cmPack("1"), "1", Role.CM.name());
         assertEquals(2, p.services().size());
         Service s = p.services().get(0);
         assertEquals("relay.consent.decision", s.id);
@@ -38,7 +38,7 @@ class ProfileLoaderTest {
     /** Ordering is NONE only: the loader refuses PER_PARTNER and anything else until the node can enforce an order. */
     @Test
     void profile_ordering_isNoneOnly() throws Exception {
-        ProfilePack.parse(TestProfiles.cmPack("1"), "1", Role.CM);
+        ProfilePack.parse(TestProfiles.cmPack("1"), "1", Role.CM.name());
         for (String bad : new String[] {"PER_PARTNER", "STRICT"})
             refused(TestProfiles.cmPack("1").replace("\"ordering\":\"NONE\"", "\"ordering\":\"" + bad + "\""), "ordering must be one of");
     }
@@ -47,7 +47,7 @@ class ProfileLoaderTest {
     @Test
     void profile_idempotencyKey_isAClosedSet() throws Exception {
         for (String ok : new String[] {"request_id", "erasure_request_id", "artefact_digest"})
-            ProfilePack.parse(TestProfiles.cmPack("1").replace("\"idempotency_key\":\"request_id\"", "\"idempotency_key\":\"" + ok + "\""), "1", Role.CM);
+            ProfilePack.parse(TestProfiles.cmPack("1").replace("\"idempotency_key\":\"request_id\"", "\"idempotency_key\":\"" + ok + "\""), "1", Role.CM.name());
         refused(TestProfiles.cmPack("1").replace("\"idempotency_key\":\"request_id\"", "\"idempotency_key\":\"\""), "idempotency_key");
         for (String bad : new String[] {"message_id", "body.request_id"})
             refused(TestProfiles.cmPack("1").replace("\"idempotency_key\":\"request_id\"", "\"idempotency_key\":\"" + bad + "\""), "idempotency_key must be one of");
@@ -87,8 +87,8 @@ class ProfileLoaderTest {
 
     @Test
     void profile_versionOrRoleThatDisagreesWithItsPath_isRefused() {
-        assertThrows(ProfileException.class, () -> ProfilePack.parse(TestProfiles.cmPack("2"), "1", Role.CM));
-        assertThrows(ProfileException.class, () -> ProfilePack.parse(TestProfiles.cmPack("1"), "1", Role.DF));
+        assertThrows(ProfileException.class, () -> ProfilePack.parse(TestProfiles.cmPack("2"), "1", Role.CM.name()));
+        assertThrows(ProfileException.class, () -> ProfilePack.parse(TestProfiles.cmPack("1"), "1", Role.DF.name()));
     }
 
     @Test
@@ -98,8 +98,8 @@ class ProfileLoaderTest {
         Files.writeString(v1.resolve("DF.json"), TestProfiles.dfPack("1"));
         ProfileSet s = ProfileSet.load(dir);
         assertEquals(java.util.Set.of("1"), s.versions());
-        assertNotNull(s.pack("1", Role.CM));
-        assertNull(s.pack("1", Role.DP));
+        assertNotNull(s.pack("1", Role.CM.name()));
+        assertNull(s.pack("1", Role.DP.name()));
         Files.writeString(v1.resolve("DP.json"), TestProfiles.dpPack("2"));   // content says version 2, folder says 1
         assertThrows(ProfileException.class, () -> ProfileSet.load(dir), "one bad pack refuses the whole set");
     }

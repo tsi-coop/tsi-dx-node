@@ -9,7 +9,7 @@ import org.tsicoop.dxnode.artefact.ArtefactException;
 import org.tsicoop.dxnode.framework.NodeClock;
 import org.tsicoop.dxnode.registry.RegistryClient;
 import org.tsicoop.dxnode.registry.RegistryException;
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
+import org.tsicoop.dxnode.role.Role;
 import org.tsicoop.dxnode.role.RoleException;
 import org.tsicoop.dxnode.testsupport.MockRegistry;
 import org.tsicoop.dxnode.testsupport.MutableClock;
@@ -53,7 +53,7 @@ class NodeRuntimeTest {
     }
 
     private NodeRuntime runtimeFor(MockRegistry reg, String nodeId, Role role) {
-        return new NodeRuntime(reg.client(RegistryClient.Mode.TEST), TestProfiles.set("1"), nodeId, role);
+        return new NodeRuntime(reg.client(RegistryClient.Mode.TEST), TestProfiles.set("1"), nodeId, role.name());
     }
 
     @Test

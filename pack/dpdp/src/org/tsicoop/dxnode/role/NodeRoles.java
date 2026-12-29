@@ -1,13 +1,6 @@
 package org.tsicoop.dxnode.role;
 
-import org.tsicoop.dxnode.framework.PoolDB;
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
-
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-
-/** The node's own role: parsed at initialisation, read from {@code node_config}, never changed (db/06_node_role.sql). */
+/** The node's own role: parsed at initialisation, read from {@code node_config}, never changed. */
 public final class NodeRoles {
 
     private NodeRoles() {}
@@ -25,12 +18,7 @@ public final class NodeRoles {
 
     /** This node's configured role, or null when the node is not initialised yet. */
     public static Role current() throws Exception {
-        PoolDB pool = new PoolDB(); Connection c = null; PreparedStatement ps = null; ResultSet rs = null;
-        try {
-            c = pool.getConnection();
-            ps = c.prepareStatement("SELECT node_role FROM node_config LIMIT 1");
-            rs = ps.executeQuery();
-            return rs.next() ? parse(rs.getString(1)) : null;
-        } finally { pool.cleanup(rs, ps, c); }
+        String configured = ConfiguredRole.current();
+        return configured == null ? null : Role.valueOf(configured);
     }
 }

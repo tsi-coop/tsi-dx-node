@@ -2,7 +2,6 @@ package org.tsicoop.dxnode.profile;
 
 import org.tsicoop.dxnode.protocol.Protocol;
 import org.tsicoop.dxnode.registry.RegistryNode;
-import org.tsicoop.dxnode.registry.RegistryNode.Role;
 import org.tsicoop.dxnode.registry.RegistrySnapshot;
 
 import java.util.ArrayList;
@@ -32,13 +31,13 @@ public final class ProfileReconciler {
         ReconcilePlan plan = new ReconcilePlan();
 
         // The protocol's built-in services: every node owns its own, and may use another's when the rule lets it.
-        for (Service builtIn : Protocol.require().builtInServices(local.role)) {
+        for (Service builtIn : builtIns(local)) {
             ReconcilePlan.Contract mine = new ReconcilePlan.Contract(
                     ContractIds.forService(BUILTIN_VERSION, builtIn.id, local.nodeId), BUILTIN_VERSION, builtIn, local.nodeId, true);
             for (RegistryNode other : snapshot.nodes()) {
                 if (other.nodeId.equals(local.nodeId)) continue;
                 if (builtIn.relationship.holds(local, other)) mine.participants.add(new ReconcilePlan.Participant(other.nodeId, other.routable() && local.routable()));
-                for (Service hosted : Protocol.require().builtInServices(other.role)) {
+                for (Service hosted : builtIns(other)) {
                     if (!hosted.id.equals(builtIn.id) || !hosted.relationship.holds(other, local)) continue;
                     ReconcilePlan.Contract theirs = new ReconcilePlan.Contract(
                             ContractIds.forService(BUILTIN_VERSION, hosted.id, other.nodeId), BUILTIN_VERSION, hosted, other.nodeId, false);
@@ -52,13 +51,14 @@ public final class ProfileReconciler {
             if (!profiles.versions().contains(version)) continue;
 
             // 1 and 2: services this node owns
-            ProfilePack own = profiles.pack(version, local.role);
-            if (own != null) {
+            for (String localRole : local.roles) {
+                ProfilePack own = profiles.pack(version, localRole);
+                if (own == null) continue;
                 for (Service svc : own.services()) {
                     ReconcilePlan.Contract c = new ReconcilePlan.Contract(
                             ContractIds.forService(version, svc.id, local.nodeId), version, svc, local.nodeId, true);
                     for (RegistryNode caller : snapshot.nodes()) {
-                        if (caller.nodeId.equals(local.nodeId) || caller.role != svc.callerRole) continue;
+                        if (caller.nodeId.equals(local.nodeId) || !caller.roles.contains(svc.callerRole)) continue;
                         if (!svc.relationship.holds(local, caller)) continue;
                         c.participants.add(new ReconcilePlan.Participant(caller.nodeId,
                                 caller.routable() && caller.profileVersions.contains(version) && local.routable()));
@@ -68,13 +68,13 @@ public final class ProfileReconciler {
             }
 
             // 3: partners' services this node may call
-            for (Role ownerRole : Role.values()) {
+            for (String ownerRole : Protocol.require().roles()) {
                 ProfilePack pack = profiles.pack(version, ownerRole);
                 if (pack == null) continue;
                 for (Service svc : pack.services()) {
-                    if (svc.callerRole != local.role) continue;
+                    if (!local.roles.contains(svc.callerRole)) continue;
                     for (RegistryNode owner : snapshot.nodes()) {
-                        if (owner.nodeId.equals(local.nodeId) || owner.role != ownerRole || !owner.profileVersions.contains(version)) continue;
+                        if (owner.nodeId.equals(local.nodeId) || !owner.roles.contains(ownerRole) || !owner.profileVersions.contains(version)) continue;
                         if (!svc.relationship.holds(owner, local)) continue;
                         ReconcilePlan.Contract c = new ReconcilePlan.Contract(
                                 ContractIds.forService(version, svc.id, owner.nodeId), version, svc, owner.nodeId, false);
@@ -97,5 +97,11 @@ public final class ProfileReconciler {
     /** Contract id helper for callers that only have names. */
     public static UUID contractId(String version, String service, String ownerNodeId) {
         return ContractIds.forService(version, service, ownerNodeId);
+    }
+
+    private static java.util.List<Service> builtIns(RegistryNode node) {
+        java.util.List<Service> all = new ArrayList<>();
+        for (String role : node.roles) all.addAll(Protocol.require().builtInServices(role));
+        return all;
     }
 }
