@@ -290,12 +290,12 @@ The demo and example scripts do not cover every rule, and the specification's si
 - **NODE-020** `TSI_DX_NODE_PROTOCOL` names the pack. Unset means `dpdp`.
 - **NODE-021** The choice is stored at first setup and MUST NOT change. The database enforces this, and the node refuses to start if the setting disagrees.
 - **NODE-022** `node_role` widens from `VARCHAR(2)` with a `CM/DF/DP` check to text validated by the pack. It is empty when a protocol takes roles from the registry.
-- **NODE-023** An existing 0.4 database MUST migrate to `dpdp`, keeping its role.
+- **NODE-023** Withdrawn 29 December 2026: carrying over an existing 0.4 database is not needed.
 - **NODE-024** Two nodes MUST NOT share a database, node id or identity key.
 - **NODE-025** `TSI_DX_NODE_PROTOCOL_VERSION` states the wire version the instance runs. It is read at each boot and is not locked. It MAY list two versions during a migration. Unset means the pack's default, which for `dpdp` is `1.0` (the version of draft v0.1).
 - **NODE-026** A node release MUST contain the current and, once there is one, the previous major version of each pack.
 - **NODE-027** The node MUST refuse to start if the pack does not contain the stated version.
-- **NODE-028** An existing database MUST upgrade in place. v0.4 runs `db/` only on a fresh volume, so this is new work.
+- **NODE-028** Withdrawn 29 December 2026: nodes on the new version start on a fresh database.
 - Console role choices and labels come from the pack.
 
 ### 10.1 `pack/demo`
@@ -312,6 +312,8 @@ The demo pack is the second pack that proves the split works, and it replaces th
 
 - **DEMO-010** The demo pack keeps every core signature, registry, contract and replay check.
 - **DEMO-011** A demo node and a DPDP node MUST NOT accept each other's registry.
+
+Decided 29 December 2026: the demo keeps loan approvals and background verification only. Both move to `pack/demo`, and neither uses the DPDP pack. The cyber assurance demo is removed; tprm gets its own demo with `pack/tprm`.
 
 Exit test: the scripts of section 2.5 pass on demo nodes, and the DPDP demo still passes.
 

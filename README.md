@@ -1,16 +1,16 @@
 # TSI DX Node
 
-**An open-source node that lets consent managers, fiduciaries and processors exchange consent and data directly.**
+**An open-source node that lets organisations exchange data directly, under agreed contracts.**
 
-The [DPDP Consent Managers: A Proposed Interoperability Protocol](https://github.com/tsi-coop/dpdp-interop-spec) specification defines the network. DX Node is the reference implementation, one node built to it, and it will be held to the same conformance tests as any other. No node is claimed to conform yet, and the known gaps are listed in the specification repository. Anyone may build a node to the specification. DX Node is for parties who prefer not to build the trust layer themselves. TSI Coop builds both the specification and this node, so weigh the node accordingly: the specification, not the node, defines compatibility.
+Each organisation runs its own node. No central server holds the data: a signed registry only says who is taking part. The node handles trust, delivery and evidence, and a **protocol pack** adds the rules of a particular network.
+
+DPDP consent and data exchange is the first pack, and today the only one. See [The DPDP pack](#the-dpdp-pack).
 
 ## What problem does it solve?
 
 Two organisations exchange data. It usually moves through a shared platform, a bespoke API or a file drop. Afterwards nobody can say what was sent, to whom, under what agreement, and whether it was allowed.
 
-Plain HTTPS and JSON define a message format. They leave every participant to build its own signature checks, replay protection, role enforcement, personal-data guards and audit. DX Node provides these in one place, behind a single endpoint. An organisation can put it in front of an existing system.
-
-Each organisation runs its own node. Nothing sits in the middle, and the data stays on your own infrastructure.
+Plain HTTPS and JSON define a message format. They leave every participant to build its own signature checks, replay protection, personal-data guards and audit. DX Node provides these in one place. An organisation can put it in front of an existing system.
 
 ## What is a node?
 
@@ -21,32 +21,31 @@ A node sits between an organisation's application and the network. It does the s
 - It signs what goes out and verifies what comes in.
 - It retries delivery, ignores duplicates and keeps an audit record.
 
-The application still makes every decision about consent and data. The node never judges whether a consent is valid or whether data may be processed. A passing run shows the protocol behaved as specified. It does not show that data was erased, and it does not certify compliance with the Act or Rules.
+The application still makes every business decision. The node does not judge whether the data should be shared or how it is used.
 
-## How it follows the specification
+## Core and packs
 
-- **One role per node, locked.** A node is a Consent Manager (CM), a Data Fiduciary (DF) or a Data Processor (DP). The role is chosen at setup and cannot change. The database refuses any later change.
-- **Trust from a signed registry.** There is no handshake and no manual partner list. A node, and the role it may play, exists only if the signed registry says so. The node verifies each snapshot, re-checks status on every call, and fails closed when the snapshot expires. A suspension takes effect on the next refresh.
-- **Role lock at four points.** A role policy decides who may call whom, from registry entries only. It is enforced when a contract is created, when an invitation is sent, when a message is sent and when one is received. A refusal is `ERR_ROLE_NOT_PERMITTED`.
-- **A CM carries consent, never data.** The node refuses to let a CM create, host or accept a data contract. A CM's schemas must be closed, so it cannot carry personal data.
-- **A profile defines the services.** A profile is a versioned set of service contracts for a role. The node loads the DPDP profile and derives each channel from the profile and the registry. Contract ids are computed, so two nodes agree without a lookup. See the [Registry and Profile Guide](docs/guides/registry-and-profile-guide.md).
-- **Messages follow the specification's shapes.** Profile messages are envelopes. Data messages carry the consent basis and an opaque subject token, never the person's handle. See the [Message Formats Guide](docs/guides/message-formats-guide.md).
-- **Signed artefacts travel unchanged.** A library handles JCS and JWS (EdDSA and ES256 only). A built-in `DPDP-ARTEFACTS` contract carries signed artefacts through governance without altering them. The application holds the signing keys for its records.
-- **Test mode and production mode.** Test mode accepts synthetic keys only and shows a banner on every console page. A node refuses a snapshot from the other environment.
+| | Core | Protocol pack |
+|---|---|---|
+| Trust | Signed registry, pinned signer, expiry, status on every call | Registry type, extra fields and their rules |
+| Who may call whom | Enforces the answer on contract, invitation, send and receive | Roles and the call policy |
+| Contracts | Receiver-authored schemas, masking, invitations | Which roles may create or accept them |
+| Messages | Signatures, replay protection, delivery, audit | Message shapes, extra checks and error codes |
 
-The node implements the Core. The extension packs are not built yet.
+A node with no pack refuses every call from another node. Packs are built into the image and are not loaded at run time.
 
 ## Key features
 
+- **Trust from a signed registry.** There is no handshake and no manual partner list. A node exists only if the signed registry says so. The node verifies each snapshot and fails closed when it expires. A suspension takes effect on the next refresh.
 - **Contracts the receiver defines.** The receiver states the schema and the anonymisation rules. Senders are invited and do not write the terms.
 - **Enforced at both ends.** The sender validates and anonymises at source, so the fields the contract names do not leave in the clear, however deeply they are nested. The receiver checks again against its own copy of the contract.
-- **Two lanes.** Async for reliable batch delivery. Sync for governed request and response (see below).
 - **Signed, replay-protected messages** between nodes, using identity keys each node already holds (EC P-256).
 - **Reliable delivery.** Configurable retry with backoff, duplicate suppression, ordered sequence numbers, and a visible final failure with resend. A circuit breaker per partner and service.
 - **Inbound delivery to the application.** Received packages are held as arrivals for the application to collect and acknowledge, with an optional signed webhook. A dead webhook loses nothing.
 - **Replies are checked.** A sync reply is validated against the contract's response schema on both nodes.
 - **Trace and time budget.** A trace id and the remaining time budget pass across nested sync calls and appear in both nodes' audit records.
 - **Evidence you can stand behind.** An audit trail and a transfer log on both nodes, with the governed payload inspectable, and an audit export.
+- **Test mode and production mode.** Test mode accepts synthetic keys only and shows a banner on every console page. A node refuses a registry from the other environment.
 - **White-label console.** Show your own name in place of "TSI DX Node" (see below).
 
 ## Two lanes
@@ -61,19 +60,28 @@ Every exchange runs under a contract, with the same signed-message transport, st
 | Evidence | Transfer log and forensic mirror on both nodes | Per-call sync audit log on both nodes |
 | Use for | Decisions that wait on a person, bulk data, receipts | A caller that needs an answer now |
 
-In the DPDP profile, the consent request and the erasure directive are sync. The Consent Manager that relays a directive signs an attestation that the fiduciary accepted it, and that proof comes back in the same call. The principal's decision, the data leg in bulk, and receipts are async.
-
-A sync service is answered by an internal responder, which the node forwards the call to. A service from the profile has no responder in the profile, because the address belongs to the operator. The hosting node sets it with `set_profile_responder`. Nothing else on a profile contract can change. See the [Synchronous Integration Guide](docs/guides/synchronous-integration-guide.md) and the [Asynchronous Integration Guide](docs/guides/asynchronous-integration-guide.md).
+A sync service is answered by an internal responder, which the node forwards the call to. The node that hosts the service holds the responder's address; it is never sent to partners. See the [Synchronous Integration Guide](docs/guides/synchronous-integration-guide.md) and the [Asynchronous Integration Guide](docs/guides/asynchronous-integration-guide.md).
 
 ## See it work
 
-The [partner demo](examples/demo/README.md) exchanges synthetic data for loan approvals, background verification and cyber assurance, on one machine or between two.
+The [partner demo](examples/demo/README.md) exchanges synthetic loan approvals and background verifications, on one machine or between two machines. It currently runs on the DPDP pack, borrowing its roles; a neutral demo pack is [planned](docs/plan/making-it-generic.md).
 
-The specification repository has a four-node demo in `reference/`. It provisions a CM pair, a fiduciary and a processor on DX Node from scratch. It runs one principal's consent, withdrawal and erasure, then verifies the records offline with the specification's verifier. It needs this repository's `db/` folder and an image built from it.
+## The DPDP pack
 
-For the node alone, the scripted route below takes two fresh nodes through setup, registry trust, a data contract, an async transfer, a sync call and about a hundred negative checks.
+The [DPDP Consent Managers: A Proposed Interoperability Protocol](https://github.com/tsi-coop/dpdp-interop-spec) specification defines a network of consent managers, fiduciaries and processors. DX Node with this pack is its reference implementation, one node built to it, and it will be held to the same conformance tests as any other. No node is claimed to conform yet, and the known gaps are listed in the specification repository. Anyone may build a node to the specification. TSI Coop builds both the specification and this node, so weigh the node accordingly: the specification, not the node, defines compatibility.
 
-> **0.4 was a clean break from 0.3.** There is no upgrade path and no 0.3/0.4 interoperability. The partnership handshake, the unsigned bootstrap calls and the CEF consent channel are removed. See the [Changelog](CHANGELOG.md).
+- **One role per node, locked.** A node is a Consent Manager (CM), a Data Fiduciary (DF) or a Data Processor (DP). The role is chosen at setup and the database refuses any later change.
+- **Role lock.** A policy decides who may call whom, from registry entries only. A refusal is `ERR_ROLE_NOT_PERMITTED`.
+- **A CM carries consent, never data.** A CM cannot create, host or accept a data contract, and its schemas must be closed.
+- **A profile defines the services.** The node derives each channel from a versioned profile and the registry. The consent request and the erasure directive are sync; the principal's decision, bulk data and receipts are async. The hosting node sets a service's responder with `set_profile_responder`. See the [Registry and Profile Guide](docs/guides/registry-and-profile-guide.md).
+- **Messages follow the specification's shapes.** Data messages carry the consent basis and an opaque subject token, never the person's handle. See the [Message Formats Guide](docs/guides/message-formats-guide.md).
+- **Signed artefacts travel unchanged** through the built-in `DPDP-ARTEFACTS` contract. The application holds the signing keys.
+
+The pack implements the specification's Core. Its extension packs are not built yet. The node never judges whether a consent is valid or whether data may be processed. A passing run shows the protocol behaved as specified; it does not show that data was erased, and it does not certify compliance with the Act or Rules.
+
+The specification repository has a four-node demo in `reference/`: a CM pair, a fiduciary and a processor run one principal's consent, withdrawal and erasure, and the specification's verifier checks the records offline. It needs this repository's `db/` folder and an image built from it.
+
+> **0.4 was a clean break from 0.3.** There is no upgrade path and no 0.3/0.4 interoperability. See the [Changelog](CHANGELOG.md).
 
 ## Quick Start
 
@@ -84,7 +92,7 @@ You need Docker with Docker Compose v2, and a terminal. 0.5 has no published ima
    git clone https://github.com/tsi-coop/tsi-dx-node.git tsi-dx-node-eval
    cd tsi-dx-node-eval
    ```
-2. Build the image and start two nodes (Node A is a data fiduciary, Node B its processor):
+2. Build the image and start two nodes. This example uses the DPDP pack: Node A is a data fiduciary and Node B its processor. It takes them through setup, a data contract, an async transfer, a sync call and about a hundred negative checks:
    ```bash
    mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.5 .
    docker network create tsi-p2p-net      # once; ignore "already exists"
@@ -162,17 +170,20 @@ There is no length limit. The name is escaped, and a long one wraps and is set s
 - **One node process per database.** Nothing coordinates two processes on one database.
 - **Per-process state.** Transfer ordering, circuit-breaker state, the artefact replay cache and registry refresh events are kept in memory and start empty after a restart. Ordering is not guaranteed across retries.
 - **No streaming.** A message is sent and received whole. An async package is held in memory while it is processed, which bounds its size.
-- **The extension packs are not built.** Share artefacts are not implemented. `ChainVerifier` covers signatures, the event and receipt chains and the PCA window, not full schema validation.
-- **Nodes do not sign artefacts.** The application holds the key the registry lists. The node has no signing API.
 - **Keys are plain PEM in the database** until C13 (encryption at rest, mTLS at the connector). Place the node behind a TLS terminator and protect the database.
 - **The registry source is a file.** There is no refresh over HTTP yet.
+- **No upgrade path.** Use a new database. Migrations run only on a fresh volume, and moving a 0.4 node to 0.5 has not been tested.
+- **Masking matches field names.** A `pii` rule applies to every field of its name, personal or not. In CSV it applies to columns, and quoted values that hold a comma are not handled.
+- **DPDP is the only protocol pack.** The protocol cannot yet be chosen at deployment.
+- **The console has no UI tests.** A manual checklist is in the [release notes](docs/release/RELEASE-NOTES.md).
+
+In the DPDP pack:
+
+- **The extension packs are not built.** Share artefacts are not implemented. `ChainVerifier` covers signatures, the event and receipt chains and the PCA window, not full schema validation.
+- **Nodes do not sign artefacts.** The application holds the key the registry lists. The node has no signing API.
 - **Audit export is provisional** (`0.4-provisional`) until the specification's trace schema is supplied. It carries no payloads.
 - **CSV data contracts are not checked** for the basis reference and handle rules. The specification defines them for JSON only.
 - **Not built yet:** auto-accept of approved templates, routing of a retired node to its successor (decision D8), and a registry refresh on an unknown artefact `kid`.
-- **No upgrade path.** Use a new database. Migrations run only on a fresh volume, and moving a 0.4 node to 0.5 has not been tested.
-- **Masking matches field names.** A `pii` rule applies to every field of its name, personal or not. In CSV it applies to columns, and quoted values that hold a comma are not handled.
-- **DPDP is the only protocol pack.**
-- **The console has no UI tests.** A manual checklist is in the [release notes](docs/release/RELEASE-NOTES.md).
 
 ## Security
 
