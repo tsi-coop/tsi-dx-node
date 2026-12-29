@@ -22,6 +22,8 @@ services:
     image: ${DX_PARTNER_IMAGE:?}
     user: "root"
     restart: unless-stopped
+    # A local resolver that is asked for a new tunnel address too early can go on saying it does not exist.
+    dns: ["${DX_PARTNER_DNS:-1.1.1.1}", "8.8.8.8"]
     environment:
       POSTGRES_HOST: jdbc:postgresql://db:5432
       POSTGRES_DB: tsi_dx_node

@@ -38,7 +38,7 @@ TICK = int(os.environ.get("DX_PARTNER_TICK", 10))
 
 
 def fingerprint(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:16]
+    return hashlib.sha256(registry.compact(value)).hexdigest()[:16]   # as registry.py prints it
 
 
 def request(url, body=None, patience=180):
@@ -115,8 +115,9 @@ class Exchange:
         self.stack, self.said = stack, {}
 
     def say(self, what, line):
-        if self.said.get(what) != line:
-            self.said[what] = line
+        said, when = self.said.get(what, (None, 0))
+        if said != line or time.time() - when > 120:   # repeated now and then, so that silence means progress
+            self.said[what] = (line, time.time())
             log(line)
 
     def advance(self):

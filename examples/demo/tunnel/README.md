@@ -40,6 +40,8 @@ type. It prints what it sent and received, and `DONE` for each use case and peer
   paired with the processors that have joined. `--with ID` chooses the pairs.
 - **The link is the trust.** The first node to use it owns that ID, so send it privately. Compare the registry key
   fingerprint and the node key fingerprint that both sides print.
+- The node looks up addresses at `1.1.1.1` and `8.8.8.8`. If your network blocks outside DNS, set `DX_PARTNER_DNS` to your
+  own server.
 - A node keeps its link: after a restart, run the same `join` again.
 - **The first machine must stay on.** A registry snapshot lasts 24 hours. Its address survives stopping `host` with
   Ctrl+C, but not `tunnel stop`, `down`, or a restart of Docker or the machine. If it changes, run `invite` again for
