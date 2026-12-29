@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "required": ["application_id", "decision"],
+  "additionalProperties": false,
+  "properties": {
+    "application_id": {"type": "string", "maxLength": 60},
+    "decision": {"type": "string", "enum": ["APPROVED", "REJECTED"]},
+    "approved_amount": {"type": "integer", "minimum": 0},
+    "reason": {"type": "string", "maxLength": 200}
+  }
+}

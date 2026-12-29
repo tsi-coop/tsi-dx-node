@@ -1,0 +1,13 @@
+{
+  "title": "Loan approvals",
+  "description": "Fintechs send loan applications to a bank, and the bank sends its decision back.",
+  "purpose_code": "LOAN_PROCESSING",
+  "parties": {"bank": "a", "fintech": "b"},
+  "contracts": [
+    {"id": "application", "name": "Loan application", "sender": "fintech", "receiver": "bank", "lane": "async",
+     "schema": "schemas/application.json", "pii": {"applicant_pan": "MASK", "applicant_phone": "MASK"}},
+    {"id": "decision", "name": "Loan decision", "sender": "bank", "receiver": "fintech", "lane": "async",
+     "schema": "schemas/decision.json"}
+  ],
+  "steps": []
+}

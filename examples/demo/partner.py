@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """One partner's node, on the partner's own machine. See tunnel/README.md.
 
-The short way, with no files to copy (kit/network.py):
+A bank and its fintechs, with no files to copy (kit/network.py and kit/feed.py):
   partner.py host [--node-id ID]     first machine: serve the registry and run the bank's node
-  partner.py invite ID --role fiduciary|processor [--with ID ...]     print the command a new node runs
-  partner.py join LINK               new node: start, join and exchange
-  partner.py demo                    exchange again, on a node where host or join is running
+  partner.py invite ID               print the command a new fintech runs
+  partner.py join LINK               new fintech: start and join; leave running
+  partner.py members                 who is in the network
+  partner.py send [--amount N] [--name NAME]          fintech: send a loan application
+  partner.py inbox                                    bank: applications; fintech: decisions
+  partner.py approve ID [--amount N] | reject ID [--reason TEXT]      bank: decide
 
 One step at a time:
   partner.py init --node-id ID --role fiduciary|processor --trust-root FILE
@@ -196,7 +199,7 @@ def steps_of(case, party):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["host", "invite", "join", "demo", "init", "up", "tunnel", "card", "fetch", "contracts", "run", "inbox", "down", "reset"])
+    parser.add_argument("command", choices=["host", "invite", "join", "members", "send", "approve", "reject", "init", "up", "tunnel", "card", "fetch", "contracts", "run", "inbox", "down", "reset"])
     parser.add_argument("argument", nargs="?")
     parser.add_argument("--node-id")
     parser.add_argument("--role")
@@ -207,12 +210,23 @@ def main():
     parser.add_argument("--peer")
     parser.add_argument("--no-build", action="store_true")
     parser.add_argument("--with", dest="with_", action="append")
+    parser.add_argument("--amount", type=int)
+    parser.add_argument("--name")
+    parser.add_argument("--reason")
     args = parser.parse_args()
     sys.stdout.reconfigure(line_buffering=True)
     try:
-        if args.command in ("host", "invite", "join", "demo"):
+        if args.command in ("host", "invite", "join", "members"):
             from kit import network
             getattr(network, args.command)(args)
+            return 0
+        # "inbox USE_CASE" is the older, one-step-at-a-time command below; "inbox" alone reads the loan feed.
+        if args.command in ("send", "approve", "reject") or (args.command == "inbox" and not args.argument):
+            from kit import feed
+            if args.command in ("approve", "reject"):
+                feed.decide(args, {"approve": "APPROVED", "reject": "REJECTED"}[args.command])
+            else:
+                getattr(feed, args.command)(args)
             return 0
         if args.command == "init":
             init(args)

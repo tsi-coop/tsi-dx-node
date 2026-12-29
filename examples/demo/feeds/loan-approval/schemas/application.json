@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "required": ["application_id", "applicant_name", "applicant_pan", "applicant_phone", "amount", "tenure_months", "monthly_income"],
+  "additionalProperties": false,
+  "properties": {
+    "application_id": {"type": "string", "maxLength": 60},
+    "applicant_name": {"type": "string", "maxLength": 100},
+    "applicant_pan": {"type": "string", "pattern": "^[A-Z]{5}[0-9]{4}[A-Z]$"},
+    "applicant_phone": {"type": "string", "pattern": "^[0-9]{10}$"},
+    "amount": {"type": "integer", "minimum": 10000, "maximum": 5000000},
+    "tenure_months": {"type": "integer", "minimum": 3, "maximum": 84},
+    "monthly_income": {"type": "integer", "minimum": 0}
+  }
+}

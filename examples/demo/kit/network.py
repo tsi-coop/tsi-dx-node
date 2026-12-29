@@ -2,7 +2,8 @@
 
 The first machine ("host") runs the bank's node and a small web service with two things on it: the signed registry, and
 one join address per invitation. A new node ("join") gets the trust root from its link, starts, opens its tunnel and
-sends its card back. After that every running node does its own side of each use case with every node it is paired with.
+sends its card back. After that every running node sets up the loan agreements with every node it is paired with; the data is
+sent by hand (kit/feed.py).
 
 The link is the trust: whoever uses it first owns that node ID. Both sides print key fingerprints to compare. The
 traffic passes through Cloudflare, which can read and could alter it, so this is for synthetic data only.
@@ -22,12 +23,12 @@ import urllib.error
 import urllib.request
 
 import registry
-from partner import (HOME, NODE_ID, ROLES, PartnerStack, close_registry_tunnel, init, log, play, registry_tunnel,
-                     steps_of)
+from partner import HOME, NODE_ID, ROLES, PartnerStack, close_registry_tunnel, init, log, registry_tunnel
 
+from . import feed
 from .node import DemoError, wait_until
 from .stack import DEMO_DIR, run
-from .usecase import Remote, UseCase, discover
+from .usecase import Remote, UseCase
 
 PORT = int(os.environ.get("DX_JOIN_PORT", 28190))
 IMAGE = os.environ.get("DX_CLOUDFLARED_IMAGE", "cloudflare/cloudflared:2026.12.2")
@@ -108,8 +109,8 @@ def peers(node):
         n["node_id"] in mine.get("declared_processors", []) or node.node_id in n.get("declared_processors", []))]
 
 
-class Exchange:
-    """Moves every use case with every peer as far as the other side allows, one call to advance() at a time."""
+class Agreements:
+    """Sets up the loan agreements with every paired node, one call to advance() at a time. Sends no data."""
 
     def __init__(self, stack):
         self.stack, self.said = stack, {}
@@ -121,48 +122,31 @@ class Exchange:
             log(line)
 
     def advance(self):
-        again = HOME / "again"
-        if again.exists():
-            again.unlink()
-            self.stack.data["exchanged"], self.said = {}, {}
-            self.stack.save()
+        links = feed.read(HOME / "links.json", {})
         for peer in peers(self.stack.node):
-            for name in discover():
-                try:
-                    self.use_case(name, peer)
-                except (DemoError, KeyError, OSError) as e:
-                    self.say((name, peer), "%s with %s: not yet, will retry (%s)" % (name, peer, str(e)[:300]))
+            if peer in links:
+                continue
+            try:
+                link = self.connect(peer)
+            except (DemoError, KeyError, OSError) as e:
+                self.say(peer, "%s: not connected yet, will retry (%s)" % (peer, str(e)[:300]))
+                continue
+            if not link:
+                self.say(peer, "%s: waiting for the other side to agree" % peer)
+                continue
+            links[peer] = link
+            feed.write(HOME / "links.json", links)
+            log("Ready to exchange with %s. In another terminal: %s" % (peer, "./partner.py inbox"
+                if self.stack.node.role == "DF" else "./partner.py send"))
 
-    def use_case(self, name, peer):
-        progress = self.stack.data.setdefault("exchanged", {}).setdefault("%s@%s" % (name, peer), {})
-        if progress.get("done"):
-            return
-        spec = json.loads((DEMO_DIR / name / "usecase.json").read_text())
-        side = {"DF": "a", "DP": "b"}[self.stack.node.role]
-        me = next(p for p, node in spec["parties"].items() if node == side)
-        other = next(p for p in spec["parties"] if p != me)
-        case = UseCase(self.stack, name, {me: self.stack.node, other: Remote(peer)})
+    def connect(self, peer):
+        side = {"DF": ("bank", "fintech"), "DP": ("fintech", "bank")}[self.stack.node.role]
+        case = UseCase(self.stack, feed.NAME, {side[0]: self.stack.node, side[1]: Remote(peer)})
         waiting = case.set_up()
         self.stack.save()
         if waiting:
-            self.say((name, peer), "%s with %s: waiting for the other side to agree" % (name, peer))
-            return
-        if not progress.get("sent"):
-            print("==> %s with %s: sending, as %s" % (name, peer, me))
-            progress["failed"] = play(case, steps_of(case, me))
-            progress["sent"] = True
-            self.stack.save()
-        for step, record in case.inbox():
-            print("  received  %s, from %s\n            %s" % (step["label"], peer, json.dumps(record)))
-        expected = {s["id"] for s in steps_of(case, other) if s["action"] == "send" and "refused" not in s}
-        if expected - set(case.arrived):
-            self.say((name, peer), "%s with %s: waiting for what they send" % (name, peer))
-            return
-        compare = [s for s in case.spec["steps"] if s.get("by") == me and s["action"] in ("reconcile", "overdue")]
-        progress["failed"] += play(case, compare)
-        progress["done"] = True
-        self.stack.save()
-        log("%s with %s: %s" % (name, peer, "%d step(s) FAILED" % progress["failed"] if progress["failed"] else "DONE"))
+            return None
+        return {key: {"id": case.ids[key], "key": case._app(self.stack.node, key)} for key in case.contracts}
 
 
 # --- the first machine --------------------------------------------------------------------------------------------
@@ -263,7 +247,7 @@ def host(args):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Service)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = public_url()
-    exchange, published, listed = Exchange(stack), 0, None
+    agreements, published, listed = Agreements(stack), 0, None
     try:
         while True:
             try:
@@ -276,10 +260,10 @@ def host(args):
                 stack.fetch(str(registry.PUBLIC / "registry.jws"))
                 if listed is None:
                     (registry.PRIVATE / "url").write_text(url)
-                    log("Ready as %s. Invite a node, in another terminal:  ./partner.py invite ID --role processor" % node_id)
+                    log("Ready as %s. Invite a fintech, in another terminal:  ./partner.py invite FINTECH-A" % node_id)
                     log("Registry at %s. Leave this running; Ctrl+C stops serving but keeps the address." % url)
                 listed = card
-                exchange.advance()
+                agreements.advance()
             except (DemoError, registry.Refused, OSError) as e:
                 log("Will retry: %s" % e)
             Service.changed.wait(TICK)
@@ -289,9 +273,9 @@ def host(args):
 
 
 def invite(args):
-    node_id, role = args.argument, args.role
+    node_id, role = args.argument, args.role or "processor"
     if not NODE_ID.match(node_id or "") or role not in ROLES:
-        raise DemoError("invite NODE-ID --role fiduciary|processor")
+        raise DemoError("invite NODE-ID, for example: invite FINTECH-A")
     if not (registry.PRIVATE / "url").exists():
         raise DemoError("Run 'partner.py host' first, and leave it running")
     own = json.loads((HOME / "state.json").read_text())["node_id"]
@@ -334,7 +318,7 @@ def join(args):
         offered.unlink()
     log("Joining as %s (%s). Registry key fingerprint: %s" % (node_id, role, fingerprint(invitation["trust_root"])))
     stack = start_node(args)
-    exchange, sent = Exchange(stack), None
+    agreements, sent = Agreements(stack), None
     while True:
         try:
             card = own_card(stack)
@@ -344,14 +328,19 @@ def join(args):
                 log("Leave this running. To stop: Ctrl+C, then ./partner.py down")
                 sent = card
             stack.fetch(match.group(1) + "/registry.jws")
-            exchange.advance()
+            agreements.advance()
         except (DemoError, OSError, ValueError, IndexError, KeyError) as e:
             log("Will retry: %s" % e)
         time.sleep(TICK)
 
 
-def demo(args):
-    if not (HOME / "state.json").exists():
-        raise DemoError("No node here yet: start with 'host' or 'join'")
-    (HOME / "again").touch()
-    log("The running 'host' or 'join' exchanges everything again. Watch its terminal.")
+def members(args):
+    """Who is in the network, from the registry this node holds."""
+    path = HOME / "registry" / "registry.jws"
+    if not path.exists():
+        raise DemoError("No registry here yet: start with 'host' or 'join'")
+    payload = path.read_text().split(".")[1]
+    listed = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["nodes"]
+    for n in listed:
+        if n["role"] != "CM":   # the registry format needs a consent manager; the demo never runs one
+            print("%-20s %-8s %-10s %s" % (n["node_id"], {"DF": "bank", "DP": "fintech"}[n["role"]], n["status"], n["fqdn"]))

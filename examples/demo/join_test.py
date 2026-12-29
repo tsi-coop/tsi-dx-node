@@ -16,12 +16,11 @@ import urllib.error
 import urllib.request
 
 from kit.stack import DEMO_DIR, run
-from kit.usecase import discover
 
 WORK = DEMO_DIR / ".state-jointest"
 PORT = 28191
 URL = "http://127.0.0.1:%d" % PORT
-NODES = {"a": ("BANK-NODE", 28192, 28452), "b": ("LENDER-NODE", 28193, 28453), "c": ("VENDOR-NODE", 28194, 28454)}
+NODES = {"a": ("BANK-NODE", 28192, 28452), "b": ("FINTECH-A", 28193, 28453), "c": ("FINTECH-B", 28194, 28454)}
 running, failures = {}, []
 
 
@@ -111,8 +110,7 @@ def tear_down():
 
 
 def main():
-    cases = len(discover())
-    done = r"with %s: DONE"
+    ready = r"Ready to exchange with %s"
     tear_down()
     WORK.mkdir()
     try:
@@ -124,27 +122,45 @@ def main():
         start("a", "host", "--no-build")
         wait_for("a", "the first machine is ready", "Ready as BANK-NODE")
 
-        link = invite("LENDER-NODE", "processor")
+        link = invite("FINTECH-A", "processor")
         start("b", "join", link, "--no-build")
-        wait_for("b", "a processor joins and finishes every use case", done % "BANK-NODE", cases)
-        wait_for("a", "and so does the bank", done % "LENDER-NODE", cases)
+        wait_for("b", "a fintech joins and connects to the bank", ready % "BANK-NODE")
+        wait_for("a", "and the bank to it", ready % "FINTECH-A")
 
         check("the registry service serves no private file",
               all(status(p) == 404 for p in ("/", "/private/signer.key", "/../private/signer.key", "/join/" + "0" * 32)))
-        check("a used invitation refuses another key", status(link[len(URL):], b'{"node_id":"LENDER-NODE","role":"DP"}') == 403)
+        check("a used invitation refuses another key", status(link[len(URL):], b'{"node_id":"FINTECH-A","role":"DP"}') == 403)
 
-        second = invite("VENDOR-NODE", "processor")
+        second = invite("FINTECH-B", "processor")
         start("c", "join", second, "--no-build")
-        wait_for("c", "a third node joins and finishes every use case", done % "BANK-NODE", cases)
-        wait_for("a", "and so does the bank", done % "VENDOR-NODE", cases)
+        wait_for("c", "a second fintech joins", ready % "BANK-NODE")
+        wait_for("a", "and the bank connects to it", ready % "FINTECH-B")
+
+        def command(what, side, *args, expect=0):
+            code, out = partner(side, *args)
+            check(what, code == expect, out)
+            return out
+
+        sent = {s: re.search(r"(FINTECH-.-[0-9A-F]{6})", command("%s sends an application" % NODES[s][0], s, "send")).group(1)
+                for s in "bc"}
+        listing = command("the bank reads both", "a", "inbox")
+        check("each is pending, from its fintech, with the PAN masked",
+              all(re.search(r"%s  from %s .*PAN \*+.*PENDING" % (sent[s], NODES[s][0]), listing) for s in "bc"), listing)
+        command("the bank approves one", "a", "approve", sent["b"], "--amount", "90000")
+        command("and rejects the other", "a", "reject", sent["c"], "--reason", "income too low")
+        command("and cannot decide twice", "a", "approve", sent["c"], expect=1)
+        command("a fintech cannot approve", "b", "approve", sent["b"], expect=1)
+        for s, outcome, other in (("b", "APPROVED 90000", "c"), ("c", "REJECTED income too low", "b")):
+            out = command("%s reads its decision" % NODES[s][0], s, "inbox")
+            check("it is %s, and the other's is not shown" % outcome, "%s  from BANK-NODE  -> %s" % (sent[s], outcome) in out
+                  and sent[other] not in out, out)
+        out = command("the members are listed", "b", "members")
+        check("bank and both fintechs", all(n[0] in out for n in NODES.values()), out)
 
         stop("b")
         start("b", "join", link, "--no-build")
         wait_for("b", "a restarted node rejoins with the same link", "Joined at", 2)
-        partner("b", "demo")
-        wait_for("b", "'demo' exchanges again", done % "BANK-NODE", 2 * cases)
-        for side in running:
-            check("no failed step on %s" % NODES[side][0], not re.search(r"  FAIL|FAILED", text(side)), text(side))
+        command("and can send again", "b", "send")
     finally:
         if "--keep" not in sys.argv:
             tear_down()
