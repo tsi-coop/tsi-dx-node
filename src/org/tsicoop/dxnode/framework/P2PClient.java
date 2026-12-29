@@ -4,6 +4,7 @@ import javax.net.ssl.*;
 import java.io.FileInputStream;
 import java.net.http.HttpClient;
 import java.security.KeyStore;
+import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 
@@ -16,8 +17,8 @@ import java.time.Duration;
  * that peers presenting that dev cert are reachable too. Host names are checked
  * in both cases.
  *
- * Falls back to trust-all only if the trust setup itself fails (for example a
- * wrong keystore password).
+ * If the trust setup itself fails (for example a wrong keystore password), the
+ * returned client refuses every TLS connection. It never trusts an unverified peer.
  */
 public class P2PClient {
 
@@ -34,29 +35,30 @@ public class P2PClient {
     }
 
     public static HttpClient build(Duration timeout, HttpClient.Redirect redirect) {
+        String jettyBase = System.getenv().getOrDefault("JETTY_BASE", "/var/lib/jetty");
+        String ksPass    = System.getenv().getOrDefault("P2P_KEYSTORE_PASS", "dev-p2p-tsi");
+        return build(new java.io.File(jettyBase + "/etc/keystore.p12"), ksPass, timeout, redirect);
+    }
+
+    static HttpClient build(java.io.File transportKeystore, String password, Duration timeout, HttpClient.Redirect redirect) {
         try {
-            String jettyBase = System.getenv().getOrDefault("JETTY_BASE", "/var/lib/jetty");
-            String ksPass    = System.getenv().getOrDefault("P2P_KEYSTORE_PASS", "dev-p2p-tsi");
-            java.io.File ksFile = new java.io.File(jettyBase + "/etc/keystore.p12");
-
-            KeyStore trustStore = trustStore(ksFile, ksPass);
-
             TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            tmf.init(trustStore);
-
-            SSLContext sslContext = SSLContext.getInstance("TLS");
-            sslContext.init(null, tmf.getTrustManagers(), new java.security.SecureRandom());
-
-            return HttpClient.newBuilder()
-                    .sslContext(sslContext)
-                    .connectTimeout(timeout)
-                    .followRedirects(redirect)
-                    .build();
-
+            tmf.init(trustStore(transportKeystore, password));
+            return client(tmf.getTrustManagers(), timeout, redirect);
         } catch (Exception e) {
-            System.err.println("[P2PClient] SSL setup failed, falling back to trust-all: " + e.getMessage());
-            return buildTrustAll(timeout, redirect);
+            System.err.println("[P2PClient] TLS trust setup failed, peer connections will be refused: " + e.getMessage());
+            return refusing(String.valueOf(e.getMessage()), timeout, redirect);
         }
+    }
+
+    private static HttpClient client(TrustManager[] trust, Duration timeout, HttpClient.Redirect redirect) throws Exception {
+        SSLContext sslContext = SSLContext.getInstance("TLS");
+        sslContext.init(null, trust, new java.security.SecureRandom());
+        return HttpClient.newBuilder()
+                .sslContext(sslContext)
+                .connectTimeout(timeout)
+                .followRedirects(redirect)
+                .build();
     }
 
     /** Java's default trust anchors, plus the certificates in {@code transportKeystore} when that file exists. */
@@ -89,21 +91,19 @@ public class P2PClient {
         return trustStore;
     }
 
-    private static HttpClient buildTrustAll(Duration timeout, HttpClient.Redirect redirect) {
+    /** A client that rejects every server certificate, so a broken trust setup cannot reach any peer over TLS. */
+    private static HttpClient refusing(String cause, Duration timeout, HttpClient.Redirect redirect) {
         try {
-            SSLContext sc = SSLContext.getInstance("TLS");
-            sc.init(null, new TrustManager[]{new X509TrustManager() {
+            return client(new TrustManager[]{new X509TrustManager() {
                 public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
-                public void checkClientTrusted(X509Certificate[] c, String a) {}
-                public void checkServerTrusted(X509Certificate[] c, String a) {}
-            }}, new java.security.SecureRandom());
-            return HttpClient.newBuilder()
-                    .sslContext(sc)
-                    .connectTimeout(timeout)
-                    .followRedirects(redirect)
-                    .build();
+                public void checkClientTrusted(X509Certificate[] c, String a) throws CertificateException { refuse(); }
+                public void checkServerTrusted(X509Certificate[] c, String a) throws CertificateException { refuse(); }
+                private void refuse() throws CertificateException {
+                    throw new CertificateException("This node's TLS trust setup failed: " + cause);
+                }
+            }}, timeout, redirect);
         } catch (Exception e) {
-            return HttpClient.newBuilder().connectTimeout(timeout).followRedirects(redirect).build();
+            throw new IllegalStateException("TLS is not available on this node.", e);
         }
     }
 }

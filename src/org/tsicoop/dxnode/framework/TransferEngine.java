@@ -200,22 +200,20 @@ public class TransferEngine implements ServletContextListener {
             payload.put("file_name", fileName);
             payload.put("file_data", Base64.encodeToString(fileBytes));
             payload.put("sequence_number", nextSequence);
-            payload.put("message_timestamp", messageTimestamp.toString());
+            payload.put("message_timestamp", messageTimestamp.toInstant().toString());
             if (rs.getString("trace_id") != null) payload.put("trace_id", rs.getString("trace_id"));   // C9: the same id on the receiver
 
             String targetUrl = org.tsicoop.dxnode.runtime.RuntimeHolder.peerBaseUrl(targetFqdn) + "/api/admin/transfers";
-            String body = payload.toJSONString();
-
-            HttpRequest request = PeerAuth.sign(HttpRequest.newBuilder().uri(URI.create(targetUrl))
-                    .header(P2P_HEADER, P2P_TOKEN)
-                    .header("Content-Type", "application/json")
-                    .header("X-DX-FUNCTION", "receive_transfer_stream")
-                    .POST(HttpRequest.BodyPublishers.ofString(body)), body, receiverNodeId)
-                    .build();
 
             HttpResponse<String> response;
             try {
-                response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                response = post(targetUrl, payload.toJSONString(), receiverNodeId);
+                if (refusedTimestampFormat(response.statusCode(), response.body())) {
+                    // A v0.4 peer reads only its own local-time form. It stored nothing, so send the same transfer again.
+                    System.err.println("[TransferEngine] " + receiverNodeId + " does not read RFC 3339 timestamps; resending " + tid + " in the v0.4 form.");
+                    payload.put("message_timestamp", messageTimestamp.toString());
+                    response = post(targetUrl, payload.toJSONString(), receiverNodeId);
+                }
             } catch (IOException | InterruptedException io) {
                 if (io instanceof InterruptedException) Thread.currentThread().interrupt();
                 retryOrFail(tid, attempt, "Peer unreachable: " + io.getClass().getSimpleName() + ": " + io.getMessage(), policy);
@@ -238,6 +236,35 @@ public class TransferEngine implements ServletContextListener {
         } finally {
             if (lane != null && lane.isHeldByCurrentThread()) lane.unlock();
             try { if (pool != null) pool.cleanup(rs, pstmt, conn); } catch (Exception ignored) {}
+        }
+    }
+
+    private HttpResponse<String> post(String url, String body, String receiverNodeId) throws Exception {
+        HttpRequest request = PeerAuth.sign(HttpRequest.newBuilder().uri(URI.create(url))
+                .header(P2P_HEADER, P2P_TOKEN)
+                .header("Content-Type", "application/json")
+                .header("X-DX-FUNCTION", "receive_transfer_stream")
+                .POST(HttpRequest.BodyPublishers.ofString(body)), body, receiverNodeId)
+                .build();
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** True for the answer a v0.4 node gives to an RFC 3339 timestamp (the message of {@link Timestamp#valueOf}). */
+    static boolean refusedTimestampFormat(int status, String body) {
+        return status >= 400 && body != null && body.contains("Timestamp format must be");
+    }
+
+    /**
+     * Reads a peer's {@code message_timestamp}: RFC 3339 with an offset. The form without a zone that v0.4 sends is still
+     * accepted, and read in this node's own zone as v0.4 does.
+     */
+    public static Timestamp parseMessageTimestamp(String value) {
+        if (value == null) throw new IllegalArgumentException("message_timestamp is missing.");
+        if (value.indexOf('T') < 0) return Timestamp.valueOf(value);
+        try {
+            return Timestamp.from(java.time.OffsetDateTime.parse(value).toInstant());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new IllegalArgumentException("message_timestamp is not an RFC 3339 date and time.");
         }
     }
 
@@ -384,7 +411,12 @@ public class TransferEngine implements ServletContextListener {
      */
     public void verifyIncomingTransfer(String senderNodeId, UUID contractId, long incomingSeq, String timestampStr) throws SecurityException, SQLException {
         // 1. Freshness Check
-        Timestamp incomingTs = Timestamp.valueOf(timestampStr);
+        Timestamp incomingTs;
+        try {
+            incomingTs = parseMessageTimestamp(timestampStr);
+        } catch (IllegalArgumentException e) {
+            throw new SecurityException("Replay Protection: message_timestamp is missing or unreadable.");
+        }
         long drift = Math.abs(NodeClock.millis() - incomingTs.getTime());
         if (drift > FRESHNESS_THRESHOLD_MS) {
             throw new SecurityException("Replay Protection: Timestamp drift exceeds 5-minute window. Potential stale replay attack.");

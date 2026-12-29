@@ -400,7 +400,7 @@ public class DXManager implements Action {
             pstmt.setString(5, fileName);
             pstmt.setLong(6, (long) data.length);
             pstmt.setLong(7, sequenceNumber);
-            pstmt.setTimestamp(8, messageTimestamp != null ? Timestamp.valueOf(messageTimestamp) : new Timestamp(System.currentTimeMillis()));
+            pstmt.setTimestamp(8, TransferEngine.parseMessageTimestamp(messageTimestamp));
             pstmt.setString(9, inboundTrace);
             pstmt.executeUpdate();
 
