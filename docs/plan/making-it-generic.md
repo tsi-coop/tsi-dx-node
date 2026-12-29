@@ -180,10 +180,14 @@ tsi-dx-node/
 - **NODE-004** The build MUST still produce `tsi_dx_node.war`. If its path moves from `target/`, update the `Dockerfile` and build instructions in the same change.
 - **NODE-005** `app` MUST wire in `pack/dpdp` explicitly. A node with no pack MUST refuse every peer call.
 - **NODE-006** Packs are compiled into the image. The node MUST NOT load pack code at run time.
+- **NODE-007** A library that only one protocol needs MUST be a dependency of that pack's module, not of `core`.
+- **NODE-008** Tables that only one protocol needs MUST belong to that pack. They MUST NOT be shared with another pack or added to `core` tables.
 
 ## 5. Where each class goes
 
-Paths are under `src/org/tsicoop/dxnode/`.
+Paths are under `src/org/tsicoop/dxnode/` as it was before the split; the sources are now in `core/src/` and `pack/dpdp/src/`.
+
+**Progress:** the three modules exist. Everything is still in `core` except `artefact/ChainVerifier` and `protocol/ErrorCodes`, which nothing else used. The other `pack/dpdp` classes move once the pack interface (section 8) replaces the direct calls to them. Tests are still in `test/java`, run by `app`; acceptance item 3 needs `core`'s tests moved into `core`.
 
 | Today | Destination | Note |
 |---|---|---|
@@ -266,6 +270,8 @@ DX_NODE_REPO=<path to tsi-dx-node> DX_IMAGE=tsi-dx-node:under-test ./run-demo.sh
 ```
 
 The demo defaults to the image `tsi-dx-node:v0.4-sync`. Without `DX_IMAGE` it tests the old code and passes. Check in the same way which image the example scripts use.
+
+The same checks on v0.5 before phase 1: [checks-0.5.0.md](checks-0.5.0.md). Phase 1 compares against these.
 
 Phase 1 is accepted when:
 
@@ -355,14 +361,25 @@ Fix each in its own change, apart from the refactor, so that "no behaviour chang
 | 4 | Line endings are rewritten before the signature check, so valid CR LF bodies fail | Medium | Hash the received bytes | Read in code |
 | 5 | The outbound client trusts only the image's development certificate, so peers with public certificates are unreachable | High: blocks phase 0 | Add Java's default trust | Reproduced with `P2PClient` |
 | 6 | Step 11 of the example scripts looks for `web/partners.html`, which v0.4 removed, so `run-all.sh` fails | Low | Check `registry.html` | Reproduced on the baseline |
+| 7 | Contract `pii` rules (`MASK`, `HASH`, `TOKENIZE`) reach top-level fields only, so personal data inside a list or object travels as it is | High before real personal data; the demo is synthetic only | Apply the rules to nested fields, or refuse a contract that names one | Stated in the demo guide |
 
-**Status:** 1, 3, 5 and 6 are fixed for `0.5.0`. 2 and 4 are open.
+**Status:** 1, 2, 3, 5 and 6 are fixed for `0.5.0`. 4 and 7 are open.
+
+### 13.1 To finish before merging `v0.5` to `main`
+
+These are left to the end, then fixed together.
+
+| Item | Note |
+|---|---|
+| Defect 4 | Valid message bodies with Windows line endings (CR LF) are refused |
+| Defect 7 | Masking reaches top-level fields only. MUST be fixed before real personal data; it does not block a demo session |
+| Release documents | `0.5.0` entries in `CHANGELOG.md`, `README.md` and `RELEASE-NOTES.md` |
 
 Fixes 2 and 4 change what goes over the wire or is accepted from it. Plan them with mixed-version nodes in mind.
 
 ## 14. Please confirm
 
-1. Are Maven modules acceptable? A single module with a dependency check in the build would also meet NODE-001.
+1. Are Maven modules acceptable? A single module with a dependency check in the build would also meet NODE-001. **Answered 29 December 2026: separate Maven modules.**
 2. Should the console stay in `core` until phase 2, as assumed here?
 3. Which partners take the bank and lending partner roles in the first session?
 4. Is `1.0` the right default protocol version for `dpdp` (NODE-025)?

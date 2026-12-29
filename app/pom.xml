@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.tsicoop.dxnode</groupId>
+        <artifactId>tsi_dx_node_parent</artifactId>
+        <version>0.5.0</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>tsi_dx_node</artifactId>
+    <packaging>war</packaging>
+    <name>TSI_DX_Node web application</name>
+
+    <properties>
+        <exec.skip>false</exec.skip>
+        <root.dir>${project.basedir}/..</root.dir>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.tsicoop.dxnode</groupId>
+            <artifactId>dxnode-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.tsicoop.dxnode</groupId>
+            <artifactId>dxnode-pack-dpdp</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- "provided" is not inherited through core, and the tests use it -->
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <version>${jakarta.servlet-api.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Test scope only: unit tests and the embedded Postgres they run against -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.10.2</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.zonky.test</groupId>
+            <artifactId>embedded-postgres</artifactId>
+            <version>2.0.7</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.zonky.test.postgres</groupId>
+            <artifactId>embedded-postgres-binaries-linux-amd64</artifactId>
+            <version>16.2.0</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.zonky.test.postgres</groupId>
+            <artifactId>embedded-postgres-binaries-linux-arm64v8</artifactId>
+            <version>16.2.0</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>${project.artifactId}</finalName>
+        <!-- The tests still cover core and the pack together, from the root's test/ folder -->
+        <testSourceDirectory>${root.dir}/test/java</testSourceDirectory>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- tests read db/ and web/ by relative path, and the report script reads target/ at the root -->
+                    <workingDirectory>${root.dir}</workingDirectory>
+                    <reportsDirectory>${root.dir}/target/surefire-reports</reportsDirectory>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-war-plugin</artifactId>
+                <configuration>
+                    <webXml>${root.dir}/web/WEB-INF/web.xml</webXml>
+                    <warName>${project.artifactId}</warName>
+                    <!-- the same place as before the split, which the Dockerfile and build instructions name -->
+                    <outputDirectory>${root.dir}/target</outputDirectory>
+                    <webResources>
+                        <resource>
+                            <directory>${root.dir}/web</directory>
+                        </resource>
+                    </webResources>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
