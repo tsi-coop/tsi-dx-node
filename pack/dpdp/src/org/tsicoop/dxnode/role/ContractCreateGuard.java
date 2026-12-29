@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.role;
 
+import org.tsicoop.dxnode.protocol.ErrorCodes;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
@@ -18,10 +19,10 @@ public final class ContractCreateGuard {
      */
     public static void check(Role local, Kind kind, boolean schemaOnProfile, JsonNode schema) throws RoleException {
         if (kind == Kind.DATA) {
-            if (local == Role.CM) throw new RoleException(RoleException.ROLE_NOT_PERMITTED, "A CM cannot create a data contract.");
+            if (local == Role.CM) throw new RoleException(ErrorCodes.ROLE_NOT_PERMITTED, "A CM cannot create a data contract.");
             return;
         }
-        if (!schemaOnProfile) throw new RoleException(RoleException.ROLE_NOT_PERMITTED, "Service contract schema is not on the profile.");
+        if (!schemaOnProfile) throw new RoleException(ErrorCodes.ROLE_NOT_PERMITTED, "Service contract schema is not on the profile.");
         if (local == Role.CM) NoPiiGuard.requireClosedSchema(schema);
     }
 }

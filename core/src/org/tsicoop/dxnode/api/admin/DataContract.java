@@ -55,7 +55,7 @@ public class DataContract implements Action {
                     break;
 
                 case "create_contract":
-                    // Role lock, enforcement point 1: a CM never creates a data contract. Contracts made through this
+                    // Role lock, enforcement point 1: the pack says which roles may create a data contract. Contracts made through this
                     // API are data contracts; service contracts come from the profile, not from here.
                     org.tsicoop.dxnode.protocol.Protocol.require().checkDataContractCreate(requireLocalRole());
                     JSONObject created = createContract(input);
@@ -83,7 +83,7 @@ public class DataContract implements Action {
 
                 case "receive_contract_invitation":
                     // Inbound P2P: store contract and mark local node as Invited.
-                    // Role lock, enforcement point 2: a CM cannot host or accept a data-contract invitation.
+                    // Role lock, enforcement point 2: the pack says which roles may host or accept a data-contract invitation.
                     org.tsicoop.dxnode.protocol.Protocol.require().checkDataContractAccept(requireLocalRole());
                     receiveContractInvitation(input);
                     JSONObject riAudit = new JSONObject();
@@ -230,7 +230,7 @@ public class DataContract implements Action {
             OutputProcessor.errorResponse(res, 502, "P2P Connectivity Error",
                     "Target node unreachable.", req.getRequestURI());
         } catch (RoleException | org.tsicoop.dxnode.registry.RegistryException e) {
-            // The message starts with the protocol code, for example ERR_ROLE_NOT_PERMITTED or ERR_CM_NOT_REGISTERED.
+            // The message starts with the protocol code, which the pack supplies.
             OutputProcessor.errorResponse(res, 403, "Forbidden", e.getMessage(), req.getRequestURI());
         } catch (IllegalArgumentException e) {
             OutputProcessor.errorResponse(res, 400, "Validation Error", e.getMessage(), req.getRequestURI());
@@ -1100,7 +1100,10 @@ public class DataContract implements Action {
             lrs = lps.executeQuery();
             if (lrs.next()) calleeNodeId = lrs.getString(1);
         } finally { pool.cleanup(lrs, lps, lc); }
-        if (calleeNodeId == null) throw new IllegalStateException("ERR_CM_NOT_REGISTERED: no registry entry for " + fqdn + ".");
+        if (calleeNodeId == null) {
+            org.tsicoop.dxnode.protocol.ProtocolPack pack = org.tsicoop.dxnode.protocol.Protocol.require();
+            throw new IllegalStateException(pack.standardCode(pack.errorCode(org.tsicoop.dxnode.protocol.Reason.UNKNOWN_PEER)) + ": no registry entry for " + fqdn + ".");
+        }
         org.tsicoop.dxnode.runtime.Gates.beforeSend(calleeNodeId);
         String targetUrl = org.tsicoop.dxnode.runtime.RuntimeHolder.peerBaseUrl(fqdn) + "/api/admin/contracts";
         HttpRequest request = PeerAuth.sign(HttpRequest.newBuilder()

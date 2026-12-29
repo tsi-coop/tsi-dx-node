@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.role;
 
+import org.tsicoop.dxnode.protocol.Reason;
 import org.tsicoop.dxnode.protocol.Protocol;
 import org.tsicoop.dxnode.registry.RegistryClient;
 import org.tsicoop.dxnode.registry.RegistryException;
@@ -17,9 +18,9 @@ public final class SendGuard {
     public static RegistryNode check(RegistryClient registry, String localNodeId, String configuredRole, String calleeNodeId,
                                      boolean liveShare) throws RoleException, RegistryException {
         RegistryNode caller = registry.snapshot().node(localNodeId);
-        if (caller == null) throw new RegistryException(RegistryException.UNKNOWN_CM, "This node (" + localNodeId + ") is not in the registry.");
+        if (caller == null) throw new RegistryException(Reason.UNKNOWN_PEER, "This node (" + localNodeId + ") is not in the registry.");
         if (!caller.roles.contains(configuredRole)) {
-            throw new RoleException(RoleException.ROLE_NOT_PERMITTED,
+            throw new RoleException(Reason.NOT_PERMITTED,
                     "This node is configured as " + configuredRole + " but the registry lists it as " + caller.roleNames() + ".");
         }
         RegistryNode callee = registry.requireRoutable(calleeNodeId);

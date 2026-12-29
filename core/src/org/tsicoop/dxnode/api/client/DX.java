@@ -99,13 +99,13 @@ public class DX implements Action {
                     OutputProcessor.errorResponse(res, 400, "Bad Request", "Unknown client function: " + func, req.getRequestURI());
             }
         } catch (org.tsicoop.dxnode.delivery.DeadlineExceededException dee) {
-            // C9: the time budget ran out. The message starts with ERR_DEADLINE_EXCEEDED.
+            // C9: the time budget ran out. The message starts with the node's deadline code.
             OutputProcessor.errorResponse(res, 504, "Gateway Timeout", dee.getMessage(), req.getRequestURI());
         } catch (org.tsicoop.dxnode.delivery.CircuitBreaker.OpenException coe) {
             // C8: this service has been failing on that partner; calls fail fast until the cooldown passes
             OutputProcessor.errorResponse(res, 503, "Service Unavailable", coe.getMessage(), req.getRequestURI());
         } catch (org.tsicoop.dxnode.framework.InvalidReplyException ire) {
-            // C7: the reply broke the contract's response schema. The message starts with ERR_INVALID_RESPONSE.
+            // C7: the reply broke the contract's response schema. The message starts with the protocol's code.
             OutputProcessor.errorResponse(res, 502, "Bad Gateway", ire.getMessage(), req.getRequestURI());
         } catch (SecurityException se) {
             OutputProcessor.errorResponse(res, 403, "Access Denied", se.getMessage(), req.getRequestURI());
@@ -256,7 +256,7 @@ public class DX implements Action {
         String traceId = org.tsicoop.dxnode.delivery.Trace.normalize(input.get("trace_id"));
         Long deadlineMs = org.tsicoop.dxnode.delivery.Deadline.parseBudget(input.get("deadline_ms"));
         // The budget counts from when the request arrived: what this node spent before getting here (the API key check)
-        // is already gone. If that used it all, the engine refuses with ERR_DEADLINE_EXCEEDED.
+        // is already gone. If that used it all, the engine refuses with the node's deadline code.
         if (deadlineMs != null && req.getAttribute(org.tsicoop.dxnode.framework.InterceptingFilter.ATTR_RECEIVED_MS) instanceof Long) {
             deadlineMs -= (org.tsicoop.dxnode.framework.NodeClock.millis() - (Long) req.getAttribute(org.tsicoop.dxnode.framework.InterceptingFilter.ATTR_RECEIVED_MS));
         }

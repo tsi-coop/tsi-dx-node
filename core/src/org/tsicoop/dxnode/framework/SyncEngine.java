@@ -93,7 +93,7 @@ public class SyncEngine {
         JSONObject schema     = (JSONObject) contract.get("schema_definition");
         JSONObject metadata   = (JSONObject) contract.get("metadata");
 
-        // Role lock, enforcement point 3 (send). The message starts with the protocol code, for example ERR_ROLE_NOT_PERMITTED.
+        // Role lock, enforcement point 3 (send). The message starts with the protocol code, which the pack supplies.
         try {
             org.tsicoop.dxnode.runtime.Gates.beforeSend(receiverNodeId);
         } catch (org.tsicoop.dxnode.role.RoleException | org.tsicoop.dxnode.registry.RegistryException refused) {
@@ -152,7 +152,7 @@ public class SyncEngine {
         p2pPayload.put("idempotency_key",  idempotencyKey);
         p2pPayload.put("sender_node_id",   senderNodeId);
         p2pPayload.put("request_payload",  governedRequest);
-        // C9: in the node's own body (covered by the peer signature), never in the DPDP envelope. The budget is what the
+        // C9: in the node's own body (covered by the peer signature), never in the protocol's envelope. The budget is what the
         // receiver may use, as milliseconds remaining, because nodes do not share a clock.
         final long callTimeoutMs = deadline == null ? timeoutMs : deadline.clamp(timeoutMs);
         p2pPayload.put("trace_id",         trace);
@@ -206,7 +206,7 @@ public class SyncEngine {
 
                 breaker.onAnswered(bPartner, bService); reported = true;
                 logStatus = "SUCCESS";
-            } else if (response.statusCode() == 502 && response.body() != null && response.body().contains(InvalidReplyException.CODE)) {
+            } else if (response.statusCode() == 502 && response.body() != null && response.body().contains(org.tsicoop.dxnode.protocol.Protocol.code(org.tsicoop.dxnode.protocol.Reason.BAD_REPLY))) {
                 // The partner's own responder answered outside the contract's response schema: report it as such.
                 errorDetail = "Partner responded HTTP 502: " + response.body();
                 logStatus   = "ERROR";

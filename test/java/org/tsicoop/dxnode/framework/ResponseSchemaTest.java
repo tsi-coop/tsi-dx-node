@@ -58,7 +58,7 @@ class ResponseSchemaTest {
             String msg = failure(json(bad), meta(SCHEMA, null), false);
             assertTrue(msg.startsWith("ERR_INVALID_RESPONSE: "), msg);
         }
-        assertEquals("ERR_INVALID_REQUEST", InvalidReplyException.STANDARD_CODE, "maps onto the standard code");
+        assertEquals("ERR_INVALID_REQUEST", org.tsicoop.dxnode.protocol.ErrorCodes.standardFor("ERR_INVALID_RESPONSE"), "maps onto the standard code");
     }
 
     /** UT-RSP-03: a signed artefact in a valid reply passes unchanged and still verifies. */

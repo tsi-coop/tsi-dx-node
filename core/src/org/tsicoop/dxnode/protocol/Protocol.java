@@ -14,6 +14,12 @@ public final class Protocol {
 
     public static boolean installed() { return pack != null; }
 
+    /** The installed pack's code for a reason; with no pack, the reason's own name. */
+    public static String code(Reason reason) {
+        ProtocolPack current = pack;
+        return current == null ? reason.name() : current.errorCode(reason);
+    }
+
     public static ProtocolPack require() {
         ProtocolPack current = pack;
         if (current == null) throw new IllegalStateException("No protocol pack is installed.");

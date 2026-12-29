@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.runtime;
 
+import org.tsicoop.dxnode.protocol.ErrorCodes;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -172,9 +173,9 @@ class NodeRuntimeTest {
     @Test
     void gates_withNoRegistryConfigured_everythingIsRefused() {
         RuntimeHolder.clear();
-        assertEquals(RegistryException.REGISTRY_UNAVAILABLE, assertThrows(RegistryException.class, () -> Gates.beforeSend("cm-b")).code());
-        assertEquals(RegistryException.REGISTRY_UNAVAILABLE, assertThrows(RegistryException.class, () -> Gates.onReceive("cm-b")).code());
-        assertEquals(RegistryException.REGISTRY_UNAVAILABLE, assertThrows(RegistryException.class, () -> Gates.inviteeAllowed("dp-1")).code());
+        assertEquals(ErrorCodes.REGISTRY_UNAVAILABLE, assertThrows(RegistryException.class, () -> Gates.beforeSend("cm-b")).code());
+        assertEquals(ErrorCodes.REGISTRY_UNAVAILABLE, assertThrows(RegistryException.class, () -> Gates.onReceive("cm-b")).code());
+        assertEquals(ErrorCodes.REGISTRY_UNAVAILABLE, assertThrows(RegistryException.class, () -> Gates.inviteeAllowed("dp-1")).code());
     }
 
     @Test

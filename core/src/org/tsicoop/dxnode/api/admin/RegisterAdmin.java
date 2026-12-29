@@ -76,7 +76,7 @@ public class RegisterAdmin implements Action {
             // Extract Node Identity parameters
             String nodeId = (String) input.get("node_id");
             String fqdn = (String) input.get("fqdn");
-            // The role (CM, DF or DP) is chosen here, once, and never changes. There is no default.
+            // The role (one the pack defines) is chosen here, once, and never changes. There is no default.
             String nodeRole;
             try {
                 nodeRole = org.tsicoop.dxnode.protocol.Protocol.require().parseRole((String) input.get("node_role"));

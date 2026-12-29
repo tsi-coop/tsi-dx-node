@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.role;
 
+import org.tsicoop.dxnode.protocol.Reason;
 import org.tsicoop.dxnode.protocol.Protocol;
 import org.tsicoop.dxnode.registry.RegistryClient;
 import org.tsicoop.dxnode.registry.RegistryException;
@@ -21,10 +22,10 @@ public final class ReceiveGuard {
     public static RegistryNode check(RegistryClient registry, String localNodeId, String signerNodeId, String claimedRole,
                                      boolean liveShare) throws RoleException, RegistryException {
         RegistryNode local = registry.snapshot().node(localNodeId);
-        if (local == null) throw new RegistryException(RegistryException.UNKNOWN_CM, "This node (" + localNodeId + ") is not in the registry.");
+        if (local == null) throw new RegistryException(Reason.UNKNOWN_PEER, "This node (" + localNodeId + ") is not in the registry.");
         RegistryNode caller = registry.requireRoutable(signerNodeId);
         if (claimedRole != null && !caller.roles.contains(claimedRole)) {
-            throw new RoleException(RoleException.ROLE_NOT_PERMITTED,
+            throw new RoleException(Reason.NOT_PERMITTED,
                     signerNodeId + " claims " + claimedRole + " but the registry lists it as " + caller.roleNames() + ".");
         }
         Protocol.require().requireMayCall(caller, local, liveShare);

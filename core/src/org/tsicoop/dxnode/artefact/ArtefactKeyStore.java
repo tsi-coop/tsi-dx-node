@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.artefact;
 
+import org.tsicoop.dxnode.protocol.Reason;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -62,13 +63,13 @@ public final class ArtefactKeyStore implements KeyResolver {
                 keys.put(k.kid, e);
             }
         } catch (Exception e) {
-            throw new ArtefactException(ArtefactException.INVALID_REQUEST, "Stored artefact keys could not be loaded: " + e.getMessage());
+            throw new ArtefactException(Reason.BAD_REQUEST, "Stored artefact keys could not be loaded: " + e.getMessage());
         }
     }
 
     /** Generates a key of the given algorithm (EdDSA or ES256) under the given key id. */
     public synchronized String generate(String alg, String kid) throws ArtefactException {
-        if (keys.containsKey(kid)) throw new ArtefactException(ArtefactException.INVALID_REQUEST, "Key id already exists: " + kid);
+        if (keys.containsKey(kid)) throw new ArtefactException(Reason.BAD_REQUEST, "Key id already exists: " + kid);
         try {
             KeyPair kp;
             if (Jws.EDDSA.equals(alg)) {
@@ -78,7 +79,7 @@ public final class ArtefactKeyStore implements KeyResolver {
                 g.initialize(new ECGenParameterSpec("secp256r1"));
                 kp = g.generateKeyPair();
             } else {
-                throw new ArtefactException(ArtefactException.INVALID_REQUEST, "Algorithm " + alg + " is not allowed.");
+                throw new ArtefactException(Reason.BAD_REQUEST, "Algorithm " + alg + " is not allowed.");
             }
             if (persistence != null) persistence.save(kid, alg, kp.getPrivate().getEncoded(), Jwk.toJwk(kp.getPublic(), kid));
             keys.put(kid, new Entry(alg, kp));
@@ -86,7 +87,7 @@ public final class ArtefactKeyStore implements KeyResolver {
         } catch (ArtefactException e) {
             throw e;
         } catch (Exception e) {
-            throw new ArtefactException(ArtefactException.INVALID_REQUEST, "Key generation failed: " + e.getMessage());
+            throw new ArtefactException(Reason.BAD_REQUEST, "Key generation failed: " + e.getMessage());
         }
     }
 
@@ -104,10 +105,10 @@ public final class ArtefactKeyStore implements KeyResolver {
     /** A retired key no longer signs but is still published and still verifies earlier artefacts. */
     public synchronized void retire(String kid) throws ArtefactException {
         Entry e = keys.get(kid);
-        if (e == null) throw new ArtefactException(ArtefactException.INVALID_REQUEST, "Unknown key id: " + kid);
+        if (e == null) throw new ArtefactException(Reason.BAD_REQUEST, "Unknown key id: " + kid);
         if (persistence != null) {
             try { persistence.markRetired(kid); }
-            catch (Exception ex) { throw new ArtefactException(ArtefactException.INVALID_REQUEST, "Could not save the retirement of " + kid + ": " + ex.getMessage()); }
+            catch (Exception ex) { throw new ArtefactException(Reason.BAD_REQUEST, "Could not save the retirement of " + kid + ": " + ex.getMessage()); }
         }
         e.retired = true;
     }
@@ -141,8 +142,8 @@ public final class ArtefactKeyStore implements KeyResolver {
 
     private Entry requireActive(String kid) throws ArtefactException {
         Entry e = keys.get(kid);
-        if (e == null) throw new ArtefactException(ArtefactException.INVALID_REQUEST, "Unknown key id: " + kid);
-        if (e.retired) throw new ArtefactException(ArtefactException.INVALID_REQUEST, "Key " + kid + " is retired and cannot sign.");
+        if (e == null) throw new ArtefactException(Reason.BAD_REQUEST, "Unknown key id: " + kid);
+        if (e.retired) throw new ArtefactException(Reason.BAD_REQUEST, "Key " + kid + " is retired and cannot sign.");
         return e;
     }
 }

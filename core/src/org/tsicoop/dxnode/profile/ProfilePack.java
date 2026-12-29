@@ -18,12 +18,12 @@ import java.util.Set;
  * The service pack of one role at one profile version: the content of {@code profile/<version>/<role>.json}.
  *
  * <pre>
- * { "profile_version": "1", "role": "CM",
- *   "services": [ { "id": "relay.consent.decision",
- *                   "caller_roles": ["CM"], "relationship": "any registered CM",
+ * { "profile_version": "1", "role": "hub",
+ *   "services": [ { "id": "relay.decision",
+ *                   "caller_roles": ["hub"], "relationship": "any registered hub",
  *                   "lane": "sync", "request_schema": {...}, "response_schema": {...}, "timeout_ms": 10000,
  *                   "ordering": "NONE", "idempotency_key": "message_id" },
- *                 { "id": "fid.erasure.directive", "lane": "async", "retry": {"attempts": 5, "schedule_seconds": [30,120]}, ... } ] }
+ *                 { "id": "records.erase", "lane": "async", "retry": {"attempts": 5, "schedule_seconds": [30,120]}, ... } ] }
  * </pre>
  * Unknown fields, a mismatch between file path and content, a rule that does not fit the roles, or a sync service
  * without a response schema and timeout all refuse the pack.

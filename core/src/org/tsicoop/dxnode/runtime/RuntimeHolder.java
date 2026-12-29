@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.runtime;
 
+import org.tsicoop.dxnode.protocol.Reason;
 import org.tsicoop.dxnode.registry.RegistryException;
 
 /** The one {@link NodeRuntime} of this process. With none installed the node has no trust source, so every gate refuses. */
@@ -16,7 +17,7 @@ public final class RuntimeHolder {
 
     public static NodeRuntime require() throws RegistryException {
         NodeRuntime r = current;
-        if (r == null) throw new RegistryException(RegistryException.REGISTRY_UNAVAILABLE, "The node has no registry configured.");
+        if (r == null) throw new RegistryException(Reason.REGISTRY_UNAVAILABLE, "The node has no registry configured.");
         return r;
     }
 

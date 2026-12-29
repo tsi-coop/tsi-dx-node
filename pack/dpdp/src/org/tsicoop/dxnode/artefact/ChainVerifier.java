@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.artefact;
 
+import org.tsicoop.dxnode.protocol.ErrorCodes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -58,9 +59,9 @@ public final class ChainVerifier {
     private static String codeFor(String id) {
         switch (id) {
             case "EVT-001": case "EVT-002": case "STA-001": case "RCP-003": return CODE_CHAIN_BROKEN;
-            case "SIG-004": return ArtefactException.ARTEFACT_EXPIRED;
-            case "SIG-001": case "SIG-002": case "SIG-003": return ArtefactException.INVALID_JWS_SIGNATURE;
-            default: return ArtefactException.INVALID_REQUEST;
+            case "SIG-004": return ErrorCodes.ARTEFACT_EXPIRED;
+            case "SIG-001": case "SIG-002": case "SIG-003": return ErrorCodes.INVALID_JWS_SIGNATURE;
+            default: return ErrorCodes.INVALID_REQUEST;
         }
     }
 

@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.runtime;
 
+import org.tsicoop.dxnode.protocol.Reason;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.tsicoop.dxnode.artefact.ArtefactException;
@@ -24,11 +25,11 @@ public final class TrustRoot {
 
     public static KeyResolver from(JsonNode jwks) throws ArtefactException {
         if (jwks == null || !jwks.path("keys").isArray() || jwks.get("keys").size() == 0) {
-            throw new ArtefactException(ArtefactException.INVALID_REQUEST, "Trust root has no keys.");
+            throw new ArtefactException(Reason.BAD_REQUEST, "Trust root has no keys.");
         }
         Map<String, PublicKey> byKid = new HashMap<>();
         for (JsonNode k : jwks.get("keys")) {
-            if (!k.hasNonNull("kid")) throw new ArtefactException(ArtefactException.INVALID_REQUEST, "Trust root key without kid.");
+            if (!k.hasNonNull("kid")) throw new ArtefactException(Reason.BAD_REQUEST, "Trust root key without kid.");
             byKid.put(k.get("kid").asText(), Jwk.fromJwk(k));
         }
         return byKid::get;

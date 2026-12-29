@@ -132,9 +132,63 @@
             <artifactId>bcpkix-jdk18on</artifactId>
             <version>1.78</version> <!-- Use the same version as bcprov-jdk18on -->
         </dependency>
+
+        <!-- Test scope only: unit tests and the embedded Postgres they run against -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.zonky.test</groupId>
+            <artifactId>embedded-postgres</artifactId>
+            <version>${embedded-postgres.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.zonky.test.postgres</groupId>
+            <artifactId>embedded-postgres-binaries-linux-amd64</artifactId>
+            <version>${embedded-postgres-binaries.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.zonky.test.postgres</groupId>
+            <artifactId>embedded-postgres-binaries-linux-arm64v8</artifactId>
+            <version>${embedded-postgres-binaries.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
         <sourceDirectory>src</sourceDirectory>
+        <!-- core's own tests: they run with no pack on the classpath -->
+        <testSourceDirectory>test/java</testSourceDirectory>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- tests read db/ and web/ by relative path, and the report script reads target/ at the root -->
+                    <workingDirectory>${project.basedir}/..</workingDirectory>
+                    <reportsDirectory>${project.basedir}/../target/surefire-reports</reportsDirectory>
+                </configuration>
+            </plugin>
+            <!-- the test helpers, which the tests in app use too -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.3.0</version>
+                <executions>
+                    <execution>
+                        <goals><goal>test-jar</goal></goals>
+                        <configuration>
+                            <includes><include>org/tsicoop/dxnode/testsupport/**</include></includes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
     </build>
 </project>

@@ -4,8 +4,8 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * The trace id of one piece of work (C9). It travels in the node's own request body (never in the DPDP envelope or a
- * DPDP-* header), is copied by every node onto its audit record, and is passed on by an application that makes a nested
+ * The trace id of one piece of work (C9). It travels in the node's own request body (never in the protocol's envelope or
+ * headers), is copied by every node onto its audit record, and is passed on by an application that makes a nested
  * call, so the same id is on every hop. It carries no meaning and no personal data: a caller-chosen token of up to
  * 64 letters, digits and {@code . _ : -}, or a UUID the node makes when the caller gave none.
  */

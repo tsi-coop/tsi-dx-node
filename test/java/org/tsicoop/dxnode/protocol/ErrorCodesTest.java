@@ -41,11 +41,11 @@ class ErrorCodesTest {
     @Test
     void everyCodeTheNodeCanEmit_isKnown_andMapsIntoTheStandardSet() {
         List<String> emitted = List.of(
-                ArtefactException.INVALID_JWS_SIGNATURE, ArtefactException.ARTEFACT_EXPIRED, ArtefactException.REPLAY_DETECTED, ArtefactException.INVALID_REQUEST,
+                ErrorCodes.INVALID_JWS_SIGNATURE, ErrorCodes.ARTEFACT_EXPIRED, ErrorCodes.REPLAY_DETECTED, ErrorCodes.INVALID_REQUEST,
                 EnvelopeException.INVALID_REQUEST, EnvelopeException.EXTENSION_UNSUPPORTED, EnvelopeException.BASIS_MISSING,
-                RoleException.ROLE_NOT_PERMITTED, RoleException.SHARE_NOT_CONSENTED, RoleException.PII_IN_PAYLOAD,
-                RegistryException.UNKNOWN_CM, RegistryException.CM_SUSPENDED, RegistryException.REGISTRY_EXPIRED, RegistryException.REGISTRY_UNAVAILABLE,
-                InvalidReplyException.CODE, org.tsicoop.dxnode.delivery.DeadlineExceededException.CODE);
+                ErrorCodes.ROLE_NOT_PERMITTED, ErrorCodes.SHARE_NOT_CONSENTED, ErrorCodes.PII_IN_PAYLOAD,
+                ErrorCodes.UNKNOWN_CM, ErrorCodes.CM_SUSPENDED, ErrorCodes.REGISTRY_EXPIRED, ErrorCodes.REGISTRY_UNAVAILABLE,
+                ErrorCodes.INVALID_RESPONSE, org.tsicoop.dxnode.delivery.DeadlineExceededException.CODE);
         for (String c : emitted) {
             assertTrue(ErrorCodes.isKnown(c), c + " is not in the mapping table");
             String std = ErrorCodes.standardFor(c);
@@ -57,9 +57,10 @@ class ErrorCodesTest {
     /** The code each class reports as 'standard' agrees with the one table. */
     @Test
     void classesThatMapCodes_agreeWithTheTable() throws Exception {
-        for (String c : List.of(RegistryException.UNKNOWN_CM, RegistryException.CM_SUSPENDED, RegistryException.REGISTRY_EXPIRED, RegistryException.REGISTRY_UNAVAILABLE)) {
+        for (String c : List.of(ErrorCodes.UNKNOWN_CM, ErrorCodes.CM_SUSPENDED, ErrorCodes.REGISTRY_EXPIRED, ErrorCodes.REGISTRY_UNAVAILABLE)) {
             assertEquals(ErrorCodes.standardFor(c), new RegistryException(c, "x").standardCode(), c);
         }
-        assertEquals(ErrorCodes.standardFor(InvalidReplyException.CODE), InvalidReplyException.STANDARD_CODE);
+        assertEquals("ERR_INVALID_REQUEST", ErrorCodes.standardFor(Protocol.code(Reason.BAD_REPLY)));
+        for (Reason r : Reason.values()) assertTrue(ErrorCodes.isKnown(Protocol.code(r)), r + " has no known code");
     }
 }

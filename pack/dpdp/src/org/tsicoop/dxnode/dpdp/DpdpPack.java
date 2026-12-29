@@ -1,5 +1,7 @@
 package org.tsicoop.dxnode.dpdp;
 
+import org.tsicoop.dxnode.protocol.ErrorCodes;
+import org.tsicoop.dxnode.protocol.Reason;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.json.simple.JSONObject;
@@ -94,4 +96,22 @@ public final class DpdpPack implements ProtocolPack {
     @Override public void checkRegistryNodes(List<RegistryNode> nodes, JsonNode payload) throws RegistryException {
         DpdpRegistry.checkNodes(nodes, payload);
     }
+
+    @Override public String errorCode(Reason reason) {
+        switch (reason) {
+            case UNKNOWN_PEER: return ErrorCodes.UNKNOWN_CM;
+            case PEER_SUSPENDED: return ErrorCodes.CM_SUSPENDED;
+            case REGISTRY_EXPIRED: return ErrorCodes.REGISTRY_EXPIRED;
+            case REGISTRY_UNAVAILABLE: return ErrorCodes.REGISTRY_UNAVAILABLE;
+            case BAD_SIGNATURE: return ErrorCodes.INVALID_JWS_SIGNATURE;
+            case EXPIRED: return ErrorCodes.ARTEFACT_EXPIRED;
+            case REPLAY: return ErrorCodes.REPLAY_DETECTED;
+            case BAD_REQUEST: return ErrorCodes.INVALID_REQUEST;
+            case BAD_REPLY: return ErrorCodes.INVALID_RESPONSE;
+            case NOT_PERMITTED: return ErrorCodes.ROLE_NOT_PERMITTED;
+            default: throw new IllegalStateException("No code for " + reason);
+        }
+    }
+
+    @Override public String standardCode(String code) { return ErrorCodes.standardFor(code); }
 }

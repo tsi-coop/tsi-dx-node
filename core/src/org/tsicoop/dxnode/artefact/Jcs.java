@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.artefact;
 
+import org.tsicoop.dxnode.protocol.Reason;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -30,7 +31,7 @@ public final class Jcs {
         } catch (ArtefactException e) {
             throw e;
         } catch (Exception e) {
-            throw new ArtefactException(ArtefactException.INVALID_REQUEST, "Not canonicalisable JSON: " + e.getMessage());
+            throw new ArtefactException(Reason.BAD_REQUEST, "Not canonicalisable JSON: " + e.getMessage());
         }
     }
 
@@ -73,7 +74,7 @@ public final class Jcs {
         } else if (n.isNull()) {
             sb.append("null");
         } else {
-            throw new ArtefactException(ArtefactException.INVALID_REQUEST, "Unsupported JSON node type.");
+            throw new ArtefactException(Reason.BAD_REQUEST, "Unsupported JSON node type.");
         }
     }
 
@@ -100,7 +101,7 @@ public final class Jcs {
     /** ECMAScript Number.prototype.toString for a finite double (RFC 8785 section 3.2.2.3). */
     static String number(double d) throws ArtefactException {
         if (Double.isNaN(d) || Double.isInfinite(d)) {
-            throw new ArtefactException(ArtefactException.INVALID_REQUEST, "NaN and Infinity cannot be canonicalised.");
+            throw new ArtefactException(Reason.BAD_REQUEST, "NaN and Infinity cannot be canonicalised.");
         }
         if (d == 0) return "0";                      // includes negative zero
         String sign = d < 0 ? "-" : "";

@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.artefact;
 
+import org.tsicoop.dxnode.protocol.Reason;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -41,8 +42,8 @@ public final class Jws {
 
     public static String sign(String alg, String kid, String typ, byte[] payload, PrivateKey key) throws ArtefactException {
         requireAllowed(alg);
-        if (kid == null || kid.isEmpty()) throw new ArtefactException(ArtefactException.INVALID_REQUEST, "kid is required.");
-        if (!keyMatches(alg, key)) throw new ArtefactException(ArtefactException.INVALID_JWS_SIGNATURE, "Key type does not match " + alg + ".");
+        if (kid == null || kid.isEmpty()) throw new ArtefactException(Reason.BAD_REQUEST, "kid is required.");
+        if (!keyMatches(alg, key)) throw new ArtefactException(Reason.BAD_SIGNATURE, "Key type does not match " + alg + ".");
         try {
             String header = "{\"alg\":\"" + alg + "\",\"kid\":" + MAPPER.writeValueAsString(kid)
                     + (typ != null ? ",\"typ\":" + MAPPER.writeValueAsString(typ) : "") + "}";
@@ -54,7 +55,7 @@ public final class Jws {
         } catch (ArtefactException e) {
             throw e;
         } catch (Exception e) {
-            throw new ArtefactException(ArtefactException.INVALID_JWS_SIGNATURE, "Could not sign: " + e.getMessage());
+            throw new ArtefactException(Reason.BAD_SIGNATURE, "Could not sign: " + e.getMessage());
         }
     }
 
@@ -122,6 +123,6 @@ public final class Jws {
     }
 
     private static ArtefactException bad(String m) {
-        return new ArtefactException(ArtefactException.INVALID_JWS_SIGNATURE, m);
+        return new ArtefactException(Reason.BAD_SIGNATURE, m);
     }
 }

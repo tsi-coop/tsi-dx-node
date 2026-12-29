@@ -30,6 +30,19 @@ public final class ErrorCodes {
             Map.entry("ERR_REGISTRY_EXPIRED", "ERR_CM_NOT_REGISTERED"),
             Map.entry("ERR_REGISTRY_UNAVAILABLE", "ERR_CM_NOT_REGISTERED"));
 
+    /** The codes the node holds, by name. */
+    public static final String CM_NOT_REGISTERED = "ERR_CM_NOT_REGISTERED";
+    public static final String UNKNOWN_CM = "ERR_UNKNOWN_CM";
+    public static final String CM_SUSPENDED = "ERR_CM_SUSPENDED";
+    public static final String REGISTRY_EXPIRED = "ERR_REGISTRY_EXPIRED";
+    public static final String REGISTRY_UNAVAILABLE = "ERR_REGISTRY_UNAVAILABLE";
+    public static final String INVALID_JWS_SIGNATURE = "ERR_INVALID_JWS_SIGNATURE";
+    public static final String ARTEFACT_EXPIRED = "ERR_ARTEFACT_EXPIRED";
+    public static final String REPLAY_DETECTED = "ERR_REPLAY_DETECTED";
+    public static final String INVALID_REQUEST = "ERR_INVALID_REQUEST";
+    public static final String INVALID_RESPONSE = "ERR_INVALID_RESPONSE";
+    public static final String SHARE_NOT_CONSENTED = "ERR_SHARE_NOT_CONSENTED";
+    public static final String PII_IN_PAYLOAD = "ERR_PII_IN_PAYLOAD";
     /** A call the role lock does not allow (ROL-011). Standard since 30 Nov 2026. */
     public static final String ROLE_NOT_PERMITTED = "ERR_ROLE_NOT_PERMITTED";
     /** Node-only: the time budget of a piece of work ran out (C9). The standard set has no timeout code. */

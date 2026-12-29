@@ -56,6 +56,14 @@ public interface ProtocolPack {
     /** The services every node of this protocol hosts in the given role, without a profile. */
     List<Service> builtInServices(String ownerRole);
 
+    // --- error codes ------------------------------------------------------------------------------
+
+    /** The code the node reports for one of its own refusals. */
+    String errorCode(Reason reason);
+
+    /** The code to put on the wire for a code the node holds, or null when it has none. */
+    String standardCode(String code);
+
     // --- roles and relationship rules -----------------------------------------------------------
 
     /** The protocol's role names, in a fixed order. */

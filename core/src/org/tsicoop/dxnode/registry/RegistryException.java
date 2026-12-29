@@ -1,15 +1,13 @@
 package org.tsicoop.dxnode.registry;
 
+import org.tsicoop.dxnode.protocol.Reason;
+import org.tsicoop.dxnode.protocol.Protocol;
 /**
  * A registry refusal. {@link #code()} is the node's finer code; {@link #standardCode()} is the
- * closed-set protocol code it maps onto (spec 5.4). The final mapping table comes from the spec author.
+ * protocol's wire code for it (spec 5.4), which the pack supplies.
  */
 public class RegistryException extends Exception {
 
-    public static final String UNKNOWN_CM = "ERR_UNKNOWN_CM";
-    public static final String CM_SUSPENDED = "ERR_CM_SUSPENDED";
-    public static final String REGISTRY_EXPIRED = "ERR_REGISTRY_EXPIRED";
-    public static final String REGISTRY_UNAVAILABLE = "ERR_REGISTRY_UNAVAILABLE";
     // Reasons a snapshot is refused (recorded in refresh events, never returned to a caller of a service).
     public static final String SNAPSHOT_SIGNATURE = "SNAPSHOT_SIGNATURE";
     public static final String SNAPSHOT_EXPIRED = "SNAPSHOT_EXPIRED";
@@ -25,15 +23,11 @@ public class RegistryException extends Exception {
         this.code = code;
     }
 
+    /** A call-time refusal: the node may not route to this peer, or has no registry to route by. */
+    public RegistryException(Reason reason, String message) { this(Protocol.code(reason), message); }
+
     public String code() { return code; }
 
-    /** Every call-time registry refusal maps onto ERR_CM_NOT_REGISTERED; snapshot reasons have no wire code. */
-    public String standardCode() {
-        switch (code) {
-            case UNKNOWN_CM: case CM_SUSPENDED: case REGISTRY_EXPIRED: case REGISTRY_UNAVAILABLE:
-                return "ERR_CM_NOT_REGISTERED";
-            default:
-                return null;
-        }
-    }
+    /** The wire code; null for the reasons a snapshot is refused, which have none. */
+    public String standardCode() { return Protocol.installed() ? Protocol.require().standardCode(code) : null; }
 }

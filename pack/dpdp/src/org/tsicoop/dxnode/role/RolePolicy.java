@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.role;
 
+import org.tsicoop.dxnode.protocol.ErrorCodes;
 import org.tsicoop.dxnode.registry.RegistryNode;
 import org.tsicoop.dxnode.dpdp.DpdpNode;
 
@@ -32,7 +33,7 @@ public final class RolePolicy {
                 if (to.role == Role.DP) return;      // any registered processor; the data contract, not a list, decides what it may receive
                 if (to.role == Role.DF) {
                     if (liveShare) return;
-                    throw new RoleException(RoleException.SHARE_NOT_CONSENTED,
+                    throw new RoleException(ErrorCodes.SHARE_NOT_CONSENTED,
                             caller.nodeId + " may call another fiduciary only under a live share artefact.");
                 }
                 break;
@@ -40,7 +41,7 @@ public final class RolePolicy {
                 if (to.role == Role.DF && to.declaredProcessors.contains(caller.nodeId)) return;
                 break;
         }
-        throw new RoleException(RoleException.ROLE_NOT_PERMITTED,
+        throw new RoleException(ErrorCodes.ROLE_NOT_PERMITTED,
                 from.role + " " + caller.nodeId + " may not call " + to.role + " " + callee.nodeId + ".");
     }
 }

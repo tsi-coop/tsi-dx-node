@@ -159,8 +159,8 @@ public class TransferEngine implements ServletContextListener {
                 failFinal(tid, refused.getMessage());
                 return;
             } catch (org.tsicoop.dxnode.registry.RegistryException refused) {
-                if (org.tsicoop.dxnode.registry.RegistryException.REGISTRY_EXPIRED.equals(refused.code())
-                        || org.tsicoop.dxnode.registry.RegistryException.REGISTRY_UNAVAILABLE.equals(refused.code())) {
+                if (org.tsicoop.dxnode.protocol.Protocol.code(org.tsicoop.dxnode.protocol.Reason.REGISTRY_EXPIRED).equals(refused.code())
+                        || org.tsicoop.dxnode.protocol.Protocol.code(org.tsicoop.dxnode.protocol.Reason.REGISTRY_UNAVAILABLE).equals(refused.code())) {
                     retryOrFail(tid, attempt, refused.getMessage(), policy);
                 } else {
                     failFinal(tid, refused.getMessage());

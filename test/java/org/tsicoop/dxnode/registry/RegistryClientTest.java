@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.registry;
 
+import org.tsicoop.dxnode.protocol.ErrorCodes;
 import org.tsicoop.dxnode.dpdp.DpdpNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.AfterEach;
@@ -92,7 +93,7 @@ class RegistryClientTest {
         RegistryClient c = loaded(w1());
         clock.advance(Duration.ofHours(7));
         RegistryException e = assertThrows(RegistryException.class, () -> c.requireRoutable("cm-a"));
-        assertEquals(RegistryException.REGISTRY_EXPIRED, e.code());
+        assertEquals(ErrorCodes.REGISTRY_EXPIRED, e.code());
         assertEquals("ERR_CM_NOT_REGISTERED", e.standardCode());
     }
 
@@ -100,7 +101,7 @@ class RegistryClientTest {
     void registry_neverLoaded_failsClosed() {
         RegistryClient c = w1().client(RegistryClient.Mode.TEST);
         RegistryException e = assertThrows(RegistryException.class, () -> c.requireRoutable("cm-a"));
-        assertEquals(RegistryException.REGISTRY_UNAVAILABLE, e.code());
+        assertEquals(ErrorCodes.REGISTRY_UNAVAILABLE, e.code());
     }
 
     /** UT-REG-05 */
@@ -113,7 +114,7 @@ class RegistryClientTest {
         assertRefreshRefused(c, RegistryException.SOURCE_UNREACHABLE);
         assertNotNull(c.requireRoutable("cm-a"), "still inside valid_until");
         clock.advance(Duration.ofHours(2));
-        assertEquals(RegistryException.REGISTRY_EXPIRED, refused(c, "cm-a").code());
+        assertEquals(ErrorCodes.REGISTRY_EXPIRED, refused(c, "cm-a").code());
     }
 
     /** UT-REG-06 */
@@ -139,7 +140,7 @@ class RegistryClientTest {
         assertNotNull(c.requireRoutable("cm-a"), "a status change is seen only after the next refresh");
         assertTrue(c.refresh().accepted);
         RegistryException e = refused(c, "cm-a");
-        assertEquals(RegistryException.CM_SUSPENDED, e.code());
+        assertEquals(ErrorCodes.CM_SUSPENDED, e.code());
         assertEquals("ERR_CM_NOT_REGISTERED", e.standardCode());
     }
 
@@ -158,7 +159,7 @@ class RegistryClientTest {
     void registry_absentNode_isRefused_ERR_CM_NOT_REGISTERED() throws Exception {
         RegistryClient c = loaded(w1());
         RegistryException e = refused(c, "no-such-node");
-        assertEquals(RegistryException.UNKNOWN_CM, e.code());
+        assertEquals(ErrorCodes.UNKNOWN_CM, e.code());
         assertEquals("ERR_CM_NOT_REGISTERED", e.standardCode());
     }
 

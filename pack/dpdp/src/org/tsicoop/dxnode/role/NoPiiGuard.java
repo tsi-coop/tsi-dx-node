@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.role;
 
+import org.tsicoop.dxnode.protocol.ErrorCodes;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.Iterator;
@@ -16,7 +17,7 @@ public final class NoPiiGuard {
     /** At contract create or receive: every object in the schema must say additionalProperties false. */
     public static void requireClosedSchema(JsonNode schema) throws RoleException {
         if (schema == null || !isClosed(schema)) {
-            throw new RoleException(RoleException.ROLE_NOT_PERMITTED, "A CM contract schema must be closed (additionalProperties false).");
+            throw new RoleException(ErrorCodes.ROLE_NOT_PERMITTED, "A CM contract schema must be closed (additionalProperties false).");
         }
     }
 
@@ -40,7 +41,7 @@ public final class NoPiiGuard {
             for (Iterator<String> it = body.fieldNames(); it.hasNext(); ) {
                 String f = it.next();
                 if (!schema.get("properties").has(f)) {
-                    throw new RoleException(RoleException.PII_IN_PAYLOAD, "Field '" + f + "' is not part of the contract schema.");
+                    throw new RoleException(ErrorCodes.PII_IN_PAYLOAD, "Field '" + f + "' is not part of the contract schema.");
                 }
                 rejectUndeclaredFields(body.get(f), schema.get("properties").get(f));
             }

@@ -66,7 +66,7 @@ methods_of = {}
 for (c, m) in results: methods_of.setdefault(c, []).append(m)
 
 cov = {}
-for f in glob.glob('test/java/**/*Test.java', recursive=True):
+for f in glob.glob('test/java/**/*Test.java', recursive=True) + glob.glob('core/test/java/**/*Test.java', recursive=True):
     cls = f.split('/')[-1][:-5]
     src = open(f).read()
     first = re.search(r'\n\s*(public )?(final )?class ', src)

@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.registry;
 
+import org.tsicoop.dxnode.protocol.Reason;
 import org.tsicoop.dxnode.artefact.KeyResolver;
 import org.tsicoop.dxnode.framework.NodeClock;
 
@@ -74,8 +75,8 @@ public final class RegistryClient {
 
     /** The snapshot in use, or a fail-closed error when none is loaded or the one held has expired. */
     public synchronized RegistrySnapshot snapshot() throws RegistryException {
-        if (held == null) throw new RegistryException(REGISTRY_UNAVAILABLE, "No registry snapshot has been loaded.");
-        if (NodeClock.now().isAfter(held.validUntil)) throw new RegistryException(REGISTRY_EXPIRED, "The registry snapshot expired at " + held.validUntil + ".");
+        if (held == null) throw new RegistryException(Reason.REGISTRY_UNAVAILABLE, "No registry snapshot has been loaded.");
+        if (NodeClock.now().isAfter(held.validUntil)) throw new RegistryException(Reason.REGISTRY_EXPIRED, "The registry snapshot expired at " + held.validUntil + ".");
         return held;
     }
 
@@ -85,8 +86,8 @@ public final class RegistryClient {
      */
     public RegistryNode requireRoutable(String nodeId) throws RegistryException {
         RegistryNode n = snapshot().node(nodeId);
-        if (n == null) throw new RegistryException(UNKNOWN_CM, "Node " + nodeId + " is not in the registry.");
-        if (!n.routable()) throw new RegistryException(n.status == RegistryNode.Status.RETIRED ? UNKNOWN_CM : CM_SUSPENDED,
+        if (n == null) throw new RegistryException(Reason.UNKNOWN_PEER, "Node " + nodeId + " is not in the registry.");
+        if (!n.routable()) throw new RegistryException(n.status == RegistryNode.Status.RETIRED ? Reason.UNKNOWN_PEER : Reason.PEER_SUSPENDED,
                 "Node " + nodeId + " is " + n.status + ".");
         return n;
     }

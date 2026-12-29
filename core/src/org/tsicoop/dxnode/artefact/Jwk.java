@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.artefact;
 
+import org.tsicoop.dxnode.protocol.Reason;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -31,7 +32,7 @@ public final class Jwk {
         if (key instanceof ECPublicKey) {
             ECPublicKey ec = (ECPublicKey) key;
             if (ec.getParams().getCurve().getField().getFieldSize() != 256) {
-                throw new ArtefactException(ArtefactException.INVALID_JWS_SIGNATURE, "Only P-256 EC keys are supported.");
+                throw new ArtefactException(Reason.BAD_SIGNATURE, "Only P-256 EC keys are supported.");
             }
             n.put("kty", "EC").put("crv", "P-256").put("kid", kid)
              .put("x", B64.encodeToString(fixed32(ec.getW().getAffineX())))
@@ -39,12 +40,12 @@ public final class Jwk {
         } else if ("EdDSA".equals(key.getAlgorithm()) || "Ed25519".equals(key.getAlgorithm())) {
             byte[] enc = key.getEncoded();
             if (enc.length != ED25519_X509_PREFIX.length + 32 || !Arrays.equals(Arrays.copyOf(enc, 12), ED25519_X509_PREFIX)) {
-                throw new ArtefactException(ArtefactException.INVALID_JWS_SIGNATURE, "Only Ed25519 keys are supported.");
+                throw new ArtefactException(Reason.BAD_SIGNATURE, "Only Ed25519 keys are supported.");
             }
             n.put("kty", "OKP").put("crv", "Ed25519").put("kid", kid)
              .put("x", B64.encodeToString(Arrays.copyOfRange(enc, 12, 44)));
         } else {
-            throw new ArtefactException(ArtefactException.INVALID_JWS_SIGNATURE, "Unsupported key type " + key.getAlgorithm());
+            throw new ArtefactException(Reason.BAD_SIGNATURE, "Unsupported key type " + key.getAlgorithm());
         }
         return n;
     }
@@ -70,7 +71,7 @@ public final class Jwk {
             }
             throw new IllegalArgumentException("unsupported key type");
         } catch (Exception e) {
-            throw new ArtefactException(ArtefactException.INVALID_JWS_SIGNATURE, "Unusable JWK: " + e.getMessage());
+            throw new ArtefactException(Reason.BAD_SIGNATURE, "Unusable JWK: " + e.getMessage());
         }
     }
 
