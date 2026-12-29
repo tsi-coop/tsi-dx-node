@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """One partner's node, on the partner's own machine. See tunnel/README.md.
 
+The short way, with no files to copy (kit/network.py):
+  partner.py host [--node-id ID]     first machine: serve the registry and run the bank's node
+  partner.py invite ID --role fiduciary|processor [--with ID ...]     print the command a new node runs
+  partner.py join LINK               new node: start, join and exchange
+  partner.py demo                    exchange again, on a node where host or join is running
+
+One step at a time:
   partner.py init --node-id ID --role fiduciary|processor --trust-root FILE
   partner.py up                          start the node (not reachable from outside)
   partner.py tunnel start|stop           make the peer addresses reachable from the internet, or stop
@@ -18,6 +25,7 @@ import pathlib
 import re
 import secrets
 import shutil
+import subprocess
 import sys
 import time
 import urllib.request
@@ -74,7 +82,7 @@ class PartnerStack(Stack):
 
     def card(self, url):
         if not url:
-            found = re.findall(r"https://[a-z0-9-]+\.trycloudflare\.com", self.compose("--profile", "tunnel", "logs", "tunnel"))
+            found = re.findall(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com", self.compose("--profile", "tunnel", "logs", "tunnel"))
             if not found:
                 raise DemoError("No quick tunnel address yet. Start the tunnel, or give --url.")
             url = found[-1]
@@ -134,6 +142,15 @@ def init(args):
         "db_password": secrets.token_hex(16), "jwt": secrets.token_hex(32), "token_me": secrets.token_hex(32), "keys": {}}))
 
 
+def registry_tunnel():
+    """The container that makes "partner.py host" reachable; there is one only on the first machine."""
+    return os.environ.get("DX_PARTNER_PROJECT", "dxpartner") + "-registry-tunnel"
+
+
+def close_registry_tunnel():
+    subprocess.run(["docker", "rm", "-f", registry_tunnel()], capture_output=True)
+
+
 def use_case(stack, args):
     if args.argument not in discover():
         raise DemoError("Name a use case: " + ", ".join(discover()))
@@ -179,7 +196,7 @@ def steps_of(case, party):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["init", "up", "tunnel", "card", "fetch", "contracts", "run", "inbox", "down", "reset"])
+    parser.add_argument("command", choices=["host", "invite", "join", "demo", "init", "up", "tunnel", "card", "fetch", "contracts", "run", "inbox", "down", "reset"])
     parser.add_argument("argument", nargs="?")
     parser.add_argument("--node-id")
     parser.add_argument("--role")
@@ -189,8 +206,14 @@ def main():
     parser.add_argument("--as", dest="party")
     parser.add_argument("--peer")
     parser.add_argument("--no-build", action="store_true")
+    parser.add_argument("--with", dest="with_", action="append")
     args = parser.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
     try:
+        if args.command in ("host", "invite", "join", "demo"):
+            from kit import network
+            getattr(network, args.command)(args)
+            return 0
         if args.command == "init":
             init(args)
             log("Initialised in %s. Next: partner.py up" % HOME)
@@ -206,6 +229,7 @@ def main():
                     "addresses. 'partner.py tunnel stop' closes it.")
             elif args.argument == "stop":
                 stack.compose("--profile", "tunnel", "rm", "-sf", "tunnel")
+                close_registry_tunnel()
                 log("Tunnel closed")
             else:
                 raise DemoError("tunnel start or tunnel stop")
@@ -242,6 +266,7 @@ def main():
             return 1 if play(case, [s for s in ready if all(
                 i in case.arrived for i in ([s["received_in"]] if s["action"] == "reconcile" else s["received_in"]))]) else 0
         else:
+            close_registry_tunnel()
             stack.compose("--profile", "tunnel", "down", *(["-v"] if args.command == "reset" else []))
             if args.command == "reset":
                 shutil.rmtree(HOME)

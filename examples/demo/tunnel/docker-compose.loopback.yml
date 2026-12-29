@@ -14,6 +14,8 @@ services:
         aliases: ["${DX_SIM_ALIAS:?}"]
   node:
     networks: [back, loop]
+    # join_test.py brings a certificate that names its three stand-ins; loopback_test.py keeps the image's own.
+    volumes: ["${DX_PARTNER_SIM_KEYSTORE:-/dev/null}:${DX_PARTNER_SIM_KEYSTORE_AT:-/tmp/unused.p12}:ro"]
 
 networks:
   loop:

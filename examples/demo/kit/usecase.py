@@ -53,6 +53,10 @@ class UseCase:
         """Does this machine's part of every contract. Returns what is still waiting for the other organisation."""
         return [waiting for waiting in map(self._contract, self.contracts) if waiting]
 
+    def _with(self):
+        """Keeps what belongs to one other organisation apart from the next one's."""
+        return "".join("@" + p.node_id for p in self.parties.values() if not p.local)
+
     def _title(self, contract):
         title = "Demo %s: %s" % (self.spec["title"], contract["name"])
         sender, receiver = self.parties[contract["sender"]], self.parties[contract["receiver"]]
@@ -84,7 +88,9 @@ class UseCase:
             self.ids[key] = contract_id
             self._app(receiver, key)   # before the sender accepts: only applications that exist see an arrival
             detail = receiver.admin("contracts", "get_contract", contract_id=contract_id)
-            if not any(p.get("node_id") == sender.node_id for p in detail.get("participants", [])):
+            invited = next((p for p in detail.get("participants", []) if p.get("node_id") == sender.node_id), None)
+            # The node records the participant before it calls the peer, so an open invitation is sent again.
+            if not invited or (not sender.local and invited.get("status") == "Invited"):
                 receiver.admin("contracts", "invite_node", contract_id=contract_id, node_id=sender.node_id)
 
         if sender.local:   # the sender accepts
@@ -92,7 +98,8 @@ class UseCase:
             if not found:
                 return "'%s': no invitation from %s yet" % (title, receiver.node_id)
             self.ids[key] = found["contract_id"]
-            if found["status"] != "Active":
+            # Repeated for another organisation's node: the first confirmation may not have reached it.
+            if found["status"] != "Active" or not receiver.local:
                 sender.admin("contracts", "accept_contract", contract_id=self.ids[key])
             if find(sender)["status"] != "Active":
                 raise DemoError("Contract '%s' is not Active on node %s" % (title, sender.label))
@@ -106,7 +113,7 @@ class UseCase:
 
     def _app(self, node, key):
         """The API key of this use case's application for one contract on one node, created once."""
-        slot = "%s/%s/%s" % (self.name, key, node.label)
+        slot = "%s/%s/%s" % (self.name + self._with(), key, node.label)
         stored = self.stack.data["keys"].get(slot)
         if stored:
             status, body = node.client(stored, "list_contracts")
@@ -145,7 +152,7 @@ class UseCase:
 
     def inbox(self):
         """What the other organisation sent here: collected, checked, acknowledged and kept for later steps."""
-        kept = self.stack.data.setdefault("arrived", {}).setdefault(self.name, {})
+        kept = self.stack.data.setdefault("arrived", {}).setdefault(self.name + self._with(), {})
         steps = {s["id"]: s for s in self.spec["steps"] if s["action"] == "send"}
         got = []
         for key, c in self.contracts.items():

@@ -22,6 +22,36 @@ on the partner's machine.
 
 Run the commands below from `examples/demo/`.
 
+## The short way: one link per node
+
+No files to copy. Run the commands from `examples/demo/`. The first machine needs Linux.
+
+```bash
+./partner.py host                                   # first machine: registry and the bank's node; leave running
+./partner.py invite LENDER-NODE --role processor    # first machine, second terminal: prints a join command
+./partner.py join https://….trycloudflare.com/join/…   # new machine: run what invite printed; leave running
+./partner.py demo                                   # exchange everything again, on any running node
+```
+
+Each running node does its own side of every use case with every node it is paired with, so there is nothing else to
+type. It prints what it sent and received, and `DONE` for each use case and peer.
+
+- Run `invite` once per new node. A new `processor` is paired with the first machine's node. A new `fiduciary` is
+  paired with the processors that have joined. `--with ID` chooses the pairs.
+- **The link is the trust.** The first node to use it owns that ID, so send it privately. Compare the registry key
+  fingerprint and the node key fingerprint that both sides print.
+- A node keeps its link: after a restart, run the same `join` again.
+- **The first machine must stay on.** A registry snapshot lasts 24 hours. Its address survives stopping `host` with
+  Ctrl+C, but not `tunnel stop`, `down`, or a restart of Docker or the machine. If it changes, run `invite` again for
+  each node, with the same ID, and run the new `join` on that node.
+- After `reset` on a node, invite it under a new ID: the others still hold contracts with the old one.
+
+`./join_test.py` checks this on one machine with three nodes. The quick tunnels themselves are not exercised by it.
+
+## One step at a time
+
+The rest of this page does the same with files, keeping the registry operator and the partners apart.
+
 ## Registry operator
 
 Needs `python3` and `openssl`.

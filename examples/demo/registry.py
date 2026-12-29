@@ -13,6 +13,8 @@ in production mode refuses it. Host the public/ folder anywhere partners can fet
 """
 import argparse
 import base64
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -88,6 +90,14 @@ def save(data):
     (PRIVATE / "members.json").write_text(json.dumps(data, indent=2))
 
 
+@contextlib.contextmanager
+def locked():
+    """One change at a time: "partner.py host" and the commands typed beside it share this folder."""
+    with open(PRIVATE / "lock", "w") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
 def init():
     if (PRIVATE / "signer.key").exists():
         raise Refused("Already initialised in %s" % HOME)
@@ -100,7 +110,11 @@ def init():
 
 
 def add(card_file, replace):
-    data, card = load(), json.loads(pathlib.Path(card_file).read_text())
+    add_card(json.loads(pathlib.Path(card_file).read_text()), replace)
+
+
+def add_card(card, replace):
+    data = load()
     node_id, role, fqdn = str(card.get("node_id")), card.get("role"), str(card.get("fqdn"))
     if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{2,40}", node_id) or node_id == "CM-DEMO":
         raise Refused("Unusable node_id")
@@ -195,28 +209,36 @@ def main():
         if args.command == "init":
             init()
             print("Give each partner %s by a route they trust." % (PUBLIC / "trust-root.json"))
-        elif args.command == "add":
-            add(args.arguments[0], args.replace)
-        elif args.command == "pair":
-            pair(*args.arguments)
-        elif args.command in ("suspend", "reinstate"):
-            set_status(args.arguments[0], "SUSPENDED" if args.command == "suspend" else "ACTIVE")
-            print("Publish to make it take effect.")
-        elif args.command == "list":
-            for node_id, m in sorted(load()["members"].items()):
-                print(node_id, m["role"], m["status"], m["fqdn"], "processors: " + ",".join(m["processors"]) if m["processors"] else "")
-        else:
+            return 0
+        if args.command == "publish":
             while True:
-                publish(args.valid)
+                with locked():
+                    publish(args.valid)
                 if not args.every:
-                    break
+                    return 0
                 time.sleep(args.every)
+        load()   # says to run init first
+        with locked():
+            run_command(args)
     except (Refused, OSError, ValueError) as e:
         print("ERROR: %s" % e, file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         pass
     return 0
+
+
+def run_command(args):
+    if args.command == "add":
+        add(args.arguments[0], args.replace)
+    elif args.command == "pair":
+        pair(*args.arguments)
+    elif args.command in ("suspend", "reinstate"):
+        set_status(args.arguments[0], "SUSPENDED" if args.command == "suspend" else "ACTIVE")
+        print("Publish to make it take effect.")
+    else:
+        for node_id, m in sorted(load()["members"].items()):
+            print(node_id, m["role"], m["status"], m["fqdn"], "processors: " + ",".join(m["processors"]) if m["processors"] else "")
 
 
 if __name__ == "__main__":
