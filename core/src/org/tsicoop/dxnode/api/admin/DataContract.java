@@ -20,8 +20,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.tsicoop.dxnode.registry.RegistryNode;
-import org.tsicoop.dxnode.role.ContractCreateGuard;
-import org.tsicoop.dxnode.role.InvitationAcceptGuard;
 import org.tsicoop.dxnode.role.NodeRoles;
 import org.tsicoop.dxnode.role.RoleException;
 
@@ -60,7 +58,7 @@ public class DataContract implements Action {
                 case "create_contract":
                     // Role lock, enforcement point 1: a CM never creates a data contract. Contracts made through this
                     // API are data contracts; service contracts come from the profile, not from here.
-                    ContractCreateGuard.check(requireLocalRole(), ContractCreateGuard.Kind.DATA, false, null);
+                    org.tsicoop.dxnode.protocol.Protocol.require().checkDataContractCreate(requireLocalRole());
                     JSONObject created = createContract(input);
                     JSONObject cAudit = new JSONObject();
                     cAudit.put("name", getString(input, "name"));
@@ -87,7 +85,7 @@ public class DataContract implements Action {
                 case "receive_contract_invitation":
                     // Inbound P2P: store contract and mark local node as Invited.
                     // Role lock, enforcement point 2: a CM cannot host or accept a data-contract invitation.
-                    InvitationAcceptGuard.checkAccept(requireLocalRole(), ContractCreateGuard.Kind.DATA);
+                    org.tsicoop.dxnode.protocol.Protocol.require().checkDataContractAccept(requireLocalRole());
                     receiveContractInvitation(input);
                     JSONObject riAudit = new JSONObject();
                     riAudit.put("sender", getString(input, "sender_node_id"));
@@ -98,7 +96,7 @@ public class DataContract implements Action {
 
                 case "accept_contract":
                     if (contractId == null) throw new IllegalArgumentException("contract_id required.");
-                    InvitationAcceptGuard.checkAccept(requireLocalRole(), ContractCreateGuard.Kind.DATA);
+                    org.tsicoop.dxnode.protocol.Protocol.require().checkDataContractAccept(requireLocalRole());
                     acceptContract(contractId);
                     JSONObject aAudit = new JSONObject();
                     aAudit.put("action", "ACCEPTED");

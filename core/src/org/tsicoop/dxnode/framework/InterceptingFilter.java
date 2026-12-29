@@ -86,6 +86,10 @@ public class InterceptingFilter implements Filter {
                      // we bypass the requirement for an administrative user JWT.
                      String p2pHeader = req.getHeader("X-DX-P2P-HANDSHAKE");
                      if (P2P_HANDSHAKE_TOKEN.equals(p2pHeader) && isAllowedP2PCall(req, servletPath.trim())) {
+                         if (!org.tsicoop.dxnode.protocol.Protocol.installed()) {   // NODE-005
+                             res.sendError(HttpServletResponse.SC_FORBIDDEN, "No protocol is installed on this node.");
+                             return;
+                         }
                          // The header only routes the call; the peer is authenticated by its signature.
                          String reason = PeerAuth.verify(req, peerFunction(req), peerBody(req));
                          if (reason != null) {

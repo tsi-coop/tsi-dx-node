@@ -68,8 +68,14 @@
 
     <build>
         <finalName>${project.artifactId}</finalName>
+        <sourceDirectory>src</sourceDirectory>
         <!-- The tests still cover core and the pack together, from the root's test/ folder -->
         <testSourceDirectory>${root.dir}/test/java</testSourceDirectory>
+        <testResources>
+            <testResource>
+                <directory>${root.dir}/test/resources</directory>
+            </testResource>
+        </testResources>
 
         <plugins>
             <plugin>

@@ -11,6 +11,9 @@
 </filter>
 
 <listener>
+		<listener-class>org.tsicoop.dxnode.app.InstallPack</listener-class>
+</listener>
+<listener>
 		<listener-class>org.tsicoop.dxnode.framework.TransferEngine</listener-class>
 </listener>
 <listener>

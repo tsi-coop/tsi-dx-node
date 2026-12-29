@@ -32,7 +32,7 @@ public enum Relationship {
      */
     ROLE_POLICY("role policy", null, null) {
         @Override public boolean holds(RegistryNode owner, RegistryNode caller) {
-            try { org.tsicoop.dxnode.role.RolePolicy.requireMayCall(caller, owner, false); return true; }
+            try { org.tsicoop.dxnode.protocol.Protocol.require().requireMayCall(caller, owner, false); return true; }
             catch (org.tsicoop.dxnode.role.RoleException e) { return false; }
         }
     },

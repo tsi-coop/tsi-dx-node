@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.role;
 
+import org.tsicoop.dxnode.protocol.Protocol;
 import org.tsicoop.dxnode.registry.RegistryClient;
 import org.tsicoop.dxnode.registry.RegistryException;
 import org.tsicoop.dxnode.registry.RegistryNode;
@@ -23,7 +24,7 @@ public final class SendGuard {
                     "This node is configured as " + configuredRole + " but the registry lists it as " + caller.role + ".");
         }
         RegistryNode callee = registry.requireRoutable(calleeNodeId);
-        RolePolicy.requireMayCall(caller, callee, liveShare);
+        Protocol.require().requireMayCall(caller, callee, liveShare);
         return callee;
     }
 }

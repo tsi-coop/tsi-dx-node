@@ -1,11 +1,11 @@
 package org.tsicoop.dxnode.runtime;
 
+import org.tsicoop.dxnode.protocol.Protocol;
 import org.tsicoop.dxnode.registry.RegistryException;
 import org.tsicoop.dxnode.registry.RegistryNode;
 import org.tsicoop.dxnode.role.ReceiveGuard;
 import org.tsicoop.dxnode.role.RoleException;
 import org.tsicoop.dxnode.role.SendGuard;
-import org.tsicoop.dxnode.role.InvitationAcceptGuard;
 
 /**
  * The role-lock enforcement points (send, receive, invitee) wired to the running node's registry. Each call
@@ -30,7 +30,7 @@ public final class Gates {
     /** At the inviting node: the invitee must be routable and a role that may take part in a data contract. */
     public static void inviteeAllowed(String inviteeNodeId) throws RoleException, RegistryException {
         NodeRuntime r = RuntimeHolder.require();
-        InvitationAcceptGuard.checkInvitee(r.client().requireRoutable(inviteeNodeId));
+        Protocol.require().checkDataContractInvitee(r.client().requireRoutable(inviteeNodeId));
         beforeSend(inviteeNodeId);
     }
 }

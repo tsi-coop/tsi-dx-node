@@ -187,7 +187,9 @@ tsi-dx-node/
 
 Paths are under `src/org/tsicoop/dxnode/` as it was before the split; the sources are now in `core/src/` and `pack/dpdp/src/`.
 
-**Progress:** the three modules exist. Everything is still in `core` except `artefact/ChainVerifier` and `protocol/ErrorCodes`, which nothing else used. The other `pack/dpdp` classes move once the pack interface (section 8) replaces the direct calls to them. Tests are still in `test/java`, run by `app`; acceptance item 3 needs `core`'s tests moved into `core`.
+**Progress:** the three modules exist, and `core` reaches the protocol through `protocol/ProtocolPack`, which `app` installs (`InstallPack`). In `pack/dpdp`: the call policy, data-contract guards, message checks, the built-in service, `ChainVerifier` and `ErrorCodes`.
+
+Still in `core`: the role names (`RegistryNode.Role`, `role/NodeRoles`), `profile/Relationship`, the DPDP registry fields, and the protocol codes in the neutral exceptions. They move with the registry split (section 7). Tests are still in `test/java`, run by `app`, which installs the pack for them; acceptance item 3 needs `core`'s tests moved into `core`.
 
 | Today | Destination | Note |
 |---|---|---|

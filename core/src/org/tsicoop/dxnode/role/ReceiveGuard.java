@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.role;
 
+import org.tsicoop.dxnode.protocol.Protocol;
 import org.tsicoop.dxnode.registry.RegistryClient;
 import org.tsicoop.dxnode.registry.RegistryException;
 import org.tsicoop.dxnode.registry.RegistryNode;
@@ -27,7 +28,7 @@ public final class ReceiveGuard {
             throw new RoleException(RoleException.ROLE_NOT_PERMITTED,
                     signerNodeId + " claims " + claimedRole + " but the registry lists it as " + caller.role + ".");
         }
-        RolePolicy.requireMayCall(caller, local, liveShare);
+        Protocol.require().requireMayCall(caller, local, liveShare);
         return caller;
     }
 }

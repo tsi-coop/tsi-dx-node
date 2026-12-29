@@ -20,16 +20,7 @@ public final class Service {
     public final String ordering;
     public final String idempotencyKey;
 
-    /** The built-in DPDP-ARTEFACTS service: an async envelope with an empty body, carrying signed artefacts unchanged. */
-    static Service builtinArtefacts(Role ownerRole) {
-        try {
-            return new Service("DPDP-ARTEFACTS", ownerRole, null, Relationship.ROLE_POLICY, Lane.ASYNC,
-                    new com.fasterxml.jackson.databind.ObjectMapper().readTree(org.tsicoop.dxnode.envelope.Envelope.artefactsContractSchema()),
-                    null, null, null, "PER_PARTNER", "message_id");
-        } catch (java.io.IOException e) { throw new IllegalStateException(e); }
-    }
-
-    Service(String id, Role ownerRole, Role callerRole, Relationship relationship, Lane lane, JsonNode requestSchema,
+    public Service(String id, Role ownerRole, Role callerRole, Relationship relationship, Lane lane, JsonNode requestSchema,
             JsonNode responseSchema, Integer timeoutMs, JsonNode retry, String ordering, String idempotencyKey) {
         this.id = id; this.ownerRole = ownerRole; this.callerRole = callerRole; this.relationship = relationship; this.lane = lane;
         this.requestSchema = requestSchema; this.responseSchema = responseSchema; this.timeoutMs = timeoutMs; this.retry = retry;

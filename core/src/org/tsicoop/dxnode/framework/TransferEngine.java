@@ -565,7 +565,7 @@ public class TransferEngine implements ServletContextListener {
      * @throws IllegalArgumentException with a "Contract Violation" message when the payload fails.
      */
     public void validateInbound(byte[] data, String format, JSONObject schema, JSONObject metadata) throws Exception {
-        org.tsicoop.dxnode.envelope.ProtocolChecks.check(data, format, metadata);   // envelope or data-leg shape first
+        org.tsicoop.dxnode.protocol.Protocol.require().checkMessage(data, format, metadata);   // envelope or data-leg shape first
         JSONObject anonRules = anonymisationRules(metadata);
         if ("csv".equals(format)) {
             validateInboundCsv(data, schema, anonRules);
@@ -575,9 +575,9 @@ public class TransferEngine implements ServletContextListener {
         JsonNode payloadNode = mapper.readTree(jsonStr);
 
         JSONObject relaxed = (JSONObject) new JSONParser().parse(schema.toJSONString());
-        boolean dataLeg = isDataLeg(new JSONParser().parse(jsonStr));
-        // In a data-leg message the business fields, and so the anonymisation rules, are inside "payload".
-        Object props = dataLeg ? nestedProperties(relaxed) : relaxed.get("properties");
+        boolean wrapped = org.tsicoop.dxnode.protocol.Protocol.require().wrappedRecord(new JSONParser().parse(jsonStr)) != null;
+        // Where the protocol wraps the record, the business fields, and so the anonymisation rules, are inside the wrapper.
+        Object props = wrapped ? org.tsicoop.dxnode.protocol.Protocol.require().wrappedRecordProperties(relaxed) : relaxed.get("properties");
         if (props instanceof JSONObject && anonRules != null) {
             for (Object field : anonRules.keySet()) {
                 if (((JSONObject) props).containsKey(field)) ((JSONObject) props).put(field, new JSONObject());
@@ -592,7 +592,7 @@ public class TransferEngine implements ServletContextListener {
         }
 
         JSONObject payload = (JSONObject) new JSONParser().parse(jsonStr);
-        if (dataLeg) payload = (JSONObject) payload.get("payload");
+        if (wrapped) payload = org.tsicoop.dxnode.protocol.Protocol.require().wrappedRecord(payload);
         if (anonRules != null) {
             for (Object key : anonRules.keySet()) {
                 String field = (String) key;
@@ -624,8 +624,8 @@ public class TransferEngine implements ServletContextListener {
      */
     public void validateResponse(JSONObject response, JSONObject metadata, boolean relaxAnonymised, String requestCorrelationId) throws InvalidReplyException {
         try {
-            org.tsicoop.dxnode.envelope.ProtocolChecks.checkReply(response, metadata, requestCorrelationId);
-        } catch (org.tsicoop.dxnode.envelope.EnvelopeException e) {
+            org.tsicoop.dxnode.protocol.Protocol.require().checkReply(response, metadata, requestCorrelationId);
+        } catch (org.tsicoop.dxnode.protocol.MessageRefused e) {
             throw new InvalidReplyException("the reply is not a valid envelope: " + e.getMessage());
         }
         Object declared = metadata == null ? null : metadata.get("response_schema");
@@ -651,19 +651,6 @@ public class TransferEngine implements ServletContextListener {
         } catch (Exception e) {
             throw new InvalidReplyException("the contract's response schema could not be applied: " + e.getMessage());
         }
-    }
-
-    /** A data-leg message carries dpdp_ref and the business fields under "payload" (see envelope.DataLeg). */
-    private static boolean isDataLeg(Object parsed) {
-        return parsed instanceof JSONObject && ((JSONObject) parsed).containsKey("dpdp_ref") && ((JSONObject) parsed).get("payload") instanceof JSONObject;
-    }
-
-    /** The "properties" object of the schema for the "payload" field, or null when the schema does not describe it. */
-    private static Object nestedProperties(JSONObject schema) {
-        Object top = schema.get("properties");
-        if (!(top instanceof JSONObject)) return null;
-        Object payloadSchema = ((JSONObject) top).get("payload");
-        return payloadSchema instanceof JSONObject ? ((JSONObject) payloadSchema).get("properties") : null;
     }
 
     private void validateInboundCsv(byte[] data, JSONObject schema, JSONObject anonRules) {
@@ -721,7 +708,7 @@ public class TransferEngine implements ServletContextListener {
     }
 
     public byte[] applyGovernance(byte[] data, String format, JSONObject schema, JSONObject metadata) throws Exception {
-        org.tsicoop.dxnode.envelope.ProtocolChecks.check(data, format, metadata);   // never send a message the receiver must refuse
+        org.tsicoop.dxnode.protocol.Protocol.require().checkMessage(data, format, metadata);   // never send a message the receiver must refuse
         if ("csv".equals(format)) return processCsvGovernance(data, schema, metadata);
         return processJsonGovernance(data, schema, metadata);
     }
@@ -760,8 +747,9 @@ public class TransferEngine implements ServletContextListener {
         JSONObject payload = (JSONObject) new JSONParser().parse(jsonStr);
         JSONObject governanceRules = (JSONObject) metadata.get("governance_rules");
         JSONObject anonRules = governanceRules != null ? (JSONObject) governanceRules.get("pii_anonymization") : null;
-        // In a data-leg message the rules apply to the business fields inside "payload", not to dpdp_ref.
-        JSONObject target = isDataLeg(payload) ? (JSONObject) payload.get("payload") : payload;
+        // Where the protocol wraps the record, the rules apply to the business fields, not to the wrapper.
+        JSONObject record = org.tsicoop.dxnode.protocol.Protocol.require().wrappedRecord(payload);
+        JSONObject target = record != null ? record : payload;
 
         if (anonRules != null) {
             for (Object key : anonRules.keySet()) {

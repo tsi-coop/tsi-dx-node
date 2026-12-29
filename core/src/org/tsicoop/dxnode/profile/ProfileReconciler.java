@@ -1,5 +1,6 @@
 package org.tsicoop.dxnode.profile;
 
+import org.tsicoop.dxnode.protocol.Protocol;
 import org.tsicoop.dxnode.registry.RegistryNode;
 import org.tsicoop.dxnode.registry.RegistryNode.Role;
 import org.tsicoop.dxnode.registry.RegistrySnapshot;
@@ -30,21 +31,23 @@ public final class ProfileReconciler {
     public static ReconcilePlan plan(RegistryNode local, RegistrySnapshot snapshot, ProfileSet profiles) {
         ReconcilePlan plan = new ReconcilePlan();
 
-        // The built-in DPDP-ARTEFACTS contract: every node owns one, and may use another's when the role policy lets it.
-        Service artefacts = Service.builtinArtefacts(local.role);
-        ReconcilePlan.Contract mine = new ReconcilePlan.Contract(
-                ContractIds.forService(BUILTIN_VERSION, artefacts.id, local.nodeId), BUILTIN_VERSION, artefacts, local.nodeId, true);
-        for (RegistryNode other : snapshot.nodes()) {
-            if (other.nodeId.equals(local.nodeId)) continue;
-            if (artefacts.relationship.holds(local, other)) mine.participants.add(new ReconcilePlan.Participant(other.nodeId, other.routable() && local.routable()));
-            if (artefacts.relationship.holds(other, local)) {
-                ReconcilePlan.Contract theirs = new ReconcilePlan.Contract(
-                        ContractIds.forService(BUILTIN_VERSION, artefacts.id, other.nodeId), BUILTIN_VERSION, Service.builtinArtefacts(other.role), other.nodeId, false);
-                theirs.participants.add(new ReconcilePlan.Participant(local.nodeId, other.routable() && local.routable()));
-                plan.add(theirs);
+        // The protocol's built-in services: every node owns its own, and may use another's when the rule lets it.
+        for (Service builtIn : Protocol.require().builtInServices(local.role)) {
+            ReconcilePlan.Contract mine = new ReconcilePlan.Contract(
+                    ContractIds.forService(BUILTIN_VERSION, builtIn.id, local.nodeId), BUILTIN_VERSION, builtIn, local.nodeId, true);
+            for (RegistryNode other : snapshot.nodes()) {
+                if (other.nodeId.equals(local.nodeId)) continue;
+                if (builtIn.relationship.holds(local, other)) mine.participants.add(new ReconcilePlan.Participant(other.nodeId, other.routable() && local.routable()));
+                for (Service hosted : Protocol.require().builtInServices(other.role)) {
+                    if (!hosted.id.equals(builtIn.id) || !hosted.relationship.holds(other, local)) continue;
+                    ReconcilePlan.Contract theirs = new ReconcilePlan.Contract(
+                            ContractIds.forService(BUILTIN_VERSION, hosted.id, other.nodeId), BUILTIN_VERSION, hosted, other.nodeId, false);
+                    theirs.participants.add(new ReconcilePlan.Participant(local.nodeId, other.routable() && local.routable()));
+                    plan.add(theirs);
+                }
             }
+            plan.add(mine);
         }
-        plan.add(mine);
         for (String version : local.profileVersions) {
             if (!profiles.versions().contains(version)) continue;
 
