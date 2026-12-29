@@ -11,6 +11,7 @@ import re
 import socketserver
 
 ROOT = pathlib.Path(__file__).resolve().parent
+LIVE = pathlib.Path("/answers")   # between machines: written by this node's own commands (kit/feed.py)
 NAME = re.compile(r"^[a-z0-9-]+$")
 
 
@@ -21,7 +22,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             if len(parts) != 2 or not all(NAME.match(p) for p in parts):
                 raise KeyError(self.path)
-            rule = json.loads((ROOT / parts[0] / "responses.json").read_text())[parts[1]]
+            folder = LIVE if parts[0] == "live" else ROOT / parts[0]
+            rule = json.loads((folder / "responses.json").read_text())[parts[1]]
             request = json.loads(body)
             request = request.get("payload", request)
             self.reply(200, rule["answers"].get(str(request.get(rule["key"])), rule["default"]))

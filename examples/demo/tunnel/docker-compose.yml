@@ -48,7 +48,7 @@ services:
     image: python:3.12-alpine
     restart: unless-stopped
     command: python3 -I /demo/responder.py
-    volumes: ["..:/demo:ro"]
+    volumes: ["..:/demo:ro", "${DX_PARTNER_HOME:?}/answers:/answers:ro"]
     networks: [back]
 
   proxy:

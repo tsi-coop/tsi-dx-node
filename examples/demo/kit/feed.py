@@ -1,132 +1,119 @@
-"""Loan approvals, driven by hand on a node that "host" or "join" is keeping connected.
+"""What the demos between machines share: data is sent by hand on a node that "host" or "join" is keeping connected.
 
-A fintech sends applications; the bank reads them and approves or rejects; the fintech reads the decisions. The running
-"host" or "join" sets up the agreements and writes links.json (contract ids and application keys). These commands only
-read that, and keep what they have seen in feed.json.
+The running "host" or "join" sets up the agreements and writes links.json (contract ids and application keys). The
+commands in kit/loan.py, kit/bgv.py and kit/cyber.py read that, and keep what they have seen in feed.json.
+
+Each of those modules names: FOLDER (its contracts), SIDES (what each role is called), NODE and PEER (the node ids
+used in the guides), NEXT (the command to suggest once connected), COMMANDS (name to the role allowed and the
+function) and, if it answers questions, answers(seen).
 """
 import base64
+import importlib
 import json
-import random
-import secrets
 import uuid
 
-from partner import HOME, PartnerStack
+from partner import HOME, KIND, SCRIPT, PartnerStack
 
 from .node import DemoError, message, wait_until
 from .usecase import UseCase
 
-NAME = "feeds/loan-approval"
+
+def demo():
+    return importlib.import_module("kit." + KIND)
 
 
 def read(path, default):
     return json.loads(path.read_text()) if path.exists() else default
 
 
-def write(path, value):
+def write(path, value, mode=0o600):
     temporary = path.with_suffix(".tmp")
-    temporary.touch(mode=0o600)
+    temporary.touch()
+    temporary.chmod(mode)
     temporary.write_text(json.dumps(value, indent=2))
     temporary.replace(path)
 
 
-def opened():
+def prepare():
+    """Makes what the responder answers from, out of what this node has recorded so far."""
+    if hasattr(demo(), "answers"):
+        (HOME / "answers").mkdir(exist_ok=True)
+        write(HOME / "answers" / "responses.json", demo().answers(read(HOME / "feed.json", {})), mode=0o644)
+
+
+class Session:
     """This node, its agreements with each other node, and what it has seen."""
-    stack = PartnerStack()
-    links = read(HOME / "links.json", {})
-    if not links:
-        raise DemoError("Not connected yet: wait for 'Ready to exchange' in the terminal running 'host' or 'join'")
-    return stack, links, read(HOME / "feed.json", {"applications": {}})
 
+    def __init__(self):
+        self.stack = PartnerStack()
+        self.role, self.node_id = self.stack.node.role, self.stack.node.node_id
+        self.links = read(HOME / "links.json", {})
+        self.seen = read(HOME / "feed.json", {})
 
-def only(stack, role, command):
-    if stack.node.role != role:
-        raise DemoError("'%s' is for the %s" % (command, {"DF": "bank", "DP": "fintech"}[role]))
+    def save(self):
+        write(HOME / "feed.json", self.seen)
+        prepare()
 
+    def connected(self, only=None):
+        """The peers to act on: all of them, or the one named."""
+        if not self.links:
+            raise DemoError("Not connected yet: wait for 'Ready to exchange' in the terminal running 'host' or 'join'")
+        if only and only not in self.links:
+            raise DemoError("Not connected to %s. Connected to: %s" % (only, ", ".join(self.links)))
+        return {only: self.links[only]} if only else self.links
 
-def transfer(stack, link, record):
-    """Sends one record on one agreement and waits until it is delivered or refused."""
-    case = UseCase(stack, NAME, {"me": stack.node})   # for the message wrapper only
-    status, body = stack.node.client(link["key"], "initiate_transfer", contract_id=link["id"],
-                                     file_name="record-%s.json" % uuid.uuid4().hex[:8],
-                                     file_data=base64.b64encode(json.dumps(case.wrap(record)).encode()).decode())
-    if status >= 400:
-        raise DemoError("Not sent: " + message(body))
+    def _case(self):
+        return UseCase(self.stack, demo().FOLDER, {"me": self.stack.node})   # for the message wrapper only
 
-    def finished():
-        _, now = stack.node.client(link["key"], "get_transfer_status", transfer_id=body["transfer_id"])
-        return now if isinstance(now, dict) and now.get("status") in ("Delivered", "Failed") else None
+    def send(self, peer, contract, record):
+        """Sends one record on one agreement and waits until it is delivered or refused."""
+        link = self.connected(peer)[peer][contract]
+        data = base64.b64encode(json.dumps(self._case().wrap(record)).encode()).decode()
+        status, body = self.stack.node.client(link["key"], "initiate_transfer", contract_id=link["id"],
+                                              file_name="record-%s.json" % uuid.uuid4().hex[:8], file_data=data)
+        if status >= 400:
+            raise DemoError("Not sent: " + message(body))
 
-    outcome = wait_until(finished, "the transfer to finish; it stays queued and is retried")
-    if outcome["status"] == "Failed":
-        raise DemoError("Not delivered: %s" % outcome.get("error"))
+        def finished():
+            _, now = self.stack.node.client(link["key"], "get_transfer_status", transfer_id=body["transfer_id"])
+            return now if isinstance(now, dict) and now.get("status") in ("Delivered", "Failed") else None
 
+        outcome = wait_until(finished, "the transfer to finish; it stays queued and is retried")
+        if outcome["status"] == "Failed":
+            raise DemoError("Not delivered: %s" % outcome.get("error"))
 
-def send(args):
-    stack, links, _ = opened()
-    only(stack, "DP", "send")
-    for bank, link in links.items():
-        record = {"application_id": "%s-%s" % (stack.node.node_id, secrets.token_hex(3).upper()),
-                  "applicant_name": args.name or "Test %s" % random.choice(["Asha", "Ravi", "Meena", "Imran", "John"]),
-                  "applicant_pan": "ABCDE%04dF" % random.randrange(10000),
-                  "applicant_phone": "9%09d" % random.randrange(10 ** 9),
-                  "amount": args.amount or random.randrange(5, 100) * 10000,
-                  "tenure_months": random.choice([12, 24, 36, 48]),
-                  "monthly_income": random.randrange(30, 200) * 1000}
-        transfer(stack, link["application"], record)
-        print("Sent to %s: %s, %s, amount %s" % (bank, record["application_id"], record["applicant_name"], record["amount"]))
-
-
-def collect(stack, link):
-    """The records that have arrived on one agreement and have not been read before."""
-    _, body = stack.node.client(link["key"], "collect", limit=200)
-    for arrival in body.get("arrivals", []):
-        status, payload = stack.node.client(link["key"], "view_forensic_payload", transfer_id=arrival["transfer_id"])
+    def ask(self, peer, contract, record):
+        """Asks one question and returns the answer the other side gave while this one waited."""
+        link = self.connected(peer)[peer][contract]
+        status, body = self.stack.node.client(link["key"], "execute_sync_request", contract_id=link["id"],
+                                              request_payload=self._case().wrap(record),
+                                              idempotency_key="demo-" + uuid.uuid4().hex)
         if status != 200:
-            raise DemoError("Cannot read what arrived: " + message(payload))
-        yield json.loads(payload["payload"])["payload"]
-        stack.node.client(link["key"], "acknowledge", arrival_seqs=[arrival["arrival_seq"]])
+            raise DemoError("No answer: " + message(body))
+        return body["response_payload"]
+
+    def arrivals(self, contract, keep):
+        """Hands each new record on one agreement to keep(peer, record), and saves it before acknowledging it."""
+        for peer, link in self.connected().items():
+            key = link[contract]["key"]
+            _, body = self.stack.node.client(key, "collect", limit=200)
+            for arrival in body.get("arrivals", []):
+                status, payload = self.stack.node.client(key, "view_forensic_payload", transfer_id=arrival["transfer_id"])
+                if status != 200:
+                    raise DemoError("Cannot read what arrived: " + message(payload))
+                keep(peer, json.loads(payload["payload"])["payload"])
+                self.save()
+                self.stack.node.client(key, "acknowledge", arrival_seqs=[arrival["arrival_seq"]])
 
 
-def inbox(args):
-    stack, links, seen = opened()
-    bank = stack.node.role == "DF"
-    applications = seen["applications"]
-    for peer, link in links.items():
-        for record in collect(stack, link["application" if bank else "decision"]):
-            if bank:
-                applications[record["application_id"]] = {"from": peer, "application": record}
-            else:
-                applications[record["application_id"]] = {"from": peer, "decision": record}
-            write(HOME / "feed.json", seen)   # before it is acknowledged, so that nothing is lost
-    if not applications:
-        print("Nothing has arrived yet")
-    for key, item in applications.items():
-        decision = item.get("decision")
-        outcome = "PENDING" if not decision else " ".join(str(x) for x in (
-            decision["decision"], decision.get("approved_amount", ""), decision.get("reason", "")) if x != "")
-        if bank:
-            a = item["application"]
-            print("%s  from %s  %s  PAN %s  amount %s over %s months, income %s  -> %s" % (
-                key, item["from"], a["applicant_name"], a["applicant_pan"], a["amount"], a["tenure_months"],
-                a["monthly_income"], outcome))
-        else:
-            print("%s  from %s  -> %s" % (key, item["from"], outcome))
-
-
-def decide(args, decision):
-    stack, links, seen = opened()
-    only(stack, "DF", decision[:-1].lower())
-    item = seen["applications"].get(args.argument or "")
-    if not item:
-        raise DemoError("Name an application that 'inbox' has listed")
-    if item.get("decision"):
-        raise DemoError("%s is already %s" % (args.argument, item["decision"]["decision"]))
-    record = {"application_id": args.argument, "decision": decision}
-    if decision == "APPROVED":
-        record["approved_amount"] = args.amount or item["application"]["amount"]
-    if args.reason:
-        record["reason"] = args.reason
-    transfer(stack, links[item["from"]]["decision"], record)
-    item["decision"] = record
-    write(HOME / "feed.json", seen)
-    print("%s %s; %s has been told" % (args.argument, decision, item["from"]))
+def command(args):
+    this = demo()
+    session = Session()
+    name = args.command
+    if name not in this.COMMANDS:
+        raise DemoError("This demo has no '%s'. It has: %s" % (name, ", ".join(sorted(this.COMMANDS))))
+    role, action = this.COMMANDS[name]
+    if role and session.role != role:
+        raise DemoError("'%s %s' is for the %s" % (SCRIPT, name, this.SIDES[role]))
+    session.connected()
+    action(session, args)

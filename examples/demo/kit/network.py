@@ -1,9 +1,9 @@
-"""The short way to run the demo between machines: the first machine serves the registry, others join by one link.
+"""The short way to run a demo between machines: the first machine serves the registry, others join by one link.
 
 The first machine ("host") runs the bank's node and a small web service with two things on it: the signed registry, and
 one join address per invitation. A new node ("join") gets the trust root from its link, starts, opens its tunnel and
-sends its card back. After that every running node sets up the loan agreements with every node it is paired with; the data is
-sent by hand (kit/feed.py).
+sends its card back. After that every running node sets up the demo's agreements with every node it is paired with; the data
+is sent by hand (kit/feed.py).
 
 The link is the trust: whoever uses it first owns that node ID. Both sides print key fingerprints to compare. The
 traffic passes through Cloudflare, which can read and could alter it, so this is for synthetic data only.
@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 
 import registry
-from partner import HOME, NODE_ID, ROLES, PartnerStack, close_registry_tunnel, init, log, registry_tunnel
+from partner import HOME, KIND, NODE_ID, ROLES, SCRIPT, PartnerStack, close_registry_tunnel, init, log, registry_tunnel
 
 from . import feed
 from .node import DemoError, wait_until
@@ -89,8 +89,8 @@ def initialise(node_id, role, trust_root_file):
     held = json.loads((HOME / "state.json").read_text())
     trusted = json.loads((HOME / "registry" / "trust-root.json").read_text())
     if held["node_id"] != node_id or held["role"] != ROLES[role] or trusted != json.loads(trust_root_file.read_text()):
-        raise DemoError("%s already holds another node (%s) or another registry. 'partner.py reset' deletes it."
-                        % (HOME, held["node_id"]))
+        raise DemoError("%s already holds another node (%s) or another registry. '%s reset' deletes it."
+                        % (HOME, held["node_id"], SCRIPT))
 
 
 # --- the exchange -------------------------------------------------------------------------------------------------
@@ -110,10 +110,10 @@ def peers(node):
 
 
 class Agreements:
-    """Sets up the loan agreements with every paired node, one call to advance() at a time. Sends no data."""
+    """Sets up the demo's agreements with every paired node, one call to advance() at a time. Sends no data."""
 
     def __init__(self, stack):
-        self.stack, self.said = stack, {}
+        self.stack, self.said, self.since = stack, {}, {}
 
     def say(self, what, line):
         said, when = self.said.get(what, (None, 0))
@@ -129,19 +129,31 @@ class Agreements:
             try:
                 link = self.connect(peer)
             except (DemoError, KeyError, OSError) as e:
-                self.say(peer, "%s: not connected yet, will retry (%s)" % (peer, str(e)[:300]))
+                if "unreachable" in str(e).lower():
+                    self.wait_for(peer)
+                else:
+                    self.say(peer, "%s: not connected yet, will retry (%s)" % (peer, str(e)[:300]))
                 continue
             if not link:
                 self.say(peer, "%s: waiting for the other side to agree" % peer)
                 continue
             links[peer] = link
             feed.write(HOME / "links.json", links)
-            log("Ready to exchange with %s. In another terminal: %s" % (peer, "./partner.py inbox"
-                if self.stack.node.role == "DF" else "./partner.py send"))
+            log("Ready to exchange with %s. In another terminal: %s %s"
+                % (peer, SCRIPT, feed.demo().NEXT[self.stack.node.role]))
+
+    def wait_for(self, peer):
+        """A tunnel address that was just made is not reachable at once: say so, instead of showing it as an error."""
+        if time.time() - self.since.setdefault(peer, time.time()) < 600:
+            self.say(peer, "%s: waiting for its address to start working. This is normal for a few minutes." % peer)
+        else:
+            self.say(peer, "%s: still not reachable after 10 minutes. On that machine: Ctrl+C, '%s down', then the same "
+                           "'join' command again." % (peer, SCRIPT))
 
     def connect(self, peer):
-        side = {"DF": ("bank", "fintech"), "DP": ("fintech", "bank")}[self.stack.node.role]
-        case = UseCase(self.stack, feed.NAME, {side[0]: self.stack.node, side[1]: Remote(peer)})
+        sides, mine = feed.demo().SIDES, self.stack.node.role
+        case = UseCase(self.stack, feed.demo().FOLDER,
+                       {sides[mine]: self.stack.node, sides["DP" if mine == "DF" else "DF"]: Remote(peer)})
         waiting = case.set_up()
         self.stack.save()
         if waiting:
@@ -173,7 +185,8 @@ class Service(http.server.BaseHTTPRequestHandler):
         if not invite:
             return self.answer(404, b"Not found")
         trust_root = json.loads((registry.PUBLIC / "trust-root.json").read_text())
-        self.answer(200, json.dumps({"node_id": invite["node_id"], "role": invite["role"], "trust_root": trust_root}).encode())
+        self.answer(200, json.dumps({"node_id": invite["node_id"], "role": invite["role"], "trust_root": trust_root,
+                                    "demo": KIND}).encode())
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
@@ -241,8 +254,9 @@ def host(args):
     if not (registry.PRIVATE / "signer.key").exists():
         registry.init()
     held = (HOME / "state.json").exists()
-    node_id = args.node_id or (json.loads((HOME / "state.json").read_text())["node_id"] if held else "BANK-NODE")
+    node_id = args.node_id or (json.loads((HOME / "state.json").read_text())["node_id"] if held else feed.demo().NODE)
     initialise(node_id, "fiduciary", registry.PUBLIC / "trust-root.json")
+    feed.prepare()
     stack = start_node(args)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Service)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -260,7 +274,8 @@ def host(args):
                 stack.fetch(str(registry.PUBLIC / "registry.jws"))
                 if listed is None:
                     (registry.PRIVATE / "url").write_text(url)
-                    log("Ready as %s. Invite a fintech, in another terminal:  ./partner.py invite FINTECH-A" % node_id)
+                    log("Ready as %s. Invite the other side, in another terminal:  %s invite %s"
+                        % (node_id, SCRIPT, feed.demo().PEER))
                     log("Registry at %s. Leave this running; Ctrl+C stops serving but keeps the address." % url)
                 listed = card
                 agreements.advance()
@@ -275,9 +290,9 @@ def host(args):
 def invite(args):
     node_id, role = args.argument, args.role or "processor"
     if not NODE_ID.match(node_id or "") or role not in ROLES:
-        raise DemoError("invite NODE-ID, for example: invite FINTECH-A")
+        raise DemoError("invite NODE-ID, for example: invite %s" % feed.demo().PEER)
     if not (registry.PRIVATE / "url").exists():
-        raise DemoError("Run 'partner.py host' first, and leave it running")
+        raise DemoError("Run '%s host' first, and leave it running" % SCRIPT)
     own = json.loads((HOME / "state.json").read_text())["node_id"]
     with registry.locked():
         data = registry.load()
@@ -295,7 +310,7 @@ def invite(args):
     log("%s will exchange with: %s" % (node_id, ", ".join(others) or "nobody yet (no processor has joined)"))
     log("Registry key fingerprint: %s" % fingerprint(root))
     log("Send this privately. On the new machine, in examples/demo:")
-    print("\n  ./partner.py join %s/join/%s\n" % ((registry.PRIVATE / "url").read_text(), code))
+    print("\n  %s join %s/join/%s\n" % (SCRIPT, (registry.PRIVATE / "url").read_text(), code))
 
 
 # --- a new node ---------------------------------------------------------------------------------------------------
@@ -305,18 +320,21 @@ def join(args):
     allowed = r"https?" if os.environ.get("DX_SIM_DIR") else "https"
     match = re.fullmatch(r"(%s://[A-Za-z0-9.:-]+)/join/[0-9a-f]{32}" % allowed, link)
     if not match:
-        raise DemoError("join needs the link that 'partner.py invite' printed")
+        raise DemoError("join needs the link that '%s invite' printed" % SCRIPT)
     invitation = json.loads(request(link))
     node_id, role = str(invitation["node_id"]), invitation["role"]
     if not NODE_ID.match(node_id) or role not in ROLES:
         raise DemoError("The invitation is not usable")
-    offered = DEMO_DIR / ".state-trust-root.json"
+    if invitation.get("demo", "loan") != KIND:
+        raise DemoError("This link is for another demo: run the command exactly as 'invite' printed it")
+    offered = HOME.parent / (HOME.name + ".trust-root.json")
     offered.write_text(json.dumps(invitation["trust_root"]))
     try:
         initialise(node_id, role, offered)
     finally:
         offered.unlink()
     log("Joining as %s (%s). Registry key fingerprint: %s" % (node_id, role, fingerprint(invitation["trust_root"])))
+    feed.prepare()
     stack = start_node(args)
     agreements, sent = Agreements(stack), None
     while True:
@@ -325,7 +343,7 @@ def join(args):
             if card != sent:   # also after a restart, when the tunnel has a new address
                 request(link, card)
                 log("Joined at %s. This node's key: %s" % (card["fqdn"], fingerprint(registry.ec_jwk(card["certificate"]))))
-                log("Leave this running. To stop: Ctrl+C, then ./partner.py down")
+                log("Leave this running. To stop: Ctrl+C, then %s down" % SCRIPT)
                 sent = card
             stack.fetch(match.group(1) + "/registry.jws")
             agreements.advance()
@@ -343,4 +361,4 @@ def members(args):
     listed = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["nodes"]
     for n in listed:
         if n["role"] != "CM":   # the registry format needs a consent manager; the demo never runs one
-            print("%-20s %-8s %-10s %s" % (n["node_id"], {"DF": "bank", "DP": "fintech"}[n["role"]], n["status"], n["fqdn"]))
+            print("%-20s %-9s %-10s %s" % (n["node_id"], feed.demo().SIDES[n["role"]], n["status"], n["fqdn"]))

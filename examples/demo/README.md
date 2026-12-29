@@ -1,19 +1,156 @@
 # Partner demo
 
-Two nodes on this machine exchange synthetic data directly. Each use case is a folder here; one command runs them all.
+Organisations exchange data directly, node to node, under agreed contracts. There is no central server holding the data:
+a signed registry only says who is taking part. All data here is **synthetic**.
+
+| Demo | Who takes part | What is exchanged |
+|---|---|---|
+| Loan approvals | A bank and its fintechs (on two machines); a bank and a lending partner (on one) | Loan applications and decisions; loan files and repayments |
+| Background verification | An employer and verifiers | Verification requests, results, "is it still current?" |
+| Cyber assurance (preview, not tprm compatible) | A bank and its vendors | Control heartbeats, incidents, "where does this control stand?" |
+
+There are two ways to run them:
+
+- [**Between machines**](#between-machines): each organisation runs its own node, reached over a Cloudflare quick tunnel.
+  Data is sent by hand. Use this with partners.
+- [**On one machine**](#on-one-machine): two nodes side by side, with scripted steps or browser screens. Use this to try
+  it out or to check a build.
+
+## What you need
+
+Docker with Compose, a JDK and Maven, `openssl`, `python3` (standard library only) and this repository. Every command
+below runs from `examples/demo/`.
 
 ```bash
-examples/demo/demo.py run       # from a fresh checkout; exits non-zero on any failure
+git clone <repository> && cd tsi-dx-node/examples/demo     # both machines on the same branch
 ```
 
-To see it step by step as each of the two parties, start the screens and open the address it prints:
+The first start builds the image `tsi-dx-node:demo` from your checkout, which takes a few minutes. All demos share it.
+`--no-build` reuses it; `DX_IMAGE` runs another image.
+
+## Between machines
+
+The first machine runs its node and serves the registry. It invites each other organisation with a link; that machine
+joins with one command. **The first machine needs Linux.**
+
+| Demo | Command | First machine | Other machines | Guide |
+|---|---|---|---|---|
+| Loan approvals | `./loan.py` | `BANK-NODE` | `FINTECH-A`, `FINTECH-B`, ... | [loan](feeds/loan-approval/README.md) |
+| Background verification | `./bgv.py` | `EMPLOYER-NODE` | `VERIFIER-A`, ... | [bgv](feeds/background-verification/README.md) |
+| Cyber assurance | `./cyber.py` | `BANK-NODE` | `VENDOR-A`, ... | [cyber](feeds/cyber-assurance/README.md) |
+
+Read [what partners need to know](tunnel/README.md#tell-partners-first) before inviting one: Cloudflare can read the
+traffic.
+
+### Set up
+
+The same three steps for every demo. Replace `loan.py` and `FINTECH-A` with the demo and node you want.
 
 ```bash
-examples/demo/demo.py screens
+# 1. First machine: leave running
+./loan.py host
+
+# 2. First machine, second terminal: prints a join command
+./loan.py invite FINTECH-A
+
+# 3. Other machine: run the printed command, leave running
+./loan.py join https://….trycloudflare.com/join/…
 ```
 
-You need Docker with Compose, a JDK and Maven, `openssl` and Python 3 (standard library only). The first run builds the
-image `tsi-dx-node:demo` from your checkout.
+Wait for `Ready to exchange` on both machines. A new tunnel address can take a few minutes to start working.
+
+- **The link is the trust.** The first machine to use it owns that ID, so send it privately. Compare the key
+  fingerprints that both sides print.
+- Run `invite` once for each further organisation, with a new ID. Each exchanges with the first machine only and sees
+  only its own records.
+- `./loan.py members` shows who is in the network.
+
+### Run
+
+Use a second terminal on each machine. IDs such as `BGV-4821` are printed by `send` and listed by `inbox`.
+
+**Loan approvals**
+
+```bash
+./loan.py send --amount 250000 --name "Asha"    # fintech
+./loan.py inbox                                  # bank: PAN and phone arrive masked
+./loan.py approve FINTECH-A-XXXXXX               # bank (--amount), or: reject ID --reason "income too low"
+./loan.py inbox                                  # fintech: the decision
+```
+
+**Background verification**
+
+```bash
+./bgv.py send --name "Asha"      # employer
+./bgv.py inbox                   # verifier: the ID number arrives masked
+./bgv.py verify BGV-4821         # verifier, or: discrepancy ID, unable ID (--reason)
+./bgv.py inbox                   # employer: the result
+./bgv.py ask BGV-4821            # employer: still current? answered while you wait
+./bgv.py withdraw BGV-4821       # verifier
+./bgv.py ask BGV-4821            # employer: now "NOT current"
+```
+
+**Cyber assurance**
+
+```bash
+./cyber.py heartbeat --due 2                 # vendor: all controls; the next is promised within 2 minutes
+./cyber.py inbox                             # bank: "on time"
+./cyber.py incident --severity critical      # vendor
+./cyber.py control encryption.at_rest fail   # vendor: its own record; nothing is sent
+./cyber.py ask encryption.at_rest            # bank: FAIL, answered by the vendor's node
+./cyber.py inbox                             # bank, 2 minutes later: "OVERDUE", and the incident
+```
+
+### Pause, resume and tear down
+
+| To | Do | Kept |
+|---|---|---|
+| Pause | Ctrl+C in the `host` or `join` terminal. Resume with the same command | Containers, addresses, data |
+| Stop | `./loan.py down` | Data. Addresses change |
+| Tear down | `./loan.py reset` on **every** machine, after Ctrl+C | Nothing, except the image |
+
+After `down`, or a restart of Docker or the machine, another machine runs its same `join` again. The first machine runs
+`host`, then `invite` again with the same ID, and that machine runs the new `join`.
+
+`reset` on the first machine also removes the registry, so all other machines need `reset` before they join again. To
+remove one organisation only, suspend it on the first machine; it takes effect within 10 minutes:
+
+```bash
+DX_REGISTRY_HOME=.state-registry ./registry.py suspend FINTECH-A     # bgv: .state-bgv-registry, cyber: .state-cyber-registry
+```
+
+### What each demo uses
+
+The three are separate, so they can run side by side and be torn down one at a time.
+
+| Demo | Compose project | Node console | Join service | Data folders |
+|---|---|---|---|---|
+| `loan.py` | `dxpartner` | 28182 | 28190 | `.state-partner`, `.state-registry` |
+| `bgv.py` | `dxbgv` | 28282 | 28290 | `.state-bgv`, `.state-bgv-registry` |
+| `cyber.py` | `dxcyber` | 28382 | 28390 | `.state-cyber`, `.state-cyber-registry` |
+
+The ports listen on this machine only. To look inside a node, open `http://localhost:<node console port>` and sign in as
+`admin@example.org` with the `admin_password` in the data folder's `state.json`. Never commit or share those folders.
+
+### If something goes wrong
+
+| You see | Do |
+|---|---|
+| `waiting for its address to start working` | Wait. It is normal for a few minutes |
+| `still not reachable after 10 minutes` | On that machine: Ctrl+C, `down`, then the same `join` again |
+| `already holds another node` | `reset` on that machine |
+| `Not connected yet` | Wait for `Ready to exchange` in the `host` or `join` terminal |
+| `This link is for another demo` | Run the command exactly as `invite` printed it |
+| Addresses never resolve on your network | Set `DX_PARTNER_DNS` to a DNS server your network allows |
+
+To run the registry and the nodes by hand, with files passed between them, see [`tunnel/README.md`](tunnel/README.md).
+
+## On one machine
+
+```bash
+./demo.py run           # all use cases; exits non-zero on any failure
+./demo.py screens       # step through them in a browser, as each of the two parties
+```
 
 | Command | Does |
 |---|---|
@@ -23,10 +160,9 @@ image `tsi-dx-node:demo` from your checkout.
 | `demo.py down` | Stops them and keeps their data |
 | `demo.py reset` | Stops them and deletes their data and generated secrets |
 
-`--no-build` reuses the built image. `DX_IMAGE` runs another image. `DX_DEMO_PORT_A` and `DX_DEMO_PORT_B` change the
-console ports (default 28082 and 28083, this machine only), and
-`DX_DEMO_PORT_SCREENS` the screens' port (28090). The stack is the Compose project `dxdemo` and shares no
-name, network, volume or port with other stacks. Passwords are generated into `.state/state.json`; never commit it.
+These nodes (`DEMO-NODE-A` and `DEMO-NODE-B`) are separate from those used between machines: Compose project `dxdemo`,
+console ports 28082 and 28083 (`DX_DEMO_PORT_A`, `DX_DEMO_PORT_B`), screens on 28090 (`DX_DEMO_PORT_SCREENS`), data in
+`.state/`.
 
 | Use case | Between |
 |---|---|
@@ -34,7 +170,7 @@ name, network, volume or port with other stacks. Passwords are generated into `.
 | [`background-verification`](background-verification/README.md) | Employer and verifier |
 | [`cyber-assurance`](cyber-assurance/README.md) (preview) | Bank and vendor |
 
-## The screens
+### The screens
 
 The screens use the same folders and code as the command line. Steps run in order; "Start this use case again" goes back
 to the first. They hold the nodes' credentials, so they listen on this machine only and need the key in the printed
@@ -46,17 +182,26 @@ console cannot be linked to a single record, so each step quotes the ID to look 
 
 Walk through the screens before each partner session: `run` does not exercise the page.
 
+## Checking the kit
+
+| Test | Covers |
+|---|---|
+| `./demo.py run` | The use cases on one machine |
+| `./join_test.py loan`, `bgv` or `cyber` | `host`, `invite`, `join` and the commands, with three nodes |
+| `./loopback_test.py` | The by-hand steps, and what a tunnel address lets through |
+
+All run on one machine with no outside service; none of them exercises a real tunnel.
+
 ## What the demo is, and is not
 
-v0.4 speaks only DPDP, so node A takes the data fiduciary role and node B the data processor role, and the runner wraps
-each record in a `dpdp_ref` block with made-up values. Use synthetic data only. The registry is signed by a throw-away
-development key.
-
-## Between two machines
-
-[`tunnel/README.md`](tunnel/README.md) has the kit for partners who each run a node on their own machine.
+v0.4 speaks only DPDP, so one side of each pair takes the data fiduciary role and the other the data processor role, and
+each record is wrapped in a `dpdp_ref` block with made-up values. The registry is signed by a throw-away key. Masking
+reaches **top-level fields only**: a personal field inside a list or object travels as it is.
 
 ## Adding a use case
+
+This covers the one-machine demo. A demo between machines also needs a folder under `feeds/` and a command module in
+`kit/` (see `kit/feed.py`).
 
 Create `examples/demo/<name>/` with a `usecase.json`, the schemas and data it names, a `responses.json` if it has a
 sync contract, and a README. `run` finds it by itself; no Java, database or other folder changes.

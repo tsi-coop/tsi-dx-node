@@ -22,40 +22,21 @@ on the partner's machine.
 
 Run the commands below from `examples/demo/`.
 
-## A bank and its fintechs: one link per node
+## Three demos, one link per node
 
-Fintechs send loan applications to the bank; the bank approves or rejects each one. No files to copy. Run the commands
-from `examples/demo/`. The first machine needs Linux.
+No files to copy: the first machine invites, and the other joins with one command. Each demo has its own guide with
+setup, the commands to run and tear down.
 
-```bash
-# Bank (first machine)
-./partner.py host                      # registry and the bank's node; leave running
-./partner.py invite FINTECH-A          # second terminal: prints the join command for one fintech
+| Demo | Command | First machine | Other machines |
+|---|---|---|---|
+| [Loan approvals](../feeds/loan-approval/README.md) | `loan.py` | Bank | Fintechs |
+| [Background verification](../feeds/background-verification/README.md) | `bgv.py` | Employer | Verifiers |
+| [Cyber assurance](../feeds/cyber-assurance/README.md) (preview) | `cyber.py` | Bank | Vendors |
 
-# Fintech (new machine)
-./partner.py join https://….trycloudflare.com/join/…     # leave running; wait for "Ready to exchange"
+Each has its own nodes, registry, containers and ports, so they can be set up and torn down separately.
 
-# Then, in a second terminal
-./partner.py members                   # either side: who is in the network
-./partner.py send                      # fintech: one synthetic application (--amount, --name)
-./partner.py inbox                     # bank: applications, with PAN and phone masked
-./partner.py approve APPLICATION-ID    # bank (--amount); or: reject APPLICATION-ID --reason "income too low"
-./partner.py inbox                     # fintech: the decisions
-```
-
-- Run `invite` once per fintech. Fintechs exchange with the bank only, and see only their own applications.
-- **The link is the trust.** The first node to use it owns that ID, so send it privately. Compare the registry key
-  fingerprint and the node key fingerprint that both sides print.
-- The node looks up addresses at `1.1.1.1` and `8.8.8.8`. If your network blocks outside DNS, set `DX_PARTNER_DNS` to
-  your own server.
-- A node keeps its link: after a restart, run the same `join` again.
-- **The first machine must stay on.** A registry snapshot lasts 24 hours. Its address survives stopping `host` with
-  Ctrl+C, but not `tunnel stop`, `down`, or a restart of Docker or the machine. If it changes, run `invite` again for
-  each node, with the same ID, and run the new `join` on that node.
-- After `reset` on a node, invite it under a new ID: the others still hold contracts with the old one.
-- `./registry.py suspend ID` on the first machine shuts a node out within 10 minutes.
-
-`./join_test.py` checks this on one machine with a bank and two fintechs. The quick tunnels are not exercised by it.
+`./join_test.py loan|bgv|cyber` checks one demo on one machine with three nodes. The quick tunnels are not exercised by
+it.
 
 ## One step at a time
 

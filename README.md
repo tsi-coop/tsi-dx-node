@@ -67,6 +67,8 @@ A sync service is answered by an internal responder, which the node forwards the
 
 ## See it work
 
+The [partner demo](examples/demo/README.md) exchanges synthetic data for loan approvals, background verification and cyber assurance, on one machine or between two.
+
 The specification repository has a four-node demo in `reference/`. It provisions a CM pair, a fiduciary and a processor on DX Node from scratch. It runs one principal's consent, withdrawal and erasure, then verifies the records offline with the specification's verifier. It needs this repository's `db/` folder and an image built from it.
 
 For the node alone, the scripted route below takes two fresh nodes through setup, registry trust, a data contract, an async transfer, a sync call and about a hundred negative checks.

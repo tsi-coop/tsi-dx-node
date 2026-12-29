@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Tests "host", "invite" and "join" on one machine with three nodes, no tunnel and no outside service.
 
+  join_test.py [loan|bgv|cyber]   which demo to test (default: loan)
+
 Stand-ins end TLS where Cloudflare would, as in loopback_test.py. Exits non-zero on any failure. --keep leaves the
 nodes' containers for a look; --no-build uses the image already built.
 """
@@ -20,7 +22,12 @@ from kit.stack import DEMO_DIR, run
 WORK = DEMO_DIR / ".state-jointest"
 PORT = 28191
 URL = "http://127.0.0.1:%d" % PORT
-NODES = {"a": ("BANK-NODE", 28192, 28452), "b": ("FINTECH-A", 28193, 28453), "c": ("FINTECH-B", 28194, 28454)}
+KIND = next((a for a in sys.argv[1:] if not a.startswith("-")), "loan")
+FIRST, SECOND, THIRD = {"loan": ("BANK-NODE", "FINTECH-A", "FINTECH-B"),
+                        "bgv": ("EMPLOYER-NODE", "VERIFIER-A", "VERIFIER-B"),
+                        "cyber": ("BANK-NODE", "VENDOR-A", "VENDOR-B")}[KIND]
+SCRIPT = KIND + ".py"
+NODES = {"a": (FIRST, 28192, 28452), "b": (SECOND, 28193, 28453), "c": (THIRD, 28194, 28454)}
 running, failures = {}, []
 
 
@@ -41,13 +48,13 @@ def check(what, ok, detail=""):
 
 
 def partner(side, *args):
-    result = subprocess.run([sys.executable, str(DEMO_DIR / "partner.py"), *args], env=env(side), capture_output=True, text=True)
+    result = subprocess.run([sys.executable, str(DEMO_DIR / SCRIPT), *args], env=env(side), capture_output=True, text=True)
     return result.returncode, result.stdout + result.stderr
 
 
 def start(side, *args):
     output = open(WORK / (side + ".log"), "a")
-    running[side] = subprocess.Popen([sys.executable, str(DEMO_DIR / "partner.py"), *args], env=env(side),
+    running[side] = subprocess.Popen([sys.executable, str(DEMO_DIR / SCRIPT), *args], env=env(side),
                                      stdout=output, stderr=subprocess.STDOUT)
 
 
@@ -73,7 +80,7 @@ def stop(side):
 
 def invite(node_id, role):
     code, out = partner("a", "invite", node_id, "--role", role)
-    link = re.search(r"partner\.py join (\S+)", out)
+    link = re.search(r"\.py join (\S+)", out)
     check("invitation for %s" % node_id, code == 0 and bool(link), out)
     return link.group(1)
 
@@ -109,6 +116,64 @@ def tear_down():
     shutil.rmtree(WORK, ignore_errors=True)
 
 
+def command(what, side, *args, expect=0):
+    code, out = partner(side, *args)
+    check(what, code == expect, out)
+    return out
+
+
+def loan():
+    sent = {s: re.search(r"(FINTECH-.-[0-9A-F]{6})", command("%s sends an application" % NODES[s][0], s, "send")).group(1)
+            for s in "bc"}
+    listing = command("the bank reads both", "a", "inbox")
+    check("each is pending, from its fintech, with the PAN masked",
+          all(re.search(r"%s  from %s .*PAN \*+.*PENDING" % (sent[s], NODES[s][0]), listing) for s in "bc"), listing)
+    command("the bank approves one", "a", "approve", sent["b"], "--amount", "90000")
+    command("and rejects the other", "a", "reject", sent["c"], "--reason", "income too low")
+    command("and cannot decide twice", "a", "approve", sent["c"], expect=1)
+    command("a fintech cannot approve", "b", "approve", sent["b"], expect=1)
+    for s, outcome, other in (("b", "APPROVED 90000", "c"), ("c", "REJECTED income too low", "b")):
+        out = command("%s reads its decision" % NODES[s][0], s, "inbox")
+        check("it is %s, and the other's is not shown" % outcome,
+              "%s  from %s  -> %s" % (sent[s], FIRST, outcome) in out and sent[other] not in out, out)
+
+
+def bgv():
+    out = command("the employer asks both verifiers", "a", "send", "--name", "Asha")
+    sent = {s: re.search(r"%s: (BGV-[0-9]{4})" % NODES[s][0], out).group(1) for s in "bc"}
+    for s, verb in (("b", "verify"), ("c", "discrepancy")):
+        out = command("%s reads its request" % NODES[s][0], s, "inbox")
+        check("with the ID number masked", re.search(r"%s  from %s .*\*{4}.*PENDING" % (sent[s], FIRST), out), out)
+        command("and answers it: %s" % verb, s, verb, sent[s], "--reason", "checked")
+    command("and cannot answer twice", "b", "verify", sent["b"], expect=1)
+    command("a verifier cannot ask for a check", "b", "send", expect=1)
+    out = command("the employer reads both results", "a", "inbox")
+    check("each with its outcome", all(re.search(r"%s  to %s .*-> %s" % (sent[s], NODES[s][0], o), out)
+                                       for s, o in (("b", "VERIFIED"), ("c", "DISCREPANCY"))), out)
+    out = command("the employer asks whether a result stands", "a", "ask", sent["b"])
+    check("it is still current", "is still current" in out, out)
+    command("the verifier withdraws it", "b", "withdraw", sent["b"])
+    out = command("the employer asks again", "a", "ask", sent["b"])
+    check("it is no longer current", "is NOT current" in out, out)
+
+
+def cyber():
+    command("%s sends a heartbeat" % SECOND, "b", "heartbeat", "--due", "60")
+    command("%s marks a control failed" % THIRD, "c", "control", "encryption.at_rest", "fail")
+    command("and sends a heartbeat due in a minute", "c", "heartbeat", "--due", "1")
+    command("%s reports an incident" % SECOND, "b", "incident", "--severity", "critical")
+    command("a vendor cannot ask the bank", "b", "ask", "encryption.at_rest", expect=1)
+    time.sleep(65)
+    out = command("the bank reads them", "a", "inbox")
+    check("one vendor on time, the other overdue",
+          re.search(r"%s  last .*on time" % SECOND, out) and re.search(r"%s  last .*OVERDUE" % THIRD, out), out)
+    check("the failed control is shown", re.search(r"encryption.at_rest +FAIL", out), out)
+    check("the incident arrives with the phone masked", re.search(r"from %s  CRITICAL .*contact \*{4}" % SECOND, out), out)
+    out = command("the bank asks both where a control stands", "a", "ask", "encryption.at_rest")
+    check("each answers for itself", "%s answers: encryption.at_rest is PASS" % SECOND in out
+          and "%s answers: encryption.at_rest is FAIL" % THIRD in out, out)
+
+
 def main():
     ready = r"Ready to exchange with %s"
     tear_down()
@@ -120,47 +185,31 @@ def main():
         stand_in_certificate()
         run(["docker", "network", "create", "dxdemo-loopback"])
         start("a", "host", "--no-build")
-        wait_for("a", "the first machine is ready", "Ready as BANK-NODE")
+        wait_for("a", "the first machine is ready", "Ready as " + FIRST)
 
-        link = invite("FINTECH-A", "processor")
+        link = invite(SECOND, "processor")
         start("b", "join", link, "--no-build")
-        wait_for("b", "a fintech joins and connects to the bank", ready % "BANK-NODE")
-        wait_for("a", "and the bank to it", ready % "FINTECH-A")
+        wait_for("b", "%s joins and connects" % SECOND, ready % FIRST)
+        wait_for("a", "and %s to it" % FIRST, ready % SECOND)
 
         check("the registry service serves no private file",
               all(status(p) == 404 for p in ("/", "/private/signer.key", "/../private/signer.key", "/join/" + "0" * 32)))
-        check("a used invitation refuses another key", status(link[len(URL):], b'{"node_id":"FINTECH-A","role":"DP"}') == 403)
+        check("a used invitation refuses another key",
+              status(link[len(URL):], ('{"node_id":"%s","role":"DP"}' % SECOND).encode()) == 403)
 
-        second = invite("FINTECH-B", "processor")
+        second = invite(THIRD, "processor")
         start("c", "join", second, "--no-build")
-        wait_for("c", "a second fintech joins", ready % "BANK-NODE")
-        wait_for("a", "and the bank connects to it", ready % "FINTECH-B")
+        wait_for("c", "%s joins" % THIRD, ready % FIRST)
+        wait_for("a", "and %s connects to it" % FIRST, ready % THIRD)
 
-        def command(what, side, *args, expect=0):
-            code, out = partner(side, *args)
-            check(what, code == expect, out)
-            return out
-
-        sent = {s: re.search(r"(FINTECH-.-[0-9A-F]{6})", command("%s sends an application" % NODES[s][0], s, "send")).group(1)
-                for s in "bc"}
-        listing = command("the bank reads both", "a", "inbox")
-        check("each is pending, from its fintech, with the PAN masked",
-              all(re.search(r"%s  from %s .*PAN \*+.*PENDING" % (sent[s], NODES[s][0]), listing) for s in "bc"), listing)
-        command("the bank approves one", "a", "approve", sent["b"], "--amount", "90000")
-        command("and rejects the other", "a", "reject", sent["c"], "--reason", "income too low")
-        command("and cannot decide twice", "a", "approve", sent["c"], expect=1)
-        command("a fintech cannot approve", "b", "approve", sent["b"], expect=1)
-        for s, outcome, other in (("b", "APPROVED 90000", "c"), ("c", "REJECTED income too low", "b")):
-            out = command("%s reads its decision" % NODES[s][0], s, "inbox")
-            check("it is %s, and the other's is not shown" % outcome, "%s  from BANK-NODE  -> %s" % (sent[s], outcome) in out
-                  and sent[other] not in out, out)
         out = command("the members are listed", "b", "members")
-        check("bank and both fintechs", all(n[0] in out for n in NODES.values()), out)
+        check("all three", all(n[0] in out for n in NODES.values()), out)
+        {"loan": loan, "bgv": bgv, "cyber": cyber}[KIND]()
 
         stop("b")
         start("b", "join", link, "--no-build")
         wait_for("b", "a restarted node rejoins with the same link", "Joined at", 2)
-        command("and can send again", "b", "send")
+        command("and can use the connection again", "b", *{"loan": ["send"], "bgv": ["inbox"], "cyber": ["heartbeat"]}[KIND])
     finally:
         if "--keep" not in sys.argv:
             tear_down()

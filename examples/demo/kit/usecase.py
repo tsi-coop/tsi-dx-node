@@ -79,7 +79,8 @@ class UseCase:
             else:
                 metadata = {"format": "json", "governance_rules": {"pii_anonymization": c.get("pii", {})}}
                 if c["lane"] == "sync":
-                    metadata.update(sync_responder_url="http://responder:8099/%s/%s" % (self.name, key), sync_timeout_ms=10000,
+                    metadata.update(sync_responder_url="http://responder:8099/%s/%s" % (self.spec.get("responder", self.name), key),
+                                    sync_timeout_ms=10000,
                                     response_schema=self.load(c["response_schema"]))
                 contract_id = receiver.admin("contracts", "create_contract", name=title, description=self.spec["title"],
                                              interaction_type=c["lane"], schema_definition=self.schema(c["schema"]),

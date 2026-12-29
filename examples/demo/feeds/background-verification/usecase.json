@@ -1,0 +1,41 @@
+{
+  "title": "Background verification",
+  "description": "An employer asks a verifier to check a candidate, the verifier returns the result, and the employer later asks whether that result still stands.",
+  "purpose_code": "BACKGROUND_VERIFICATION",
+  "parties": {
+    "employer": "a",
+    "verifier": "b"
+  },
+  "contracts": [
+    {
+      "id": "request",
+      "name": "Verification request",
+      "sender": "employer",
+      "receiver": "verifier",
+      "lane": "async",
+      "schema": "../../background-verification/schemas/request.json",
+      "pii": {
+        "id_number": "MASK"
+      }
+    },
+    {
+      "id": "result",
+      "name": "Verification result",
+      "sender": "verifier",
+      "receiver": "employer",
+      "lane": "async",
+      "schema": "../../background-verification/schemas/result.json"
+    },
+    {
+      "id": "status",
+      "name": "Result status",
+      "sender": "employer",
+      "receiver": "verifier",
+      "lane": "sync",
+      "schema": "../../background-verification/schemas/status-request.json",
+      "response_schema": "../../background-verification/schemas/status-reply.json"
+    }
+  ],
+  "steps": [],
+  "responder": "live"
+}

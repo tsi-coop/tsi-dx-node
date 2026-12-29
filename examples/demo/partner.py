@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """One partner's node, on the partner's own machine. See tunnel/README.md.
 
-A bank and its fintechs, with no files to copy (kit/network.py and kit/feed.py):
-  partner.py host [--node-id ID]     first machine: serve the registry and run the bank's node
-  partner.py invite ID               print the command a new fintech runs
-  partner.py join LINK               new fintech: start and join; leave running
-  partner.py members                 who is in the network
-  partner.py send [--amount N] [--name NAME]          fintech: send a loan application
-  partner.py inbox                                    bank: applications; fintech: decisions
-  partner.py approve ID [--amount N] | reject ID [--reason TEXT]      bank: decide
+The demos between machines are run through loan.py, bgv.py and cyber.py, which choose the demo and call this.
+Each has its own guide under feeds/. All three share:
+  host [--node-id ID]     first machine: serve the registry and run its node
+  invite ID               print the command a new node runs
+  join LINK               new machine: start and join; leave running
+  members                 who is in the network
+  inbox                   what has arrived
+  down | reset            stop and keep the data, or delete this demo from this machine
 
 One step at a time:
   partner.py init --node-id ID --role fiduciary|processor --trust-root FILE
@@ -38,6 +38,10 @@ from kit.node import DemoError, Node, wait_until
 from kit.stack import DEMO_DIR, EMAIL, Stack, run
 from kit.usecase import Remote, UseCase, discover
 
+KIND = os.environ.get("DX_DEMO_KIND", "loan")          # set by loan.py, bgv.py and cyber.py
+SCRIPT = os.environ.get("DX_DEMO_SCRIPT", "./partner.py")
+# What kit/loan.py, kit/bgv.py and kit/cyber.py offer besides "inbox".
+FEED = ["send", "approve", "reject", "verify", "discrepancy", "unable", "withdraw", "ask", "heartbeat", "incident", "control"]
 HOME = pathlib.Path(os.environ.get("DX_PARTNER_HOME", DEMO_DIR / ".state-partner")).resolve()
 ROLES = {"fiduciary": "DF", "processor": "DP"}
 NODE_ID = re.compile(r"^[A-Z0-9][A-Z0-9-]{2,40}$")
@@ -78,6 +82,7 @@ class PartnerStack(Stack):
             log("Building %s from this checkout" % self.image())
             self.build()
         log("Starting the node (%s)" % self.image())
+        (HOME / "answers").mkdir(exist_ok=True)   # made here so that the responder's mount is not root-owned
         self.compose("up", "-d")
         wait_until(lambda: self._answers(self.node), self.node.url, seconds=180, every=2)
         self._initialise("me", self.node)
@@ -154,6 +159,14 @@ def close_registry_tunnel():
     subprocess.run(["docker", "rm", "-f", registry_tunnel()], capture_output=True)
 
 
+def forget_registry():
+    """On the first machine, the registry "host" made goes with its node, so that the next start is a clean one."""
+    import registry
+    if (registry.PRIVATE / "url").exists():   # written by "host" only, never by a registry operator
+        shutil.rmtree(registry.HOME)
+        log("The registry is deleted too. Every other machine of this demo needs 'reset' before it joins again.")
+
+
 def use_case(stack, args):
     if args.argument not in discover():
         raise DemoError("Name a use case: " + ", ".join(discover()))
@@ -199,8 +212,12 @@ def steps_of(case, party):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["host", "invite", "join", "members", "send", "approve", "reject", "init", "up", "tunnel", "card", "fetch", "contracts", "run", "inbox", "down", "reset"])
+    parser.add_argument("command", choices=["host", "invite", "join", "members", *FEED, "init", "up", "tunnel", "card", "fetch", "contracts", "run", "inbox", "down", "reset"])
     parser.add_argument("argument", nargs="?")
+    parser.add_argument("value", nargs="?")
+    parser.add_argument("--to")
+    parser.add_argument("--severity")
+    parser.add_argument("--due", type=int)
     parser.add_argument("--node-id")
     parser.add_argument("--role")
     parser.add_argument("--trust-root")
@@ -220,17 +237,20 @@ def main():
             from kit import network
             getattr(network, args.command)(args)
             return 0
-        # "inbox USE_CASE" is the older, one-step-at-a-time command below; "inbox" alone reads the loan feed.
-        if args.command in ("send", "approve", "reject") or (args.command == "inbox" and not args.argument):
+        # "inbox USE_CASE" is the older, one-step-at-a-time command below; "inbox" alone reads the demo's feed.
+        if args.command in FEED or (args.command == "inbox" and not args.argument):
             from kit import feed
-            if args.command in ("approve", "reject"):
-                feed.decide(args, {"approve": "APPROVED", "reject": "REJECTED"}[args.command])
-            else:
-                getattr(feed, args.command)(args)
+            feed.command(args)
             return 0
         if args.command == "init":
             init(args)
             log("Initialised in %s. Next: partner.py up" % HOME)
+            return 0
+        if args.command in ("down", "reset") and not (HOME / "state.json").exists():
+            close_registry_tunnel()
+            log("No node of this demo is here; nothing to remove")
+            if args.command == "reset":
+                forget_registry()
             return 0
         stack = PartnerStack()
         if args.command == "up":
@@ -284,6 +304,7 @@ def main():
             stack.compose("--profile", "tunnel", "down", *(["-v"] if args.command == "reset" else []))
             if args.command == "reset":
                 shutil.rmtree(HOME)
+                forget_registry()
         return 0
     except (DemoError, OSError) as e:
         print("ERROR: %s" % e, file=sys.stderr)
