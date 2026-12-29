@@ -39,7 +39,7 @@ The node implements the Core. The extension packs are not built yet.
 ## Key features
 
 - **Contracts the receiver defines.** The receiver states the schema and the anonymisation rules. Senders are invited and do not write the terms.
-- **Enforced at both ends.** The sender validates and anonymises at source, so raw personal data does not leave. The receiver checks again against its own copy of the contract.
+- **Enforced at both ends.** The sender validates and anonymises at source, so the fields the contract names do not leave in the clear, however deeply they are nested. The receiver checks again against its own copy of the contract.
 - **Two lanes.** Async for reliable batch delivery. Sync for governed request and response (see below).
 - **Signed, replay-protected messages** between nodes, using identity keys each node already holds (EC P-256).
 - **Reliable delivery.** Configurable retry with backoff, duplicate suppression, ordered sequence numbers, and a visible final failure with resend. A circuit breaker per partner and service.
@@ -73,11 +73,11 @@ The specification repository has a four-node demo in `reference/`. It provisions
 
 For the node alone, the scripted route below takes two fresh nodes through setup, registry trust, a data contract, an async transfer, a sync call and about a hundred negative checks.
 
-> **0.4 is a clean break from 0.3.** There is no upgrade path and no 0.3/0.4 interoperability. The partnership handshake, the unsigned bootstrap calls and the CEF consent channel are removed. See the [Changelog](CHANGELOG.md).
+> **0.4 was a clean break from 0.3.** There is no upgrade path and no 0.3/0.4 interoperability. The partnership handshake, the unsigned bootstrap calls and the CEF consent channel are removed. See the [Changelog](CHANGELOG.md).
 
 ## Quick Start
 
-You need Docker with Docker Compose v2, and a terminal. 0.4 has no published image yet, so you also need JDK 17 and Maven for a local build.
+You need Docker with Docker Compose v2, and a terminal. 0.5 has no published image yet, so you also need JDK 17 and Maven for a local build.
 
 1. Clone the repository:
    ```bash
@@ -86,7 +86,7 @@ You need Docker with Docker Compose v2, and a terminal. 0.4 has no published ima
    ```
 2. Build the image and start two nodes (Node A is a data fiduciary, Node B its processor):
    ```bash
-   mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.4 .
+   mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.5 .
    docker network create tsi-p2p-net      # once; ignore "already exists"
    cd examples/scripts && ./stack.sh up
    ```
@@ -143,6 +143,10 @@ With the registry file, trust root and profile directory not all set, the node r
 | **5. Production** | Review the deployment checklist | [Security Hardening Guide](docs/guides/security-hardening-guide.md) |
 | **Reference** | See what changed | [Changelog](CHANGELOG.md) |
 
+## Source layout
+
+`core/` is the protocol-neutral node, `pack/dpdp/` the DPDP rules, and `app/` assembles them into `target/tsi_dx_node.war`. Tests that need the pack are in `test/`; the core's own are in `core/test/`.
+
 ## White-label name
 
 Set `TSI_DX_NODE_BRAND_NAME` to show your own name in place of "TSI DX Node" throughout the console: login and setup pages, sidebar, headings, page titles and the tour.
@@ -153,7 +157,7 @@ TSI_DX_NODE_BRAND_NAME="Acme Consent and Data Exchange Services" docker compose 
 
 There is no length limit. The name is escaped, and a long one wraps and is set smaller in the sidebar. A control character stops the node at start. Only the displayed name changes. The node id, the registry entry and the certificate organisation are not affected.
 
-## Known Limits (0.4)
+## Known Limits (0.5)
 
 - **One node process per database.** Nothing coordinates two processes on one database.
 - **Per-process state.** Transfer ordering, circuit-breaker state, the artefact replay cache and registry refresh events are kept in memory and start empty after a restart. Ordering is not guaranteed across retries.
@@ -165,7 +169,9 @@ There is no length limit. The name is escaped, and a long one wraps and is set s
 - **Audit export is provisional** (`0.4-provisional`) until the specification's trace schema is supplied. It carries no payloads.
 - **CSV data contracts are not checked** for the basis reference and handle rules. The specification defines them for JSON only.
 - **Not built yet:** auto-accept of approved templates, routing of a retired node to its successor (decision D8), and a registry refresh on an unknown artefact `kid`.
-- **No upgrade from 0.3.** Use a new database. Migrations run only on a fresh volume.
+- **No upgrade path.** Use a new database. Migrations run only on a fresh volume, and moving a 0.4 node to 0.5 has not been tested.
+- **Masking matches field names.** A `pii` rule applies to every field of its name, personal or not. In CSV it applies to columns, and quoted values that hold a comma are not handled.
+- **DPDP is the only protocol pack.**
 - **The console has no UI tests.** A manual checklist is in the [release notes](docs/release/RELEASE-NOTES.md).
 
 ## Security

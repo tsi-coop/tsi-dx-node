@@ -6,7 +6,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 
-import java.io.BufferedReader;
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.util.Set;
@@ -69,18 +68,11 @@ public class InputProcessor {
         // Idempotent: the filter may need to read the body early (P2P allow-list check).
         if (request.getAttribute(REQUEST_DATA) != null) return;
         String contentType = request.getContentType();
-        StringBuilder buffer = new StringBuilder();
         try {
-            BufferedReader reader = request.getReader();
-            String line = null;
-            while ((line = reader.readLine()) != null) {
-                //System.out.println("line"+line);
-                buffer.append(line);
-                buffer.append(System.lineSeparator());
-            }
-            String data = buffer.toString();
-            //System.out.println(data);
-            request.setAttribute(REQUEST_DATA, data);
+            // Exactly as received: the peer signature is over these characters, line endings included.
+            java.io.StringWriter data = new java.io.StringWriter();
+            request.getReader().transferTo(data);
+            request.setAttribute(REQUEST_DATA, data.toString());
         }catch (Exception e){
             e.printStackTrace();
         }

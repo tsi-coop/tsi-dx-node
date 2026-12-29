@@ -1,23 +1,23 @@
-# TSI DX Node 0.4: release notes
+# TSI DX Node 0.5: release notes
 
-How to build and run 0.4, what the release gate covers, what it does not, and a manual console checklist. A `0.4.0` tag is made only on the maintainer's word.
+How to build and run 0.5, what has been checked, what has not, and a manual console checklist. What changed since 0.4 is in the [Changelog](../../CHANGELOG.md). A `0.5.0` tag is made only on the maintainer's word.
 
-Contents: 1 build and run, 2 the gate, 3 what is not covered, 4 manual console checklist, 5 where the rest is.
+Contents: 1 build and run, 2 checks, 3 what is not covered, 4 manual console checklist, 5 where the rest is.
 
 ## 1. Build and run
 
 **Needs:** JDK 17, Maven, Docker with Compose v2, `curl`, `jq`, `openssl`, `base64`. The first `mvn test` downloads an embedded Postgres.
 
 ```bash
-mvn test                                              # unit tests (243 tests, 1 skipped)
-mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.4 .
+mvn test                                              # unit tests (267 tests, 1 skipped)
+mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.5 .
 docker network create tsi-p2p-net                     # once
 cd examples/scripts && ./stack.sh reset && ./stack.sh up && ./run-all.sh
 ```
 
 `run-all.sh` runs steps 01 to 11 on two nodes (A: data fiduciary on :8082, B: data processor on :8083) and ends with "All example steps passed". It takes about 15 minutes; step 07 stops and starts node B.
 
-**Database.** Postgres (the Compose image is `postgres:15-alpine`), one database per node, one node process per database. `db/01_init.sql` to `db/09_node_keys.sql` run in order on a **fresh** volume (Compose mounts `db/` into `docker-entrypoint-initdb.d`). There is no upgrade from a 0.3 database: use a new volume. A database made earlier in 0.4 development needs the later files applied by hand (`psql -f db/0N_*.sql`).
+**Database.** Postgres (the Compose image is `postgres:15-alpine`), one database per node, one node process per database. `db/01_init.sql` to `db/09_node_keys.sql` run in order on a **fresh** volume (Compose mounts `db/` into `docker-entrypoint-initdb.d`). The scripts are unchanged from 0.4. There is no upgrade from a 0.3 database: use a new volume. Moving an existing 0.4 node to 0.5 has not been tested.
 
 **Role at init.** First-time setup (`/init.html`, or `registeradmin` with `node_role`) takes the node role `DF`, `DP` or `CM`. It is stored in `node_config`, a database trigger refuses any later change or delete, and the registry must list the node with the same role or the node reconciles nothing. Setup is refused without `TSI_DX_NODE_BOOTSTRAP_TOKEN`.
 
@@ -42,20 +42,22 @@ With the registry file, trust root and profile directory not all set, the node r
 
 **Local registry.** The example scripts make a test registry with `DevRegistryTool` (test sources, local use only). It is not a registry service and must not be used for production.
 
-## 2. The gate
+## 2. Checks
 
-Spec gate (`DX-NODE-UNIT-TESTS.md` section 5):
+Run on 29 December 2026 on the 0.5 code:
 
-| # | Condition | State |
-|---|---|---|
-| 1 | Every Gate test passes | **Met.** 86 of 87 Gate tests pass. The one open, `UT-AUD-01`, waits on the trace schema, a spec-side deliverable that gate item 1 excepts. `UT-REL-12` is reclassified (approved): not Gate for the node, moved to the reference application |
-| 2 | `UT-ART-12` passes against the vectors checkout | **Pass, narrowed** as the author proposed: the artefact-layer vectors only (22 valid, 22 invalid; `SharedVectorsTest`, `-Dconformance.dir`). The explicit file list is still to be agreed. The rest is run by the other team at conformance |
-| 3 | The seven negative scenarios (section 4 of the spec list) | Pass (`UT-ROL-03/04/06/07/11`, `UT-REG-04/07`) |
-| 4 | `UT-PRT-05` to `07` | Pass |
-| 5 | `run-all.sh` green on the registry flow | **Pass** from a freshly reset stack (steps 01 to 11, 190 checks) |
-| 6 | Test report | Report: [test-report.md](test-report.md) (regenerate with `docs/release/make_test_report.py`). |
+| Check | Result |
+|---|---|
+| `mvn test` with the specification's vectors (`-Dconformance.dir`) | 267 tests, 0 failed, 1 skipped |
+| `run-all.sh` on two freshly built nodes | All example steps pass (step 06: 108 passed, 0 failed) |
+| The specification's four-node demo | Verifier passes; the tampered copy is refused (`RLY-002`, `SIG-002`); node checks 11 pass, 0 fail, 2 known gaps |
 
-Per-test PASS / FAIL / NOT-COVERED-YET: [test-report.md](test-report.md).
+The spec gate (`DX-NODE-UNIT-TESTS.md` section 5) was last reported for 0.4: 86 of 87 Gate tests passing, `UT-AUD-01` open. [test-report.md](test-report.md) is that 0.4 report and has not been regenerated.
+
+Not checked on the final 0.5 code:
+
+- The partner demo. It passed its own tests before the module split and these fixes; the loan demo has been run between two machines, background verification and cyber assurance have not.
+- Moving an existing 0.4 node to 0.5.
 
 ## 3. What is not covered
 

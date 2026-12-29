@@ -18,7 +18,7 @@ Created on the receiving node:
 |---|---|
 | `schema_definition` | JSON Schema (draft-07) for `json`; a `fields` list of column names for `csv`. A JSON data contract carries **data-leg messages** (section 2a), so the schema describes `dpdp_ref` and `payload` |
 | `metadata.format` | `json` (default) or `csv` |
-| `metadata.governance_rules.pii_anonymization` | Map of field/column name → `MASK`, `HASH`, `TOKENIZE` or `NONE` |
+| `metadata.governance_rules.pii_anonymization` | Map of field/column name → `MASK`, `HASH`, `TOKENIZE` or `NONE`. A JSON field is matched by name at any depth, inside objects and lists |
 | `retention_policy_days` | Days a finished payload is kept before the purge deletes it. Omit to keep indefinitely; `0` purges at the next maintenance run |
 | `metadata.retry` | Optional. How the **sending** node retries a package the receiver cannot take: `{ "attempts": 5, "schedule_seconds": [30, 120, 480, 1920] }`. See section 5a |
 

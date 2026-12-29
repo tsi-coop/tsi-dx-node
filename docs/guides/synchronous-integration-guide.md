@@ -14,7 +14,7 @@ On the **receiving** node (the one that hosts the service), create a contract wi
 |---|---|---|
 | `interaction_type` | contract | `sync` (default is `async`) |
 | `schema_definition` | contract | JSON Schema (draft-07) the request must satisfy (L1) |
-| `metadata.governance_rules.pii_anonymization` | contract | Per-field L2 rules applied to the request and the response |
+| `metadata.governance_rules.pii_anonymization` | contract | Per-field L2 rules applied to the request and the response; a field is matched by name at any depth |
 | `metadata.sync_responder_url` | contract, receiver only | Internal endpoint the request is forwarded to |
 | `metadata.sync_timeout_ms` | contract | Per-call budget in milliseconds. Default `10000` |
 | `metadata.response_schema` | contract | Optional JSON Schema for the **reply**. A reply outside it is refused with `502` and `ERR_INVALID_RESPONSE`, checked on both nodes. Sync contracts only |

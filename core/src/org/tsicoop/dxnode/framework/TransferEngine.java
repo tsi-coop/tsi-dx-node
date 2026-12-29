@@ -578,9 +578,13 @@ public class TransferEngine implements ServletContextListener {
         boolean wrapped = org.tsicoop.dxnode.protocol.Protocol.require().wrappedRecord(new JSONParser().parse(jsonStr)) != null;
         // Where the protocol wraps the record, the business fields, and so the anonymisation rules, are inside the wrapper.
         Object props = wrapped ? org.tsicoop.dxnode.protocol.Protocol.require().wrappedRecordProperties(relaxed) : relaxed.get("properties");
-        if (props instanceof JSONObject && anonRules != null) {
-            for (Object field : anonRules.keySet()) {
-                if (((JSONObject) props).containsKey(field)) ((JSONObject) props).put(field, new JSONObject());
+        if (anonRules != null) {
+            if (wrapped) {   // the wrapper's own fields keep their rules
+                Anonymisation.relaxProperties(props, anonRules);
+                Anonymisation.relaxSchema(relaxed.get("definitions"), anonRules);
+                Anonymisation.relaxSchema(relaxed.get("$defs"), anonRules);
+            } else {
+                Anonymisation.relaxSchema(relaxed, anonRules);
             }
         }
         JsonSchema jsonSchema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7).getSchema(relaxed.toJSONString());
@@ -593,12 +597,7 @@ public class TransferEngine implements ServletContextListener {
 
         JSONObject payload = (JSONObject) new JSONParser().parse(jsonStr);
         if (wrapped) payload = org.tsicoop.dxnode.protocol.Protocol.require().wrappedRecord(payload);
-        if (anonRules != null) {
-            for (Object key : anonRules.keySet()) {
-                String field = (String) key;
-                if (payload.containsKey(field)) requireAnonymised(field, payload.get(field), anonRules.get(field));
-            }
-        }
+        if (anonRules != null) Anonymisation.visit(payload, anonRules, "", TransferEngine::requireAnonymised);
     }
 
     /**
@@ -634,10 +633,7 @@ public class TransferEngine implements ServletContextListener {
             JSONObject schema = (JSONObject) new JSONParser().parse(((JSONObject) declared).toJSONString());
             if (relaxAnonymised) {
                 JSONObject anon = anonymisationRules(metadata);
-                Object props = schema.get("properties");
-                if (props instanceof JSONObject && anon != null) {
-                    for (Object field : anon.keySet()) if (((JSONObject) props).containsKey(field)) ((JSONObject) props).put(field, new JSONObject());
-                }
+                if (anon != null) Anonymisation.relaxSchema(schema, anon);
             }
             JsonSchema jsonSchema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7).getSchema(schema.toJSONString());
             Set<ValidationMessage> problems = jsonSchema.validate(mapper.readTree(response == null ? "{}" : response.toJSONString()));
@@ -701,10 +697,13 @@ public class TransferEngine implements ServletContextListener {
     public void requireAnonymisedFields(JSONObject payload, JSONObject metadata) {
         JSONObject anonRules = anonymisationRules(metadata);
         if (anonRules == null) return;
-        for (Object key : anonRules.keySet()) {
-            String field = (String) key;
-            if (payload.containsKey(field)) requireAnonymised(field, payload.get(field), anonRules.get(field));
-        }
+        Anonymisation.visit(recordOf(payload), anonRules, "", TransferEngine::requireAnonymised);
+    }
+
+    /** Where the protocol wraps the record, the rules apply to the business fields, not to the wrapper. */
+    private static JSONObject recordOf(JSONObject message) {
+        JSONObject record = org.tsicoop.dxnode.protocol.Protocol.require().wrappedRecord(message);
+        return record != null ? record : message;
     }
 
     public byte[] applyGovernance(byte[] data, String format, JSONObject schema, JSONObject metadata) throws Exception {
@@ -722,12 +721,7 @@ public class TransferEngine implements ServletContextListener {
         JSONObject payload = (JSONObject) new JSONParser().parse(jsonStr);
         JSONObject governanceRules = (JSONObject) metadata.get("governance_rules");
         JSONObject anonRules = governanceRules != null ? (JSONObject) governanceRules.get("pii_anonymization") : null;
-        if (anonRules != null) {
-            for (Object key : anonRules.keySet()) {
-                String fieldName = (String) key;
-                if (payload.containsKey(fieldName)) payload.put(fieldName, transformValue(payload.get(fieldName), anonRules.get(fieldName).toString()));
-            }
-        }
+        if (anonRules != null) Anonymisation.apply(recordOf(payload), anonRules, this::transformValue);
         return payload.toJSONString().getBytes(StandardCharsets.UTF_8);
     }
 
@@ -747,16 +741,7 @@ public class TransferEngine implements ServletContextListener {
         JSONObject payload = (JSONObject) new JSONParser().parse(jsonStr);
         JSONObject governanceRules = (JSONObject) metadata.get("governance_rules");
         JSONObject anonRules = governanceRules != null ? (JSONObject) governanceRules.get("pii_anonymization") : null;
-        // Where the protocol wraps the record, the rules apply to the business fields, not to the wrapper.
-        JSONObject record = org.tsicoop.dxnode.protocol.Protocol.require().wrappedRecord(payload);
-        JSONObject target = record != null ? record : payload;
-
-        if (anonRules != null) {
-            for (Object key : anonRules.keySet()) {
-                String fieldName = (String) key;
-                if (target.containsKey(fieldName)) target.put(fieldName, transformValue(target.get(fieldName), anonRules.get(fieldName).toString()));
-            }
-        }
+        if (anonRules != null) Anonymisation.apply(recordOf(payload), anonRules, this::transformValue);
         return payload.toJSONString().getBytes(StandardCharsets.UTF_8);
     }
 

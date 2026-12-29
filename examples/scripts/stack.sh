@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# Starts and stops the two-node v0.4 test stack that the example scripts use.
+# Starts and stops the two-node test stack that the example scripts use.
 #   Node A  fiduciary (DF)   http://localhost:8082
 #   Node B  processor (DP)   http://localhost:8083
 # Each node has its own Postgres and a mock responder. Both read their registry, trust root and profile from
 # $STATE_DIR/registry, which 02-identity-and-registry.sh writes.
 #
 # Usage:  ./stack.sh up | down | reset | status
-#   up      start both nodes (builds nothing: set DX_IMAGE, default tsi-dx-node:v0.4, build it first)
+#   up      start both nodes (builds nothing: set DX_IMAGE, default tsi-dx-node:v0.5, build it first)
 #   down    stop both nodes, keep their data
 #   reset   stop both nodes and delete THEIR 0.4 volumes (dx_v04_*) and the script state; nothing else is touched
 #
 # Build the image first, from the repository root:
-#   mvn -q package -DskipTests && docker build -t tsi-dx-node:v0.4 .
+#   mvn -q package -DskipTests && docker build -t tsi-dx-node:v0.5 .
 # The Docker network must exist once:  docker network create tsi-p2p-net
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 command -v docker >/dev/null 2>&1 || die "docker not found"
 ROOT="$(cd "$EXAMPLES_DIR/../.." && pwd)"
-IMAGE="${DX_IMAGE:-tsi-dx-node:v0.4}"
+IMAGE="${DX_IMAGE:-tsi-dx-node:v0.5}"
 mkdir -p "$STATE_DIR/registry"   # created here, as you, so the read-only bind mount is not root-owned
 
 compose() {   # a|b args...

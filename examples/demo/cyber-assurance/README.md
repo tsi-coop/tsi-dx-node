@@ -12,7 +12,7 @@ All data is synthetic.
 
 **This is a preview and MUST NOT be called tprm compatible** (plan DEMO-004). It has no tprm envelope, no signed
 assurance records and no status rules; the control results are plain fields. The draft puts the phone at
-`contact.phone`; here it is the top-level `contact_phone`, because the node masks top-level fields only.
+`contact.phone`; here it is the top-level field `contact_phone`.
 
 The heartbeats are sent by the walkthrough with fixed dates. No timer runs, and the overdue check is made "as of"
 28 December 2026.

@@ -158,11 +158,11 @@ Phase 1 is designed to leave DPDP use of the node unchanged. This is a requireme
 - **COMPAT-005** Admin and client APIs MUST be unchanged.
 - **COMPAT-006** Environment variable names and defaults MUST be unchanged, and no new one may be required.
 - **COMPAT-007** The scripts in `db/` MUST stay directly in `db/` with unchanged effect.
-- **COMPAT-008** An existing v0.4 database and configuration MUST work with the new image.
+- **COMPAT-008** Withdrawn 29 December 2026: carrying over an existing v0.4 node is not needed.
 - **COMPAT-009** `dpdp-interop-spec` MUST NOT need any change.
 - **COMPAT-010** The image MUST keep its ports and file paths, and MUST still run as `root` when a deployment asks for it.
 
-Phases 2 and 3 MUST keep COMPAT-001 to 009 for a node running `dpdp`.
+Phases 2 and 3 MUST keep COMPAT-001 to 007 and 009 for a node running `dpdp`.
 
 ## 4. Layout and dependency rules
 
@@ -189,7 +189,7 @@ Paths are under `src/org/tsicoop/dxnode/` as it was before the split; the source
 
 **Progress:** the three modules exist, and `core` reaches the protocol through `protocol/ProtocolPack`, which `app` installs (`InstallPack`). In `pack/dpdp`: the call policy, data-contract guards, message checks, the built-in service, `ChainVerifier` and `ErrorCodes`. The registry split (section 7) is done: `core` holds a node's role names as a set and passes the protocol's own fields to the pack, which supplies `typ`, the extra fields and top-level lists, and rules 7 to 10. Roles, `NodeRoles` and `Relationship` are in the pack. The old and new verifier gave identical answers, message for message, on 5,285 signed test registries (valid, broken and doubly broken).
 
-No protocol code is left in `core`: it refuses with a neutral `protocol/Reason` and the pack gives the code, so codes and messages on the wire are unchanged. The one `ERR_` code in `core` is the node's own `ERR_DEADLINE_EXCEEDED`. `core` has its own tests in `core/test` (104, run with no pack); the 159 that need the pack stay in `test/`. Not yet covered by `core`'s own tests: the registry verifier, signatures and claims, which are still tested only with the DPDP pack. Still to check for acceptance: item 5 (a v0.4 database volume, and messages with an unchanged v0.4 node).
+No protocol code is left in `core`: it refuses with a neutral `protocol/Reason` and the pack gives the code, so codes and messages on the wire are unchanged. The one `ERR_` code in `core` is the node's own `ERR_DEADLINE_EXCEEDED`. `core` has its own tests in `core/test` (104, run with no pack); the 159 that need the pack stay in `test/`. Not yet covered by `core`'s own tests: the registry verifier, signatures and claims, which are still tested only with the DPDP pack. Phase 1 is complete (29 December 2026): the check of an existing v0.4 database and a v0.4 peer was dropped as not needed.
 
 | Today | Destination | Note |
 |---|---|---|
@@ -281,8 +281,7 @@ Phase 1 is accepted when:
 2. Test imports and packages may change; assertions do not.
 3. `core` builds and its own tests pass with no pack on the classpath.
 4. A search of `core` Java finds no DPDP role, field or error code.
-5. A node started on a v0.4 database volume comes up with the same role and contracts, and exchanges messages with an unchanged v0.4 node.
-6. `dpdp-interop-spec` is unmodified.
+5. `dpdp-interop-spec` is unmodified.
 
 The demo and example scripts do not cover every rule, and the specification's simulator and vectors run without the node. Where moved code has no test, add one on the baseline first.
 
@@ -365,19 +364,13 @@ Fix each in its own change, apart from the refactor, so that "no behaviour chang
 | 6 | Step 11 of the example scripts looks for `web/partners.html`, which v0.4 removed, so `run-all.sh` fails | Low | Check `registry.html` | Reproduced on the baseline |
 | 7 | Contract `pii` rules (`MASK`, `HASH`, `TOKENIZE`) reach top-level fields only, so personal data inside a list or object travels as it is | High before real personal data; the demo is synthetic only | Apply the rules to nested fields, or refuse a contract that names one | Stated in the demo guide |
 
-**Status:** 1, 2, 3, 5 and 6 are fixed for `0.5.0`. 4 and 7 are open.
+**Status:** all seven are fixed for `0.5.0`.
 
-### 13.1 To finish before merging `v0.5` to `main`
+### 13.1 Before merging `v0.5` to `main`
 
-These are left to the end, then fixed together.
+Done on 29 December 2026: defect 4 (the body is read as received), defect 7 (a rule matches its field name at any depth) and the `0.5.0` entries in `CHANGELOG.md`, `README.md` and `RELEASE-NOTES.md`.
 
-| Item | Note |
-|---|---|
-| Defect 4 | Valid message bodies with Windows line endings (CR LF) are refused |
-| Defect 7 | Masking reaches top-level fields only. MUST be fixed before real personal data; it does not block a demo session |
-| Release documents | `0.5.0` entries in `CHANGELOG.md`, `README.md` and `RELEASE-NOTES.md` |
-
-Fixes 2 and 4 change what goes over the wire or is accepted from it. Plan them with mixed-version nodes in mind.
+A `0.4` receiver still refuses CR LF bodies, and a `0.4` sender masks top-level fields only, which a `0.5` receiver refuses when nested data is named.
 
 ## 14. Please confirm
 

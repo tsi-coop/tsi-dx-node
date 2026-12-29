@@ -241,6 +241,8 @@ Two layers apply to every exchange, in both lanes.
 | **L1: structure** | Payload validates against the contract schema (JSON Schema for `json`; exact header/field list for `csv`) | `schema_definition`, `metadata.format` |
 | **L2: PII** | Named fields are anonymised: `MASK` (last four characters kept, `****1234`), `HASH` (SHA-256 hex), `TOKENIZE` (deterministic `[TOKEN:uuid]`), or `NONE` | `metadata.governance_rules.pii_anonymization` |
 
+A rule names a field and applies to every field of that name in the record, at any depth, inside objects and lists. A field that shares the name but holds nothing personal is anonymised too, so name fields apart where that matters. `NONE` leaves a value as it is.
+
 ### 5.1 Both ends enforce, nothing is transformed twice
 
 | Node | What it does |

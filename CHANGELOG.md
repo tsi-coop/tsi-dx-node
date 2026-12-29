@@ -4,6 +4,34 @@ All notable changes to TSI DX Node are recorded here. The format follows [Keep a
 
 Releases before 0.2.1 were not formally versioned and are not itemised.
 
+## [0.5.0] - Unreleased
+
+The node splits into a protocol-neutral core and a DPDP pack, gains a partner demo that runs between machines, and fixes the defects found in 0.4. The wire format, registry format, settings, APIs and database scripts are those of 0.4, apart from what is listed under Changed and Fixed. Moving an existing 0.4 node to 0.5 has not been tested.
+
+### Added
+
+- **Partner demo** (`examples/demo`). Loan approvals, background verification and cyber assurance, on one machine or between machines over Cloudflare quick tunnels (`host`, `invite`, `join`, then `send`, `inbox`, `approve` or `reject`). Synthetic data only. Cyber assurance is a preview and is not tprm compatible.
+- **Core and pack modules.** `core` knows no protocol; `pack/dpdp` holds the DPDP roles, registry fields and rules, call policy, message checks and error codes; `app` assembles them into the same `target/tsi_dx_node.war`. A node with no pack refuses every peer call. Java sources moved from `src/` to `core/src`, `pack/dpdp/src` and `app/src`; `core` has its own tests in `core/test`.
+
+### Changed
+
+- **Masking reaches nested fields.** A `pii_anonymization` rule applies to every field of its name at any depth, inside objects and lists. A field that shares the name is anonymised too. A receiver refuses a nested field sent in the clear, so a 0.4 sender of such data is refused by a 0.5 receiver.
+- A rule of `NONE` leaves a JSON value as it is. It used to turn a number into text.
+- `message_timestamp` is sent as RFC 3339. A 0.4 peer's form is still accepted, and is sent to a 0.4 peer that refuses the new one.
+- Each transfer's file is stored in its own folder, `<storage path>/<transfer_id>/<file_name>`. Files stored earlier are still read.
+- The example stack builds and runs `tsi-dx-node:v0.5`.
+
+### Fixed
+
+- **Security:** a suspended participant could make itself `Active` again with `confirm_invitation`.
+- **Security:** if TLS trust setup failed, the outbound client trusted any certificate. It now refuses the connection.
+- Peers with certificates from public authorities could not be reached; the client trusted only the image's development certificate.
+- Nodes in different time zones refused every transfer.
+- A received file could overwrite an earlier one with the same name. An inbound `transfer_id` already held for another sender or contract is refused with `409`.
+- A peer message with Windows (CR LF) or CR line endings was refused as badly signed. The signature is now checked over the body as received. A 0.4 receiver still refuses such a message.
+- Contract `pii` rules reached top-level fields only, so personal data inside a list or object travelled as it was.
+- Step 11 of the example scripts looked for a page that 0.4 had removed.
+
 ## [0.4.0] - Unreleased
 
 The node becomes the reference runtime for an open DPDP interoperability specification. **This is a clean break from 0.3: there is no upgrade path, no 0.3/0.4 interoperability, and a 0.3 database cannot be reused.** Initialise new nodes on new databases.

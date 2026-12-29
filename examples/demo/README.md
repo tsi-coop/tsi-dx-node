@@ -196,7 +196,7 @@ All run on one machine with no outside service; none of them exercises a real tu
 
 v0.4 speaks only DPDP, so one side of each pair takes the data fiduciary role and the other the data processor role, and
 each record is wrapped in a `dpdp_ref` block with made-up values. The registry is signed by a throw-away key. Masking
-reaches **top-level fields only**: a personal field inside a list or object travels as it is.
+matches a field by name wherever it is in the record, inside lists and objects too.
 
 ## Adding a use case
 
@@ -214,7 +214,7 @@ and be called by it), `contracts` and `steps`. Schemas describe the business rec
 | `id`, `name`, `sender`, `receiver` | The receiver authors the contract |
 | `lane` | `async` or `sync`; `sync` also needs `response_schema` |
 | `schema` | JSON Schema file for the record |
-| `pii` | Field to `MASK`, `HASH` or `TOKENIZE`. **Top-level fields only**: the node does not reach into lists or objects |
+| `pii` | Field to `MASK`, `HASH` or `TOKENIZE`, matched by name at any depth |
 
 | Step `action` | Fields | Passes when |
 |---|---|---|

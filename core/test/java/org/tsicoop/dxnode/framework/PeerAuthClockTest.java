@@ -184,4 +184,29 @@ class PeerAuthClockTest {
                 .header("DPDP-Service", "anything").build();
         assertNotNull(PeerAuth.verify(asServletRequest(forged), "receive_transfer_stream", tampered), "a stray header cannot vouch for a changed body");
     }
+
+    /** Defect 4: the signature is checked over the body as received, so Windows line endings verify. */
+    @Test
+    void peerAuth_bodyWithCrLfLineEndings_isReadAsSent_andVerifies() {
+        for (String body : new String[]{
+                "{\r\n  \"_func\": \"receive_transfer_stream\",\r\n  \"sender_node_id\": \"node-a\"\r\n}",
+                "{\r  \"_func\": \"receive_transfer_stream\", \"sender_node_id\": \"node-a\"\r}\r\n",
+                "{\n  \"_func\": \"receive_transfer_stream\", \"sender_node_id\": \"node-a\"\n}"}) {
+            HttpRequest signed = PeerAuth.sign(HttpRequest.newBuilder().uri(URI.create("http://node-a.test/x"))
+                    .POST(HttpRequest.BodyPublishers.ofString(body)), body, null).build();
+            HttpServletRequest received = receiving(signed, body);
+            InputProcessor.processInput(received, null);
+            String read = (String) received.getAttribute(InputProcessor.REQUEST_DATA);
+            org.junit.jupiter.api.Assertions.assertEquals(body, read, "nothing is rewritten on the way in");
+            assertNull(PeerAuth.verify(received, "receive_transfer_stream", read));
+        }
+    }
+
+    private static HttpServletRequest receiving(HttpRequest r, String body) {
+        HttpServletRequest headers = asServletRequest(r);
+        return (HttpServletRequest) Proxy.newProxyInstance(PeerAuthClockTest.class.getClassLoader(),
+                new Class<?>[]{HttpServletRequest.class}, (p, m, a) -> m.getName().equals("getReader")
+                        ? new java.io.BufferedReader(new java.io.StringReader(body))
+                        : m.invoke(headers, a));
+    }
 }

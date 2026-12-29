@@ -11,5 +11,5 @@ A lending partner and a bank exchange records directly.
 It also shows a loan file with a bad PAN and a request without a loan number being refused, and the partner being
 suspended in the registry, cut off in both directions, then reinstated.
 
-One message carries one loan, because the node masks top-level fields only: a list of loans would travel unmasked.
+One message carries one loan.
 The reconciliation is done by the demo, not the node; the node only carries the records. All data is synthetic.
