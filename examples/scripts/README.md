@@ -1,33 +1,53 @@
 # Example scripts
 
-Shell scripts that drive two TSI DX Node instances through the whole exchange using only the public HTTP API: node setup, identity and registry, data contract definition, an asynchronous transfer and a synchronous call. They are the scriptable equivalent of [Local Testing Guide](../../docs/guides/local-testing-guide.md) sections 5-11, and double as a worked reference for integrating against the API.
+**For:** developers who want to see two nodes work, and learn the API from working calls.
 
-Concepts behind each step: [Architecture](../../docs/design/architecture.md), [Asynchronous Integration Guide](../../docs/guides/asynchronous-integration-guide.md), [Synchronous Integration Guide](../../docs/guides/synchronous-integration-guide.md).
+**You will have:** two nodes on your machine, set up, with contracts, a file sent and a live call answered. The full run takes about 15 minutes.
 
-## Prerequisites
+The scripts use only the nodes' public HTTP API, with the **DPDP** pack. Read a script to see exactly what your own application would send. The same flow by hand is in the [Local Testing Guide](../../docs/guides/local-testing-guide.md).
 
-- `curl`, `jq`, `openssl`, `base64`, and `mvn` (step 02 runs the development registry helper from the repository)
-- **Two running nodes** (see "Start Node A and Node B" below). The scripts only talk to the nodes' HTTP APIs; they do not start them. If a node is down, `01-node-setup.sh` fails with `Cannot reach http://localhost:8082/... - is the node running?`
-- **The nodes' setup tokens.** The scripts send `SETUP_TOKEN_A` / `SETUP_TOKEN_B` (defaults `dev-node-a-setup-token`, `dev-node-b-setup-token`, matching `.env.node-a` / `.env.node-b`) to initialise each node. If you started the nodes with different `TSI_DX_NODE_BOOTSTRAP_TOKEN` values, export the matching ones first. If you removed the token after initialising the nodes, step 01 gets `503` (setup disabled) instead of `409`; skip step 01 or set the token again.
-- Fresh databases, or nodes you are happy to add example data to. The scripts are re-runnable, but they create contracts, applications and API keys.
+## Quick start
+
+From the repository root:
+
+```bash
+mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.5 .
+cd examples/scripts
+./stack.sh up
+./run-all.sh
+```
+
+*Checkpoint:* the run ends with `All example steps passed`.
+
+The sections below explain what you need and what each step does. For the ideas behind them, see the [Architecture](../../docs/design/architecture.md), and the [async](../../docs/guides/asynchronous-integration-guide.md) and [sync](../../docs/guides/synchronous-integration-guide.md) guides.
+
+## What you need
+
+- `curl`, `jq`, `openssl`, `base64`, `mvn` and Docker.
+- **Two running nodes** (below). The scripts do not start them. If a node is down, step 01 says `Cannot reach http://localhost:8082/...`.
+- **The setup tokens.** The defaults match `.env.node-a` and `.env.node-b`. If you started the nodes with your own tokens, export `SETUP_TOKEN_A` and `SETUP_TOKEN_B` first.
+- If you removed the token after setup, step 01 gets `503`. Skip step 01, or set the token again.
+- A test database. The scripts can be run again, but they add contracts, applications and API keys.
 
 ## Start Node A and Node B
 
-In v0.4 the two nodes have fixed roles and trust each other only through a signed registry. **Node A is a data fiduciary (DF) and Node B is its data processor (DP).** The example registry also lists a placeholder consent manager, because a fiduciary must name its intermediary.
+**Node A is a data fiduciary (DF). Node B is its data processor (DP).** Roles are fixed, and the nodes trust each other only through a signed registry. The test registry also lists a placeholder consent manager, because a fiduciary must name one.
 
-`stack.sh` starts both nodes (each with its own Postgres and a mock responder) and gives them the registry settings. Build the image first, from the repository root:
+`stack.sh` starts both nodes, each with its own database and a mock responder. Build the image first, from the repository root:
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-mvn -q package -DskipTests && docker build -t tsi-dx-node:v0.4 .
+mvn -q package -DskipTests && docker build -t tsi-dx-node:v0.5 .
 docker network create tsi-p2p-net      # once; ignore "already exists"
 
 cd examples/scripts
 ./stack.sh up        # Node A on localhost:8082, Node B on localhost:8083
-./stack.sh down      # stop, keep data      ./stack.sh reset   # stop and delete the 0.4 volumes and .state
+./stack.sh down      # stop, keep data      ./stack.sh reset   # stop, delete the volumes and .state
 ```
 
-The 0.4 volumes are named `dx_v04_*`, so a stack never reuses an earlier version's data (a 0.3 database cannot be upgraded). `stack.sh` mounts `.state/registry` into each node read-only, together with `TSI_DX_NODE_MODE=test`, `TSI_DX_NODE_REGISTRY_FILE`, `TSI_DX_NODE_REGISTRY_TRUST_ROOT` and `TSI_DX_NODE_PROFILE_DIR` (see `docker-compose.v04.yml`). The nodes may start before step 02 has written those files; they wait and pick them up.
+The data is kept in volumes named `dx_v04_*`, so it never mixes with 0.3 or earlier data. There is no tested upgrade from 0.4: after a 0.4 run, use `./stack.sh reset` first.
+
+`stack.sh` gives each node the test settings and the registry folder, `.state/registry` (see `docker-compose.v04.yml`). The nodes may start before step 02 writes the registry. They wait for it.
 
 Check both are up before running any script (the first build takes a few minutes):
 
@@ -44,7 +64,7 @@ cd examples/scripts
 ./run-all.sh
 ```
 
-**Always pass `--project-name` and `--env-file`.** A plain `docker compose up` in the repository root uses the default project name `tsi-dx-node` and the default ports, which collide with the node-a stack (`Bind for :::5434 failed: port is already allocated`). If you did that, clean up with `docker compose -p tsi-dx-node down`.
+**Use `stack.sh`, not `docker compose`.** It passes the settings each node needs. A plain `docker compose up` uses other names but the same ports, so you may see `port is already allocated`. If you did that, run `docker compose -p tsi-dx-node down`.
 
 To stop or remove the nodes and the example data, see [Teardown](#teardown).
 
@@ -68,11 +88,13 @@ To stop or remove the nodes and the example data, see [Teardown](#teardown).
 
 ## Roles
 
-The scripts follow the receiver-authority model: **Node B is the receiver** - it authors the contracts and hosts the sync responder. **Node A is the sender / caller** - it is invited, accepts, and its application pushes data or calls the service. Data flows A → B.
+The scripts follow the receiver-authority model: **Node B receives.** It writes the contracts and hosts the responder. **Node A sends and calls.** It is invited, accepts, and its application sends data or asks. Data flows from A to B.
+
+The scripts follow this rule because the receiver knows what it can accept.
 
 ## Running one step at a time
 
-Each script is standalone and reads what earlier steps recorded in the state directory.
+Each script can run alone. It reads what earlier steps saved in `.state/`.
 
 ```bash
 ./01-node-setup.sh                 # or: ./01-node-setup.sh a
@@ -109,23 +131,23 @@ NODE_A_URL=http://localhost:18082 NODE_B_URL=http://localhost:18083 ./run-all.sh
 
 ## What each step shows
 
-1. **Setup** - `registeradmin` is refused without the node's setup token, answers `409` once initialised, and a login proves the credentials.
-2. **Identity and registry** - there is no handshake. Each node trusts the nodes in the signed registry and nothing else; after a refresh both partner records are `Active`, derived from the registry, with the transport key it publishes. The registry is made by a development helper (`DevRegistryTool`, in the test sources), is valid for 24 hours, and is not the registry used in conformance. Re-run step 02 to issue a fresh one.
-3. **Contracts** - the receiver's contract is `Draft`, becomes `Active` on both nodes when the sender accepts, and lists the sender as an `Active` participant.
-4. **Async** - the sender's copy is governed before dispatch; the receiver's stored payload shows `applicant_id` hashed and `mobile` masked, per the contract.
-5. **Sync** - the response is returned inside the call with `duration_ms`; both nodes have an audit row whose request payload is already masked.
-6. **Negative tests** - every refusal listed under [Negative test scenarios](#negative-test-scenarios-06-negative-testssh), with a pass/fail table at the end.
+1. **Setup.** Without the setup token, a node cannot be claimed. A second setup gets `409`.
+2. **Identity and registry.** There is no handshake. After a refresh, each node shows the other as `Active`, with the key the registry lists. The test registry lasts 24 hours; run step 02 again for a fresh one. It is not the registry used in conformance.
+3. **Contracts.** The receiver's contract starts as `Draft`. It becomes `Active` on both nodes when the sender accepts.
+4. **Async.** The sender masks before sending. What the receiver stores shows `applicant_id` hashed and `mobile` masked.
+5. **Sync.** The reply comes back inside the call. Both nodes record it, with the personal data already masked.
+6. **Negative tests.** Everything that must be refused, with a pass or fail table at the end.
 
 ## Negative test scenarios (`06-negative-tests.sh`)
 
-95 scenarios (92 by default, 3 more with `--circuit-breaker`). Each one sends something that must be refused (or a control that must still work) and checks the HTTP status and, where it matters, the error text. The run ends with a PASS/FAIL table and exits non-zero on any surprise.
+There are 95 scenarios: 92 by default, and 3 more with `--circuit-breaker`. A node is only safe if it refuses the right things. So each case sends something that must be refused, or a control that must still work. It checks the status and the error. The script exits with an error on any surprise.
 
-How the script works:
+How it works:
 
-- **Your example contracts are left alone.** It creates nine or more extra contracts (`Negative Test ... <timestamp>`) and two throw-away applications on every run, because some scenarios suspend a contract, purge a payload or point a contract at a broken responder.
-- **Peer scenarios (*peer*)** call the receiver's own endpoint the way a partner node would: handshake header plus a signature made with Node A's identity key from `.state/`. They test the receiver's checks rather than what the sender would let through.
-- **Slow case.** `--circuit-breaker` adds S20-S24 (about 70 s, because of the 60 s cooldown).
-- **Timezone.** Replay checks write timestamps in `NODE_TZ` (default `Asia/Kolkata`, the image's `TZ`).
+- **Your example contracts are left alone.** Each run creates extra contracts (`Negative Test ... <timestamp>`) and two temporary applications, because some cases suspend or break them.
+- **Cases marked *peer*** call the receiver as a partner node would, signed with Node A's key. They test the receiver's own checks.
+- **Slow cases.** `--circuit-breaker` adds S20 to S24, about 70 seconds.
+- **Time zone.** Replay checks write times in `NODE_TZ` (default `Asia/Kolkata`, as in the image).
 
 ### Async lane
 
@@ -280,7 +302,7 @@ These need a container to be stopped or the node to be started with a different 
 | Node started without a JWT secret in production mode | start a node with `TSI_DX_NODE_ENV=production` and no `TSI_DX_NODE_JWT_SECRET` | the application refuses to start |
 | Nonce clean-up | `run_maintenance` reports `nonces_removed` once rows are 24 h past expiry | rows removed |
 | Sync responder container stopped | `docker stop node-b-mock-responder-1`, run `./05-sync-call.sh` | `5xx` (S10 covers the same path with an unreachable address) |
-| Certificate or hostname mismatch | use a hostname outside the transport certificate's SANs | `Trust Denied` at the handshake |
+| Certificate or hostname mismatch | use a hostname outside the transport certificate's SANs | `Trust Denied` at the TLS connection |
 
 ### Remaining limits (not asserted)
 
@@ -292,46 +314,37 @@ These need a container to be stopped or the node to be started with a different 
 
 ## Teardown
 
-Run from the repository root. Pick the level you need.
+Run from `examples/scripts/`.
 
-**1. Stop the nodes, keep everything.** Containers are removed, databases and `.state/` are kept, so `up -d` brings the same nodes back and the scripts carry on where they were.
-
-```bash
-docker compose -p node-a down
-docker compose -p node-b down
-```
-
-**2. Remove the nodes and all example data.** `-v` deletes each node's database volume: the node identity, administrator, partners, contracts, transfers, applications and API keys are gone. Because the keys and IDs in `.state/` then no longer match anything, delete it too, otherwise the next run tries to reuse them.
+**1. Stop the nodes, keep everything.** Containers are removed; databases and `.state/` are kept, so `./stack.sh up` brings the same nodes back and the scripts carry on where they were.
 
 ```bash
-docker compose -p node-a down -v
-docker compose -p node-b down -v
-rm -rf examples/scripts/.state
+./stack.sh down
 ```
 
-Transferred payload files live in the node's storage volume (`TSI_EXPORT_PATH`) and are removed by the same `-v`.
+**2. Remove the nodes and all example data.** This deletes both nodes' volumes (identity, administrator, contracts, transfers, applications, API keys and stored payloads) and `.state/`, whose keys and IDs would no longer match anything.
 
-**3. Remove everything the example created on the machine.**
+```bash
+./stack.sh reset
+```
+
+A plain `docker compose -p node-a down -v` is not enough: without the overlays Compose does not name the `dx_v04_*` volumes, so they survive.
+
+**3. Remove the rest.**
 
 ```bash
 docker network rm tsi-p2p-net                       # shared peer network; only if no other stack uses it
-docker rmi tsicoop/tsi-dx-node:latest               # image built by `up --build`
+docker rmi tsi-dx-node:v0.5                         # the image you built
 docker compose -p tsi-dx-node down -v               # only if you once ran a plain `docker compose up`
 ```
 
-Check what is left with `docker ps -a --filter name=node-` and `docker volume ls | grep node-`.
+Check what is left with `docker ps -a --filter name=node-` and `docker volume ls | grep dx_v04`.
 
-**Start over without removing the nodes.** If you only want the scripts to begin from scratch against nodes you keep, delete just the state and use fresh nodes (level 2) for a clean run; with existing nodes, `01-node-setup.sh` answers `409` (already initialised), and step 02 re-issues certificates and re-runs the handshake. `06-negative-tests.sh` adds extra `Negative Test ...` contracts and applications on every run; level 2 is the way to clear them.
-
-**Changed ports or project names?** Use the same `--project-name` you started with, plus the same `-f` / `--env-file` flags if the compose files declare ports differently:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.p2p.yml --project-name node-a --env-file .env.node-a down -v
-```
+`06-negative-tests.sh` adds `Negative Test ...` contracts and applications on every run; level 2 is the way to clear them.
 
 ## Notes
 
-- **State and secrets.** `.state/` (git-ignored) holds private keys and API secrets in plain files. This is for evaluation only; delete the directory to start over. Rotating `.state` while keeping the nodes is fine - step 2 re-issues certificates and re-runs the handshake.
+- **State and secrets.** `.state/` (git-ignored) holds private keys and API secrets in plain files. This is for evaluation only; delete the directory to start over. If you delete it while keeping the nodes, step 2 issues new certificates and a new registry, but the nodes still trust the old signer until restarted; `./stack.sh reset` is the clean way.
 - **Certificates.** The scripts create self-signed certificates with the node hostname as CN. Use your own CA in real deployments.
-- **Hostnames.** The development transport keystore only covers `node-a-server-1`, `node-b-server-1` and `localhost`. Using other hostnames makes the handshake fail with `Trust Denied`; regenerate the keystore SANs if you change them.
+- **Hostnames.** The development transport keystore only covers `node-a-server-1`, `node-b-server-1` and `localhost`. Using other hostnames makes the TLS connection fail with `Trust Denied`; regenerate the keystore SANs if you change them.
 - **Real responders.** To see a real answer in step 5, run an HTTP service that accepts a JSON `POST` and returns a JSON object, reachable from Node B, and pass its URL as `SYNC_RESPONDER_URL` before step 3. Contracts are found by name, so remove the existing sync contract (or use fresh nodes) for the new URL to take effect.

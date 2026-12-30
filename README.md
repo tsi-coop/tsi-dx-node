@@ -4,7 +4,7 @@
 
 Each organisation runs its own node. No central server holds the data: a signed registry only says who is taking part. The node handles trust, delivery and evidence, and a **protocol pack** adds the rules of a particular network.
 
-DPDP consent and data exchange is the first pack, and today the only one. See [The DPDP pack](#the-dpdp-pack).
+Two packs are built in. [The DPDP pack](#the-dpdp-pack) is for consent and data exchange under India's data protection law, and is the default. [The demo pack](#the-demo-pack) is a plain partner-to-partner protocol for demonstrations with synthetic data.
 
 ## What problem does it solve?
 
@@ -32,7 +32,9 @@ The application still makes every business decision. The node does not judge whe
 | Contracts | Receiver-authored schemas, masking, invitations | Which roles may create or accept them |
 | Messages | Signatures, replay protection, delivery, audit | Message shapes, extra checks and error codes |
 
-A node with no pack refuses every call from another node. Packs are built into the image and are not loaded at run time.
+A node with no pack refuses every call from another node. Packs are built into the image and are not loaded at run time. A node chooses one with `TSI_DX_NODE_PROTOCOL` at first setup and keeps it for good; the two do not interoperate.
+
+The features below belong to the core and apply with either pack.
 
 ## Key features
 
@@ -64,7 +66,24 @@ A sync service is answered by an internal responder, which the node forwards the
 
 ## See it work
 
-The [partner demo](examples/demo/README.md) exchanges synthetic loan approvals and background verifications, on one machine or between two machines, and a cyber assurance preview. It runs on the demo pack, not on DPDP.
+| To see | Run | Pack |
+|---|---|---|
+| Organisations exchanging records, on one machine or each on its own | [Partner demo](examples/demo/README.md) | Demo |
+| A fiduciary and its processor, through contracts, both lanes and the refusals | [Example scripts](examples/scripts/README.md), or [Quick Start](#quick-start) | DPDP |
+
+## The demo pack
+
+The demo protocol has one role, `PARTNER`. Any listed, active partner may call any other, contracts are agreed by invitation with plain JSON Schema, and a message is the record itself. The core's signature, registry, contract and replay checks all apply. Its registry is its own type and is not accepted by a DPDP node, nor the reverse.
+
+The [partner demo](examples/demo/README.md) has three examples:
+
+| Demo | Who takes part |
+|---|---|
+| [Loan approvals](examples/demo/feeds/loan-approval/README.md) | A bank and its fintechs |
+| [Background verification](examples/demo/feeds/background-verification/README.md) | An employer and verifiers |
+| [Cyber assurance](examples/demo/feeds/cyber-assurance/README.md) (preview, not tprm compatible) | A vendor and its client banks |
+
+It is for demonstrations with synthetic data, not for real use.
 
 ## The DPDP pack
 
@@ -145,6 +164,7 @@ With the registry file, trust root and profile directory not all set, the node r
 |---|---|---|
 | **1. Install** | Start two nodes and walk through the console | [Local Testing Guide](docs/guides/local-testing-guide.md) |
 | | Run the whole exchange from scripts | [Example scripts](examples/scripts/README.md) |
+| | Show an exchange between partner organisations | [Partner demo](examples/demo/README.md) |
 | **2. Understand** | See how it fits together and why | [Architecture](docs/design/architecture.md) |
 | **3. Integrate** | Send governed packages from my application | [Asynchronous Integration Guide](docs/guides/asynchronous-integration-guide.md) |
 | | Make real-time governed calls | [Synchronous Integration Guide](docs/guides/synchronous-integration-guide.md) |

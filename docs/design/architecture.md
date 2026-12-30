@@ -5,7 +5,7 @@ How TSI DX Node is built and why. This is the single design reference; how-to ma
 | Section | Covers |
 |---|---|
 | [1. Purpose and principles](#1-purpose-and-principles) | What the node is for, the rules the design follows |
-| [2. System overview](#2-system-overview) | Components, ports, deployment unit |
+| [2. System overview](#2-system-overview) | Core and packs, components, ports, deployment unit |
 | [3. Trust and security model](#3-trust-and-security-model) | Roles, the signed registry, peer signatures, the role lock, who can call what |
 | [4. Contract model](#4-contract-model) | Receiver-authored contracts, participants, lifecycle |
 | [5. Governance](#5-governance) | L1 validation, L2 anonymisation, enforcement on both nodes |
@@ -18,7 +18,7 @@ How TSI DX Node is built and why. This is the single design reference; how-to ma
 | [12. Design decisions](#12-design-decisions) | Why it is shaped this way, and how it got here |
 | [13. Limits and known gaps](#13-limits-and-known-gaps) | Stated plainly |
 | [14. Code map](#14-code-map) | Where each concern lives |
-| [15. Profile, messages and artefacts](#15-profile-messages-and-artefacts) | Profile contracts, the envelope and data-leg message, `DPDP-ARTEFACTS`, inbound delivery |
+| [15. Profile, messages and artefacts](#15-profile-messages-and-artefacts) | DPDP: profile contracts, the envelope and data-leg message, `DPDP-ARTEFACTS`, inbound delivery |
 
 ---
 
@@ -34,10 +34,26 @@ Principles the rest of the design follows:
 4. **Two lanes, one foundation.** Batch (async) and real-time (sync) exchange share partners, contracts, governance and audit; only delivery differs.
 5. **Evidence on both nodes.** Each exchange leaves a record on the sender and on the receiver, in already-governed form.
 6. **Sovereign by default.** Payloads and keys stay on the node's own infrastructure; the only thing that crosses to a partner is the governed payload.
-7. **A consent manager carries consent and never data.** Every node has one fixed role (CM, DF or DP), chosen once. The node refuses to let a CM create, host or accept a data contract, and refuses calls the role policy does not allow, at both ends.
-8. **The node never judges consent.** It checks that messages have the right shape and come from the right party. Whether a consent is valid, and whether data may be processed, stays with the receiving application.
+7. **Roles are fixed, and in the DPDP pack a consent manager carries consent and never data.** Every node has one role, chosen once. A DPDP node is a CM, DF or DP. The node refuses to let a CM create, host or accept a data contract, and refuses calls the role policy does not allow, at both ends.
+8. **The node never judges consent** or any other business question. It checks that messages have the right shape and come from the right party. Whether a consent is valid, and whether data may be processed, stays with the receiving application.
 
 ## 2. System overview
+
+### 2.1 Core and protocol packs
+
+The node is a protocol-neutral **core** and a **protocol pack** that adds the rules of one network. Packs are compiled into the image; a node chooses one with `TSI_DX_NODE_PROTOCOL` at first setup, stores it, and refuses to start if set to another (`db/10_protocol.sql`). The core asks the pack through one interface (`protocol/ProtocolPack`). Nothing the pack answers is consulted by the signature, registry or replay checks, so a pack cannot switch them off.
+
+| | `dpdp` (default) | `demo` |
+|---|---|---|
+| Roles | CM, DF, DP | `PARTNER` only |
+| Who may call whom | The role policy (§3.4) | Any listed, active partner |
+| Registry | `dpdp-registry+jwt`, with role-specific fields | `demo-registry+jwt`, common node fields only |
+| Service profiles | Yes (§15) | None |
+| Data message | Data-leg message (§15.2) | The record itself |
+
+Sections 3 to 13 describe the core unless they name the DPDP pack. §3.4 and §15.1 to §15.3 are about DPDP. The demo pack is for demonstrations with synthetic data.
+
+### 2.2 Components
 
 ```
         Client API                                   Admin console
@@ -64,7 +80,7 @@ Principles the rest of the design follows:
 | Aspect | Detail |
 |---|---|
 | Runtime | Java 17 servlet application (Jetty), one WAR, packaged as a container image |
-| Database | PostgreSQL; schema in `db/` (`01_init.sql` onward), applied on first start |
+| Database | PostgreSQL; schema in `db/` (`01_init.sql` to `10_protocol.sql`), applied on first start |
 | Ports | HTTP `8080` (console and Client API), HTTPS `8443` (node-to-node) |
 | Storage | `TSI_EXPORT_PATH` (active storage path) for staged and received payload files; use a persistent volume |
 | Entry points | `/api/client/dx` (applications), `/api/admin/*` (console and peer functions) |
@@ -75,18 +91,18 @@ Principles the rest of the design follows:
 ### 3.1 Identities
 
 - **Node identity.** Each node has a node id, a public FQDN and an identity key pair with a certificate, generated and activated through the console. The private key never leaves the node. The transport identity key published in the registry is **EC P-256**.
-- **Node role.** Each node is a consent manager (**CM**), a data fiduciary (**DF**) or a data processor (**DP**). The role is chosen at first-time setup, has no default, and is **immutable**: the database refuses to change it or to delete the row and start again (`db/06_node_role.sql`). It is separate from the console's administrator roles.
+- **Node role.** A demo node's only role is `PARTNER`. A DPDP node is a consent manager (**CM**), a data fiduciary (**DF**) or a data processor (**DP**). The role is chosen at first-time setup, has no default, and is **immutable**: the database refuses to change it or to delete the row and start again (`db/06_node_role.sql`). It is separate from the console's administrator roles.
 - **Partners come from the registry.** There is no partnership handshake and no way to register a partner by hand. The `partners` table is a cache of the signed registry (see 3.2).
 - **Applications.** Systems on the organisation's side authenticate to their own node with an API key and secret, scoped to the contracts bound to that application.
 - **Administrators.** Console users authenticate with a password and receive a signed session token, held in an `HttpOnly`, `SameSite=Lax` cookie.
 
 ### 3.2 The registry: the only trust source
 
-The registry is a signed JWS snapshot (`typ` `dpdp-registry+jwt`, `EdDSA` or `ES256`) listing every participant node: id, role, FQDN, status (`ACTIVE`, `RETIRING`, `SUSPENDED`, `REVOKED`, `RETIRED`), transport public key, artefact keys, supported profile versions, and for a CM its `cm_id` and domain, for a DF its `intermediary_cm_id` and declared processors. The signer's public key is **pinned out of band**, in a trust-root file; only that signer is accepted.
+The registry is a signed JWS snapshot (`EdDSA` or `ES256`; `typ` set by the pack). A DPDP snapshot (`dpdp-registry+jwt`) listing lists every participant node. For each it gives: id, role, FQDN, status (`ACTIVE`, `RETIRING`, `SUSPENDED`, `REVOKED`, `RETIRED`), transport public key, artefact keys, supported profile versions, and for a CM its `cm_id` and domain, for a DF its `intermediary_cm_id` and declared processors. The signer's public key is **pinned out of band**, in a trust-root file; only that signer is accepted.
 
 | Rule | Behaviour |
 |---|---|
-| Verification | Signature, `typ`, validity window (`iat <= now <= valid_until`, at most 24 hours), strictly increasing `seq`, `environment` matching the node's mode, unique ids, role-specific fields, references that resolve, and every CM matching its `entries[]` item. A snapshot that fails any rule is refused **as a whole** and the previous good one stays in use until its own `valid_until` |
+| Verification | Signature, `typ`, validity window (`iat <= now <= valid_until`, at most 24 hours), strictly increasing `seq` and `environment` matching the node's mode. Also unique ids, role-specific fields and references that resolve. Every CM must match its `entries[]` item. A snapshot that fails any rule is refused **as a whole** and the previous good one stays in use until its own `valid_until` |
 | Fail closed | Past `valid_until` with no good replacement, every peer call is refused (`ERR_REGISTRY_EXPIRED`, mapped to `ERR_CM_NOT_REGISTERED`) |
 | At call time | Status is read from the cached snapshot on every call, so a `SUSPENDED` or `REVOKED` entry blocks the next call once a refresh has brought it in. No restart |
 | Refresh | At least once in half the validity, and on demand (`refresh_registry`). Source is a file in this release |
@@ -116,9 +132,9 @@ The header `X-DX-P2P-HANDSHAKE: DX-P2P-PROTOCOL-V1` is a fixed, public routing m
 
 This is message-level authentication, so it holds behind a TLS-terminating proxy. The Jetty connector does not require client certificates in this release.
 
-### 3.4 The role lock
+### 3.4 The role lock (DPDP pack)
 
-The role policy says who may call whom, decided only from registry entries:
+A demo node has no role lock: any listed, active partner may call any other. In the DPDP pack, the role policy says who may call whom, decided only from registry entries:
 
 | Caller | May call | Never |
 |---|---|---|
@@ -226,11 +242,11 @@ The terms are what participants agreed to, so they are frozen from the first inv
 | **Data contract** | The receiving node, through the console or `create_contract`; invited participants | Receiver-authored schema, PII rules, retention | As in 4.3 |
 | **Profile contract** | The node itself, from the registry and the loaded profile (§15) | From the profile | Never: `metadata.system = true`, so the console and API refuse to edit, invite to or suspend it |
 
-A CM has no data contracts (3.4). Data contracts carry data-leg messages (§15.2), not free-form records. Profile contracts carry envelopes. A profile contract that a new profile version or registry change makes obsolete becomes `Retired` and its participants are suspended; a new version makes new contracts with new ids.
+A DPDP CM has no data contracts (3.4). On a DPDP node data contracts carry data-leg messages (§15.2); on a demo node, the record itself. Profile contracts carry envelopes. A profile contract that a new profile version or registry change makes obsolete becomes `Retired` and its participants are suspended; a new version makes new contracts with new ids.
 
 ### 4.5 Authorisation
 
-On the sender, the contract must be `Active`, of the right `interaction_type`, the local node an `Active` participant, and (for the Client API) the application bound to the contract. On the receiver the same is re-checked against its own copy: the contract must be Active, its `receiver_node_id` must be this node, the type must match the lane, and the signer must be an Active participant.
+On the sender, the contract must be `Active`, of the right `interaction_type`, the local node an `Active` participant, and (for the Client API) the application bound to the contract. The receiver checks the same against its own copy. The contract must be Active, its `receiver_node_id` must be this node, the type must match the lane, and the signer must be an Active participant.
 
 ## 5. Governance
 
@@ -250,7 +266,7 @@ A rule names a field and applies to every field of that name in the record, at a
 | **Sender / caller** | Validates against the schema, then applies L2. This is data minimisation at source: raw PII does not leave the sender |
 | **Receiver** | Validates the payload against **its own** copy of the contract (L1), and **verifies** every anonymised field is in its declared form (`MASK` matches `****xxxx`, `HASH` is 64 hex characters, `TOKENIZE` matches the token pattern). It does not transform the data again |
 
-A payload that fails is refused with `400` and audited (`SECURITY_CONTRACT_VIOLATION` on the async lane), and nothing is stored or forwarded. Fields with an anonymisation rule are exempt from the schema's value rules (patterns, lengths) on the receiver, because by then they hold a mask, hash or token; they must still be present if the schema requires them.
+A payload that fails is refused with `400` and audited (`SECURITY_CONTRACT_VIOLATION` on the async lane), and nothing is stored or forwarded. Fields with an anonymisation rule are exempt from the schema's value rules (patterns, lengths) on the receiver, because by then they hold a mask, hash or token. They must still be present if the schema requires them.
 
 For sync responses the roles reverse: the receiving node anonymises the responder's answer (it holds the data), and the calling node verifies it. Responses are not schema-validated, since a response has a different shape from a request; only the anonymisation rules apply.
 
@@ -281,7 +297,7 @@ Moves a governed package from a sending node to a receiving node and tracks it t
 3. **Claim.** A worker (10 concurrent) claims the transfer with an atomic `Pending → Processing` update. A scheduler also sweeps for due `Pending` transfers every 30 seconds, so none is stranded by a restart and two workers never run the same transfer.
 4. **Govern once.** L1 and L2 are applied and the governed bytes replace the staged file, so what the node retains is exactly what was sent. A marker on the row records that the file is governed, so a retry never transforms it again. A violation ends the transfer `Failed` with the reason; nothing is sent.
 5. **Sequence and send.** Under a lock per `(contract, receiver)`, the next sequence number and a timestamp are allocated and the signed message is sent. The lock is held until the result is recorded, so numbers go out in order and cannot collide even when many transfers start at once.
-6. **Receive.** The receiver verifies, in order: signature (§3.2); sender an Active participant; the transfer is not one it already holds (duplicates are acknowledged, not stored again); timestamp within 5 minutes; sequence greater than the last received from that sender on that contract; contract and payload (§5.1). Only then is the payload stored and the transfer recorded `Received`.
+6. **Receive.** The receiver verifies, in order: signature (§3.2); sender an Active participant. Next, that it does not already hold the transfer (duplicates are acknowledged, not stored again). Then: timestamp within 5 minutes, sequence higher than the last from that sender on that contract, and contract and payload (§5.1). Only then is the payload stored and the transfer recorded `Received`.
 7. **Complete.** `2xx` marks the sender's transfer `Delivered`.
 
 ### 6.2 Status lifecycle
@@ -305,9 +321,9 @@ Rejections return `403` (replay) or `401` (signature) and are audited at `CRITIC
 
 ### 6.4 Retry, final failure and resend
 
-Transport failures (peer unreachable, `5xx`, `408`, `429`) put the transfer back to `Pending` and a poller (every 30 s) starts it again when it is due. How many tries and how long to wait is the contract's setting, `metadata.retry` (`attempts`, 1 to 50, and `schedule_seconds`, each 1 s to seven days, the last value repeating if the list is short); with none it is five tries waiting 30 s, 2 min, 8 min and 32 min, about 43 minutes, as in 0.3. The error message records which attempt failed. The setting is read from the sender's copy of the contract, so it travels in the invitation, and a profile contract takes it from the profile.
+Transport failures (peer unreachable, `5xx`, `408`, `429`) put the transfer back to `Pending` and a poller (every 30 s) starts it again when it is due. How many tries and how long to wait is the contract's setting, `metadata.retry` (`attempts`, 1 to 50, and `schedule_seconds`, each 1 s to seven days, the last value repeating if the list is short). With none it is five tries waiting 30 s, 2 min, 8 min and 32 min, about 43 minutes, as in 0.3. The error message records which attempt failed. The setting is read from the sender's copy of the contract, so it travels in the invitation, and a profile contract takes it from the profile.
 
-Governance errors and `4xx` refusals are not retried. **Every final failure is a stored event** (SD 6.9): the transfer is `Failed` with the reason, its attempt count is on the row, and a `TRANSFER_FAILED` audit event carries `attempts`, the reason and `final`. A `Failed` outgoing transfer can be **resent** (`resend_transfer`, or the console button): it returns to `Pending` with a fresh set of tries under the same transfer id, so a receiver that already stored it acknowledges the repeat instead of storing it twice. Only a `Failed`, outgoing transfer whose staged payload is still on the node can be resent, and the resend is audited as `TRANSFER_RESENT`. A retry never re-applies governance.
+Governance errors and `4xx` refusals are not retried. **Every final failure is a stored event** (SD 6.9): the transfer is `Failed` with the reason, its attempt count is on the row, and a `TRANSFER_FAILED` audit event carries `attempts`, the reason and `final`. A `Failed` outgoing transfer can be **resent** (`resend_transfer`, or the console button): it returns to `Pending` with a fresh set of tries under the same transfer id. So a receiver that already stored it acknowledges the repeat instead of storing it twice. Only a `Failed`, outgoing transfer whose staged payload is still on the node can be resent, and the resend is audited as `TRANSFER_RESENT`. A retry never re-applies governance.
 
 ### 6.5 Retention
 
@@ -346,7 +362,7 @@ A governed request/response call between two nodes, answered within a timeout. "
 - **Responder contract.** One `POST` with `Content-Type: application/json` and the governed request as body. It must return `2xx` and a JSON object within `sync_timeout_ms` (default 10 000 ms). Non-2xx becomes `502`, no answer in time `504`.
 - **Replay protection:** a fresh nonce per call, claimed by a unique insert on the receiver; a repeat is `403`. Nonces are kept 24 hours past expiry; the signature's 5-minute window covers anything older.
 - **Idempotency:** a call with an `idempotency_key` that already succeeded in the last 24 hours returns the recorded response with `idempotent_replay: true` and does not call the partner. The same key with a different request is `400`. Only `SUCCESS` is replayed; a failed call with the same key runs again.
-- **Circuit breaker (per partner and service):** in memory on the calling node, one per (partner node, contract). After 5 consecutive failures of a service on a partner, calls to **that service** fail immediately (`503`, *Circuit open for service ... on partner ...*, with how long to wait); the partner's other services and the same service on other partners are not affected. After 60 s exactly one trial call is let through: success closes the breaker, failure opens it again for another 60 s. A failure is no answer (timeout, connection refused or reset) or a server error (`5xx`, `408`, `429`); an answer that refuses the request (`4xx`, a bad reply) means the service is up and does not count, and any answer resets the count. The Transfers screen (Sync tab) shows every breaker that has seen a failure with a **Reset** button, and the dashboard counts open circuits.
+- **Circuit breaker (per partner and service):** in memory on the calling node, one per (partner node, contract). After 5 consecutive failures of a service on a partner, calls to **that service** fail immediately (`503`, *Circuit open for service ... on partner ...*, with how long to wait); the partner's other services and the same service on other partners are not affected. After 60 s exactly one trial call is let through: success closes the breaker, failure opens it again for another 60 s. A failure is no answer (timeout, connection refused or reset) or a server error (`5xx`, `408`, `429`). An answer that refuses the request (`4xx`, a bad reply) means the service is up, so it does not count. Any answer resets the count. The Transfers screen (Sync tab) shows every breaker that has seen a failure with a **Reset** button, and the dashboard counts open circuits.
 - **Connection reuse:** the calling node keeps one pooled HTTP client per partner.
 
 ### 7.3 Errors seen by the caller
@@ -363,9 +379,9 @@ A governed request/response call between two nodes, answered within a timeout. "
 
 ### 7.y Trace and deadline across nested calls (C9)
 
-A piece of work that spans several calls carries one **trace id** and one **time budget**. Both travel in the node's own request body (covered by the peer signature), never in the DPDP envelope or a `DPDP-*` header. The trace id is copied onto every node's audit record (`sync_audit_log`, transfers, arrivals, the final-failure event), so it is the same on every hop on both nodes. The budget travels as the milliseconds **remaining** when a node sends, because nodes do not share a clock; each node turns what it receives into its own absolute deadline. A call's timeout is the smaller of the contract's timeout and what is left, less a 100 ms return margin, and with nothing left nothing is sent (`504 ERR_DEADLINE_EXCEEDED`, a node-only code).
+A piece of work that spans several calls carries one **trace id** and one **time budget**. Both travel in the node's own request body (covered by the peer signature), never in the protocol's message or a `DPDP-*` header. The trace id is copied onto every node's audit record (`sync_audit_log`, transfers, arrivals, the final-failure event), so it is the same on every hop on both nodes. The budget travels as the milliseconds **remaining** when a node sends, because nodes do not share a clock; each node turns what it receives into its own absolute deadline. A call's timeout is the smaller of the contract's timeout and what is left, less a 100 ms return margin, and with nothing left nothing is sent (`504 ERR_DEADLINE_EXCEEDED`, a node-only code).
 
-The node tells the responder behind a contract the trace id and its budget in two internal headers (`X-DX-Trace-Id`, `X-DX-Deadline-Ms`). An application that makes a nested call through its own node passes them on as `trace_id` and `deadline_ms` on `execute_sync_request`, so a relay that waits or forwards on a timeout of its own cannot run past the original caller's deadline. Propagation is explicit because a node cannot know that a call made by an application belongs to the call that reached it. A call ended by the caller's deadline rather than by the contract's own timeout is not held against the service's circuit breaker.
+The node tells the responder behind a contract the trace id and its budget in two internal headers (`X-DX-Trace-Id`, `X-DX-Deadline-Ms`). An application that makes a nested call through its own node passes them on as `trace_id` and `deadline_ms` on `execute_sync_request`. So a relay that waits or forwards on a timeout of its own cannot run past the original caller's deadline. Propagation is explicit because a node cannot know that a call made by an application belongs to the call that reached it. A call ended by the caller's deadline rather than by the contract's own timeout is not held against the service's circuit breaker.
 
 ### 7.x Replies are checked (C7)
 
@@ -392,7 +408,7 @@ Keep large or PII-heavy data on the async lane. Use sync only where something is
 
 | Table | Holds |
 |---|---|
-| `node_config` | This node's id, **role** (immutable), FQDN, port, storage paths |
+| `node_config` | This node's id, **protocol** and **role** (both immutable), FQDN, port, storage paths |
 | `node_certificates` | Identity key pair and certificate (one active) |
 | `artefact_keys` | Artefact signing keys (EdDSA or ES256): private key, public JWK, `Active` or `Retired` (`db/09_node_keys.sql`) |
 | `partners` | A cache of the signed registry: every other node, its FQDN, transport public key and `Active`/`Inactive` status. Never edited by hand |
@@ -421,9 +437,9 @@ The profile contracts and the built-in `DPDP-ARTEFACTS` contracts (§15) are ord
 
 Payloads are stored post-anonymisation; the logs never hold the raw PII a contract masks. Purged payloads leave the metadata row as evidence that the exchange happened.
 
-**Export.** `export_audit` (admin, Audit screen) returns one document of the node's own records, oldest first: for a `trace_id`, every sync call, transfer, arrival and audit event that carries it; for a `from`/`to` range, everything in the period (at most 20 000 events; the document says if it was cut). Each node exports its own side, so a call across two nodes is two exports joined by the trace id. Payloads are never exported: only ids, parties, status, duration, attempts and the reason for a failure. The document is marked `export_version: "0.4-provisional"` because the specification's trace schema has not been supplied; field names may change to match it. Each export is itself audited (`AUDIT_EXPORTED`).
+**Export.** `export_audit` (admin, Audit screen) returns one document of the node's own records, oldest first: for a `trace_id`, every sync call, transfer, arrival and audit event that carries it. For a `from`/`to` range, everything in the period (at most 20 000 events; the document says if it was cut). Each node exports its own side, so a call across two nodes is two exports joined by the trace id. Payloads are never exported: only ids, parties, status, duration, attempts and the reason for a failure. The document is marked `export_version: "0.4-provisional"` because the specification's trace schema has not been supplied; field names may change to match it. Each export is itself audited (`AUDIT_EXPORTED`).
 
-**Test mode.** `TSI_DX_NODE_MODE` is `test` or `production`. A node refuses a snapshot of the other environment, in both directions. In a test snapshot every artefact key id must start with `test-`, and in a production snapshot none may (a synthetic key never passes for a real one); the node applies the same rule when it generates keys. Peer calls use https unless the node is in test mode and `TSI_DX_NODE_PEER_SCHEME=http`. In test mode the console shows a banner on every page.
+**Test mode.** `TSI_DX_NODE_MODE` is `test` or `production`. A node refuses a snapshot of the other environment, in both directions. In a test snapshot every artefact key id must start with `test-`. In a production snapshot none may, so a synthetic key never passes for a real one. The node applies the same rule when it generates keys. Peer calls use https unless the node is in test mode and `TSI_DX_NODE_PEER_SCHEME=http`. In test mode the console shows a banner on every page.
 
 ## 11. Operations
 
@@ -434,11 +450,15 @@ Payloads are stored post-anonymisation; the logs never hold the raw PII a contra
 
 | Setting | Purpose |
 |---|---|
+| `TSI_DX_NODE_MODE` | `test` or `production`; required |
+| `TSI_DX_NODE_PROTOCOL`, `_PROTOCOL_VERSION` | The pack (`dpdp` or `demo`) and its wire version |
+| `TSI_DX_NODE_REGISTRY_FILE`, `_REGISTRY_TRUST_ROOT`, `_PROFILE_DIR`, `_REGISTRY_POLL_SECONDS` | The trust source ([guide](../guides/registry-and-profile-guide.md)) |
+| `TSI_DX_NODE_PEER_SCHEME` | `https` (default); `http` only in test mode |
 | `TSI_DX_NODE_BOOTSTRAP_TOKEN` | Authorises first-time setup |
 | `TSI_DX_NODE_JWT_SECRET` | Session signing key |
 | `TSI_DX_NODE_ENV` | `local`/`development`/`dev` relax cookie `Secure` and the JWT requirement |
-| `TSI_DX_NODE_P2P_SIGNATURES` | `optional` accepts unsigned peer calls, for rolling upgrades only |
 | `TSI_DX_NODE_MAINTENANCE_SECONDS` | Maintenance interval |
+| `TSI_DX_NODE_BRAND_NAME` | Console display name |
 | `TSI_EXPORT_PATH` | Active storage path |
 
 Full checklist: [Security Hardening Guide](../guides/security-hardening-guide.md).
@@ -447,21 +467,23 @@ Full checklist: [Security Hardening Guide](../guides/security-hardening-guide.md
 
 **Receiver-authored, multi-participant contracts.** The first model was bilateral: a contract named one sender and one receiver partner and had a direction. That did not match practice (a warehouse or API provider defines what it accepts) and forced duplicate contracts per consumer. The model became a single receiver-owned contract with a participants table. Existing bilateral contracts were migrated by promoting the sender to a participant (`db/03_contract_participants.sql`, `db/04_suspended_participant_status.sql`). The UI lost the Direction field and gained an invite flow and an *Invited Nodes* column; initiation for senders is unchanged and lists only contracts where the local node is an Active participant.
 
-**Sync lane added without touching async.** Real-time calls (eligibility, OTP, decisioning, balance) were riding bespoke APIs outside governance. Rather than bend the batch pipeline, a second delivery engine was added behind the same contract and governance core, selected per contract by `interaction_type` (default `async`, so existing contracts did not change). Reused unchanged: partner registry, identity and PKI utilities, schema validation, audit. New: `SyncEngine`, the nonce and audit tables, client function `execute_sync_request`, per-partner client pooling. Guardrails that still hold: async is not modified by sync; sync is opt-in per contract; PII-heavy bulk stays on async; every sync call is audited on both sides; anonymisation on sync is a conscious latency trade-off. UI additions were an interaction-type choice in the contract wizard, an *Interaction* badge, a *Sync Calls* tab, a *Sync Calls (24h)* dashboard card and a Sync Request audit filter.
+**Sync lane added without touching async.** Real-time calls (eligibility, OTP, decisioning, balance) were riding bespoke APIs outside governance. Rather than bend the batch pipeline, a second delivery engine was added behind the same contract and governance core, selected per contract by `interaction_type` (default `async`, so existing contracts did not change). Reused unchanged: partner registry, identity and PKI utilities, schema validation, audit. New: `SyncEngine`, the nonce and audit tables, client function `execute_sync_request`, per-partner client pooling. Guardrails that still hold. Sync does not change async. Sync is opt-in per contract. Bulk personal data stays on async. Every sync call is audited on both sides. Masking on sync costs some time, by choice. UI additions were an interaction-type choice in the contract wizard, an *Interaction* badge, a *Sync Calls* tab, a *Sync Calls (24h)* dashboard card and a Sync Request audit filter.
 
-**Per-message signatures instead of a shared header.** The first peer channel trusted a fixed header value. That value is public, so it authenticated nothing. It was first restricted to an allow-list of peer functions, then replaced as the authenticator by signatures made with identity keys the nodes already had, which needs no connector configuration and survives TLS termination in front of the node.
+**Per-message signatures instead of a shared header.** The first peer channel trusted a fixed header value. That value is public, so it authenticated nothing. It was first restricted to an allow-list of peer functions, then replaced as the authenticator by signatures made with identity keys the nodes already had. This needs no connector configuration and survives TLS termination in front of the node.
 
 **Receiver verifies, never re-transforms.** Applying governance on both ends would hash identifiers twice and still leave the receiver trusting the sender's claim. The receiver instead validates against its own contract and checks the anonymised form, which makes it the authority without altering data.
 
 **Serialised sends per contract.** Sequence numbers must arrive in order for the monotonic check to hold. Allocating and consuming them under one lock per `(contract, receiver)` keeps ordering without a global lock; the cost is that one slow peer delays only its own contract.
 
-**v0.4 is a clean break (the DPDP interoperability reference node).** The node now does only the profile: one peer signature scheme (`DX-P2P-SIG-V1`, unchanged), one trust source (a signed registry), three fixed roles. The partnership handshake, the unsigned bootstrap calls, the optional-signature setting and the CEF consent channel were removed rather than kept beside the new model, because a second trust path or message shape means a second thing to test and to get wrong. Nothing from 0.3 interoperates with 0.4. The node is one implementation of the specification, not its definition: every rule above is meant to be something a native implementation could also show.
+**v0.4 is a clean break (the DPDP interoperability reference node).** The node now does only the profile: one peer signature scheme (`DX-P2P-SIG-V1`, unchanged), one trust source (a signed registry), three fixed roles. The partnership handshake, the unsigned bootstrap calls, the optional-signature setting and the CEF consent channel were removed rather than kept beside the new model. A second trust path or message shape means a second thing to test and to get wrong. Nothing from 0.3 interoperates with 0.4. The node is one implementation of the specification, not its definition: every rule above is meant to be something a native implementation could also show.
+
+**One core, protocol packs (0.5).** The DPDP rules were moved out of the core into a pack, so that another network can use the same trust, delivery and evidence without them. The demo pack is the second one. Packs are compiled in, not loaded at run time, and a node keeps the protocol it was set up with, so no database holds records from two.
 
 **No DPDP headers on the node binding.** The service name is in the signed envelope and the sequence number inside the signed JWS, so headers would carry nothing the body hash does not already cover.
 
 **Acknowledge by id, never "up to".** Arrival sequence numbers can commit out of order, so acknowledging a range could drop an arrival the application never saw.
 
-**Compliance rationale.** Because L1 and L2 apply to request and response alike, real-time calls inherit field-level anonymisation enforced on the wire rather than hoped for in application code, a Contract Inspector view of exactly which fields are governed on a link, and an immutable per-call evidence trail. The original design note framed this against India's DPDP Rules (notified November 2025, substantive provisions effective mid-May 2027).
+**Compliance rationale.** L1 and L2 apply to request and response alike. So real-time calls get field masking enforced on the wire, not hoped for in application code. They also get a Contract Inspector view of the governed fields, and an immutable record of each call. The original design note framed this against India's DPDP Rules (notified November 2025, substantive provisions effective mid-May 2027).
 
 ## 13. Limits and known gaps
 
@@ -469,14 +491,14 @@ Full checklist: [Security Hardening Guide](../guides/security-hardening-guide.md
 |---|---|
 | Transport | The Jetty connector does not require client certificates; peers are authenticated by message signature and the registry key. Restrict the P2P port to partners anyway. The outbound client falls back to trusting any certificate if its TLS setup fails; pin-to-registry replaces this (planned, C13) |
 | Registry source | A file only; no HTTP fetch. The snapshot sequence and refresh events are kept in memory (events are lost on restart) |
-| Artefacts | The artefact library (JCS, JWS with EdDSA or ES256, claim and replay checks) exists and is tested, but its keys and the `jti` replay cache are in memory, chain and receipt verification is not built, and the node does not yet sign artefacts through any API |
-| Data-leg check | Applies to JSON data contracts only. **CSV data contracts are not checked**: nothing refuses them and nothing looks for `dpdp_ref` or a subject token, so the basis and handle rules are not enforced on CSV. The specification does not say how CSV carries the basis |
-| Share artefacts | Not implemented: a fiduciary-to-fiduciary call is always refused |
-| Profile | Waiting for the specification author's first profile; the node is tested against a test profile |
+| Artefacts | The artefact library (JCS, JWS with EdDSA or ES256, claim and replay checks) exists and is tested, and its keys are stored in the database, but the `jti` replay cache is in memory and the node does not sign artefacts through any API. Chain verification (DPDP) covers signatures, the event and receipt chains and the PCA window, not full schema validation |
+| Data-leg check (DPDP) | Applies to JSON data contracts only. **CSV data contracts are not checked**: nothing refuses them and nothing looks for `dpdp_ref` or a subject token, so the basis and handle rules are not enforced on CSV. The specification does not say how CSV carries the basis |
+| Share artefacts (DPDP) | Not implemented: a fiduciary-to-fiduciary call is always refused |
+| Profile (DPDP) | Waiting for the specification author's first profile; the node is tested against a test profile |
 | Key storage | Identity private keys are stored in the database as PEM text. Protect the database and its backups. EC P-256 is required for a key the registry will list |
 | Scale-out | Sequence ordering, the circuit breaker and the request-id cache are per process; run one node process per database |
 | Streaming | No streaming, pub/sub or push; use async and have the receiving system collect |
-| Sync payloads | JSON objects only; responder authentication is by network placement |
+| Sync payloads | JSON objects only; the node signs each call to the responder (§3.6), and mTLS to it is planned |
 | Idempotency | Node-local, 24 hours, successful calls only |
 | Retention | Contract-level only; no archive tier. Backups of the storage volume are outside the node |
 | Clocks | Required: 5-minute freshness window for both lanes |
@@ -497,16 +519,19 @@ Full checklist: [Security Hardening Guide](../guides/security-hardening-guide.md
 
 ## 14. Code map
 
+Paths are relative to `core/src/org/tsicoop/dxnode/` unless a module is named.
+
 | Concern | Where |
 |---|---|
 | Request filter, peer allow-list, signature check | `framework/InterceptingFilter`, `framework/PeerAuth`, `framework/ConsoleAuthFilter` |
 | Session, cookies, token | `framework/InputProcessor`, `framework/JWTUtil`, `api/admin/Login` |
 | First-time setup | `api/admin/RegisterAdmin` |
 | Registry view and refresh | `api/admin/Partners` (read-only), `registry/*`, `runtime/*` |
-| Role lock | `role/*` (policy, four guards, no-PII guard), `runtime/Gates`, `db/06_node_role.sql` |
-| Profile, contract ids, reconcile | `profile/*` (loader, `ContractIds`, `ProfileReconciler`, `ContractStore`) |
-| Envelope and data leg | `envelope/*`, called from `TransferEngine` governance |
-| Artefact layer | `artefact/*` (JCS, JWS, JWK, key store, claims) |
+| Core and packs | `core/` (protocol-neutral), `pack/dpdp/`, `pack/demo/`, `app/` (assembles the WAR and chooses the pack: `Packs`, `InstallPack`); `protocol/ProtocolPack`, `protocol/StoredProtocol`, `db/10_protocol.sql` |
+| Role lock | Core: `role/SendGuard`, `role/ReceiveGuard`, `runtime/Gates`, `db/06_node_role.sql`. DPDP: `role/RolePolicy` and the other guards in `pack/dpdp/` |
+| Profile, contract ids, reconcile | Core `profile/*` (loader, `ContractIds`, `ProfileReconciler`, `ContractStore`); relationship rules in `pack/dpdp/` |
+| Envelope and data leg | `envelope/*` in `pack/dpdp/`, reached through `ProtocolPack` |
+| Artefact layer | Core `artefact/*` (JCS, JWS, JWK, key store, claims); `ChainVerifier` in `pack/dpdp/` |
 | Inbound delivery | `inbound/Arrivals`, `inbound/ArrivalDispatcher`, `api/client/DX` (`collect`, `acknowledge`) |
 | Time | `framework/NodeClock` |
 | Node keys | `artefact/ArtefactKeyStore` (sign by key id, optional persistence), `artefact/ArtefactKeyDb`, `PKIUtil.generateSelfSignedEc`, admin functions in `api/admin/Node`; `db/09_node_keys.sql` |
@@ -523,6 +548,8 @@ Full checklist: [Security Hardening Guide](../guides/security-hardening-guide.md
 
 ## 15. Profile, messages and artefacts
 
+§15.1 to §15.3 are the DPDP pack's use of profiles, messages and artefacts; §15.4 applies to every node.
+
 How a node takes part in the DPDP interoperability profile: which contracts it creates by itself, what a message looks like, and how a signed artefact and an arrival reach the application. The node never judges consent; it checks shape, sender and role, and delivers.
 
 ### 15.1 The profile and the reconcile loop
@@ -530,7 +557,7 @@ How a node takes part in the DPDP interoperability profile: which contracts it c
 A **profile** is versioned and machine readable (format: [Profile file format](profile-format.md)), supplied by the specification author, one file per role per version: `<profile_version>/<role>.json`. It defines each service a role hosts: id, caller role and relationship rule, lane, request and response schema, timeout or retry, ordering and idempotency key. The node loads the whole directory or none of it.
 
 - **Contract ids** are name-based UUIDs, version 5, over `<profile_version>|<service>|<owner node_id>` with a fixed namespace, so any node computes any partner's id without a lookup or an invitation.
-- **Reconcile** runs at start and after every accepted registry snapshot, and is a pure function of the snapshot and the profile. For each profile version the node supports (its registry entry lists it and a pack is loaded): it owns the services of its role's pack; each registry node whose role may call one under the service's relationship rule is a participant, `Active` while routable and supporting the version, suspended otherwise; and for each node that hosts a service this node may call there is a read-only local copy with this node as a participant. Adding a CM to the registry therefore creates its channels with no change on an existing fiduciary.
+- **Reconcile** runs at start and after every accepted registry snapshot, and is a pure function of the snapshot and the profile. For each profile version the node supports (its registry entry lists it and a pack is loaded): it owns the services of its role's pack. Each registry node whose role may call one under the service's relationship rule is a participant, `Active` while routable and supporting the version, suspended otherwise. For each node that hosts a service this node may call, there is a read-only local copy with this node as a participant. Adding a CM to the registry therefore creates its channels with no change on an existing fiduciary.
 - **Relationship rules** are a closed set named by their text: `any registered CM`, `caller.intermediary_cm_id == owner.cm_id`, `owner.intermediary_cm_id == caller.cm_id`, `caller in owner.declared_processors`, `any registered DP`.
 - **Terms are frozen.** An existing contract is never rewritten, only un-retired. A new profile version creates new contracts; a version the registry no longer lists for this node, or a node that leaves it, retires its contracts. Data contracts are never touched by reconcile.
 
@@ -561,7 +588,7 @@ The subject is the opaque token and never the consent handle (`<alias>@<cm_domai
 
 ### 15.3 The artefact layer
 
-An artefact is a compact JWS. The library signs and verifies with **EdDSA (Ed25519) or ES256 only**: RS256, `none`, HS256 and every other algorithm are refused, the algorithm must match the key type, and headers naming a key source (`jwk`, `jku`, `x5u`) or `crit` are refused. Payloads are canonicalised with JCS (RFC 8785); the number formatting is tested against the RFC's vectors. Callers sign **by key id**, so private key material never leaves the key store. The claim check enforces `exp`, `nbf` and `iat` with at most 300 s of skew and accepts a `jti` once. A retired key stops signing but stays published. Limits are in §13: keys and the replay cache are in memory and chain and receipt verification is not built.
+An artefact is a compact JWS. The library signs and verifies with **EdDSA (Ed25519) or ES256 only**. RS256, `none`, HS256 and every other algorithm are refused, the algorithm must match the key type, and headers naming a key source (`jwk`, `jku`, `x5u`) or `crit` are refused. Payloads are canonicalised with JCS (RFC 8785); the number formatting is tested against the RFC's vectors. Callers sign **by key id**, so private key material never leaves the key store. The claim check enforces `exp`, `nbf` and `iat` with at most 300 s of skew and accepts a `jti` once. A retired key stops signing but stays published. Limits are in §13.
 
 ### 15.4 Inbound delivery to the application
 
@@ -569,4 +596,4 @@ A received async transfer becomes one **arrival** for each active application au
 
 ### 15.5 What was removed, and why
 
-The 0.3 consent channel (`CEF-EVENTS`, the Consent Exchange Format and the Consent Channel screen) is gone: its JSON carried a raw `principal_id`, it was a node-only format outside the specification, and a bridge to the new format would have meant two shapes for the same thing. A CEF document is now refused on every contract. Consent state, and whether data may be processed, still belong to the receiving application.
+The 0.3 consent channel (`CEF-EVENTS`, the Consent Exchange Format and the Consent Channel screen) is gone: Its JSON carried a raw `principal_id`. It was a node-only format outside the specification. A bridge to the new format would have meant two shapes for the same thing. A CEF document is now refused on every contract. Consent state, and whether data may be processed, still belong to the receiving application.

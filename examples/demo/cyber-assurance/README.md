@@ -10,6 +10,10 @@ A vendor and a bank exchange a small subset of the `tprm-protocol` 0.2 draft.
 It also shows an unknown control result, an incident without a severity and a question without a control being refused.
 All data is synthetic.
 
+Run it from `examples/demo/` with `./demo.py run cyber-assurance`.
+
+Between machines, one vendor reports to several banks: see the [feed guide](../feeds/cyber-assurance/README.md).
+
 **This is a preview and MUST NOT be called tprm compatible** (plan DEMO-004). It has no tprm envelope, no signed
 assurance records and no status rules; the control results are plain fields. The draft puts the phone at
 `contact.phone`; here it is the top-level field `contact_phone`.

@@ -13,3 +13,5 @@ suspended in the registry, cut off in both directions, then reinstated.
 
 One message carries one loan.
 The reconciliation is done by the demo, not the node; the node only carries the records. All data is synthetic.
+
+Run it from `examples/demo/` with `./demo.py run loan-files`. For the version between machines see the [loan approval guide](../feeds/loan-approval/README.md).

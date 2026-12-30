@@ -12,3 +12,5 @@ refused. All data is synthetic.
 
 A real verifier would need the full ID number to check it. The demo follows the plan and masks it, to show masking;
 decide what a verifier must receive before using this shape for real.
+
+Run it from `examples/demo/` with `./demo.py run background-verification`. For the version between machines see the [background verification guide](../feeds/background-verification/README.md).

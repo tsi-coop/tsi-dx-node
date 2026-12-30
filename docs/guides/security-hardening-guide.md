@@ -1,93 +1,142 @@
 # Security Hardening
 
-Security controls built into TSI DX Node, and the deployment settings that make them effective. Use this as a checklist when standing up a node. The trust model these controls implement is described in the [Architecture](../design/architecture.md#3-trust-and-security-model).
+**For:** system administrators who make a node safe before real use.
 
-## Deployment checklist
+**You will learn:** what to set, how to check it, and what the node already does for you.
 
-| Setting | Purpose | Required |
+## The idea
+
+A new node should be closed until you open it. Setup needs a token you choose. Partners come only from a signed registry. Your part is to set the secrets, control the network, and protect the database.
+
+## Before go-live
+
+Work down this list.
+
+| Setting | What it is for | Required |
 |---|---|---|
-| `TSI_DX_NODE_BOOTSTRAP_TOKEN` | Authorises first-time node setup (`init.html`). **No built-in default**: unset = setup refused (`503`). Generate with `openssl rand -hex 32`. | Yes, for first setup |
-| `TSI_DX_NODE_JWT_SECRET` | Signing key for admin session tokens: a unique random value of 32+ characters. There is **no built-in default**: outside `local`/`development`/`dev` the node refuses to start without it, and in those modes a random per-process key is used (sessions end on restart). Sample placeholder values are rejected. | Yes, in production |
-| `TSI_DX_NODE_ENV` | `development` / `local` / `dev` omit the `Secure` cookie flag so plain-http testing works. Any other value (default `production`) sets it. | Recommended |
-| `TSI_DX_NODE_P2P_SIGNATURES` | Leave unset. `optional` accepts unsigned peer calls and exists only for rolling upgrades between versions. | No |
-| `TSI_DX_NODE_MAINTENANCE_SECONDS` | Interval of the retention purge and nonce clean-up (default `3600`). | No |
-| Network placement | Keep the node's P2P port reachable only from partner nodes, and any `sync_responder_url` reachable only from the node. Also make the responder verify `X-DX-Signature` (see the README). | Yes |
+| `TSI_DX_NODE_BOOTSTRAP_TOKEN` | Allows first-time setup. No default | Yes, for first setup |
+| `TSI_DX_NODE_JWT_SECRET` | Signs console sessions. A random value of 32 characters or more | Yes, in production |
+| `TSI_DX_NODE_MODE` | `production` for real use | Yes |
+| `TSI_DX_NODE_REGISTRY_TRUST_ROOT` | The registry signer's public key. Whoever controls this file controls whom you trust | Yes |
+| `TSI_DX_NODE_ENV` | `development`, `local` or `dev` drop the `Secure` cookie flag for plain-http testing. Leave it as `production` (default) | Recommended |
+| `TSI_DX_NODE_PROTOCOL` | `dpdp` (default). `demo` is for synthetic data only | No |
+| `TSI_DX_NODE_PEER_SCHEME` | Leave unset (`https`). `http` works only in test mode | No |
+| `TSI_DX_NODE_MAINTENANCE_SECONDS` | How often old data is cleared. Default `3600` | No |
 
-Generate secrets with `openssl rand -hex 32`.
+Then control the network and the data:
 
-**Setup token lifecycle.** `TSI_DX_NODE_BOOTSTRAP_TOKEN` is only needed while a node is being initialised. Set it, initialise the node (enter the token in the **Setup Token** field of `init.html`), then remove it from the environment and restart. With no token configured, first-time setup is refused outright (`503`), so an unattended node cannot be taken over through the setup endpoint. The token is checked before anything else: a wrong token is `401`, and only a correct token on an already-initialised node reaches the `409`. Never reuse the token across nodes or commit it; the `dev-node-*-setup-token` values in the sample `.env.node-*` files are for local testing only.
+- Only partner nodes should reach your node's peer port.
+- Only your node should reach a responder. The responder should also check `X-DX-Signature`. See [Responder authentication](../../README.md#responder-authentication).
+- Protect the database and its backups. Node keys are stored there as plain PEM text.
+- Put the node behind a TLS terminator.
 
-> `docker-compose.yml` passes `TSI_DX_NODE_JWT_SECRET` to the node, taking it from your `.env` (the older `TSI_PRIVACY_VAULT_JWT_SECRET` name is still read as a fallback). There is no compose default.
+Make each secret with:
 
-## Controls
+```bash
+openssl rand -hex 32
+```
 
-### 1. First-time setup requires a setup token
+There is no default for the session secret. Outside development the node will not start without it. In development it makes a random one, so sessions end when the node restarts. Sample placeholder values are refused.
 
-`POST /api/admin/registeradmin` creates the node identity and the first administrator. Anyone able to reach an uninitialised node could otherwise claim it, so:
+`docker-compose.yml` reads `TSI_DX_NODE_JWT_SECRET` from your `.env`. The older name `TSI_PRIVACY_VAULT_JWT_SECRET` still works.
 
-- The request must carry `setup_token` equal to `TSI_DX_NODE_BOOTSTRAP_TOKEN`, compared in constant time.
-- There is no default: if the variable is not set on the server, setup returns `503` rather than being open.
-- The token is checked before any database access, so a caller without it cannot learn whether the node is already initialised.
-- The "already initialised?" check and the inserts run in one `SERIALIZABLE` transaction; if two setup requests race, the loser is aborted and gets `409`.
-- Once an administrator exists, setup returns `409` regardless of the token. The variable can then be unset or rotated.
+### The setup token
 
-The setup page (`init.html`) has a **Setup Token** field for this value.
+1. Set the token.
+2. Set up the node. Type the token in the **Setup Token** field of `init.html`.
+3. Remove the token and restart.
 
-### 2. Console pages are gated server-side
+With no token set, setup is refused (`503`). So nobody can take over a node through the setup page.
 
-The admin console pages (`dashboard`, `contracts`, `partners`, `transfers`, `apikeys`, `users`, `audit`, `settings`) are only served to a request that carries a valid session:
+Use a different token on each node, and never commit it. The `dev-node-*-setup-token` values in `.env.node-*` are for local testing only.
 
-- `ConsoleAuthFilter` runs before the page is served and redirects to `/index.html` when there is no valid session.
-- Login sets an `HttpOnly; SameSite=Lax` cookie (`console_session_<node tag>`, plus `Secure` outside development; the tag is derived from the node's signing key so nodes on the same host do not overwrite each other's session) carrying the admin token, so ordinary browser navigation can present it. Logout (`DELETE /api/admin/login`) expires it. `Lax` rather than `Strict` so that following a link to the console from another application (an email, a document, another site) keeps the session instead of landing on the login page; cookies are still withheld from cross-site `POST`s, and every state-changing API call needs the `Authorization` header regardless.
-- This is in addition to, not instead of, API authentication: every `/api/admin/*` call is still authenticated on its own via the `Authorization: Bearer` header.
-- Public pages are `index.html` (login), `init.html` (setup), `password_reset.html`, and `/tour/`.
+## Check it
 
-### 3. Authentication precedes payload validation
+Run these against your node. Change the address to yours.
 
-For `/api/admin/*`, the token is verified before any request body is parsed or schema-validated, so an unauthenticated caller receives `401` and cannot map request schemas from validation errors. Only login, password reset and initial setup are reachable without a token, by design. `/api/client/dx` requires `X-API-Key` and `X-API-Secret` before any payload handling.
+**A wrong setup token is refused.**
 
-### 4. The peer header is limited to peer functions
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8082/api/admin/registeradmin \
+  -H "Content-Type: application/json" \
+  -d '{"setup_token":"wrong","node_id":"X","node_role":"DF","fqdn":"x.example","network_port":8443,
+       "email":"a@example.org","name":"a","password":"Passw0rd!x"}'
+```
 
-Node-to-node calls carry the `X-DX-P2P-HANDSHAKE` header instead of an admin token. It is honoured only for the inbound peer functions on the route that serves each one:
+*Checkpoint:* `401` if a token is set, `503` if it is removed.
 
-| Route | Functions accepted with the handshake header |
+**A call with no signature is refused.**
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8083/api/admin/transfers \
+  -H "Content-Type: application/json" -H "X-DX-P2P-HANDSHAKE: DX-P2P-PROTOCOL-V1" \
+  -d '{"_func":"receive_transfer_stream"}'
+```
+
+*Checkpoint:* it prints `401`.
+
+**The full set.** On the two local example nodes, [`06-negative-tests.sh`](../../examples/scripts/06-negative-tests.sh) tries about a hundred things that must be refused. The list is in the [scripts README](../../examples/scripts/README.md#negative-test-scenarios-06-negative-testssh). Run it on test nodes only, not on real ones.
+
+## What the node does for you
+
+### 1. Setup needs the token
+
+`POST /api/admin/registeradmin` creates the node identity and the first administrator.
+
+- The request must carry `setup_token`. It is compared in constant time.
+- The token is checked before the database is touched. A caller without it cannot learn whether the node is set up.
+- Two setup requests at once cannot both win. The second gets `409`.
+- Once an administrator exists, setup returns `409`.
+
+### 2. Console pages need a session
+
+`dashboard`, `contracts`, `registry`, `transfers`, `apikeys`, `users`, `audit` and `settings` are served only with a valid session. Otherwise you are sent to the login page. `index.html`, `init.html`, `password_reset.html` and `/tour/` are public.
+
+The session cookie is `HttpOnly` and `SameSite=Lax`, and `Secure` outside development. `Lax` keeps you signed in when you follow a link to the console. Every change through the API still needs the `Authorization` header.
+
+### 3. Sign-in comes before reading the request
+
+For `/api/admin/*`, the node checks your token before it reads the request body. So a stranger gets `401` and learns nothing from error messages. Only login, password reset and first setup work without a token. `/api/client/dx` needs `X-API-Key` and `X-API-Secret` first.
+
+### 4. The peer header opens only peer functions
+
+Nodes call each other with the header `X-DX-P2P-HANDSHAKE`. It is not a secret. It only selects a short list of functions.
+
+| Route | Functions a peer may call |
 |---|---|
 | `/api/admin/contracts` | `receive_contract_invitation`, `confirm_invitation`, `decline_invitation`, `notify_participant_suspended`, `notify_contract_suspended`, `receive_contract_update` |
 | `/api/admin/transfers` | `receive_transfer_stream`, `receive_sync_request` |
 
-Every other function, on any route, needs an admin token even when the header is present. The check covers both the `X-DX-FUNCTION` header and the body `_func`, because different handlers honour different ones. If you add a new peer-to-peer function, add it to `P2P_ALLOWED_FUNCS` in `InterceptingFilter`.
+Everything else needs an administrator. Both `X-DX-FUNCTION` and the body's `_func` are checked. If you add a peer function, add it to `P2P_ALLOWED_FUNCS` in `InterceptingFilter`.
 
-The header is a fixed protocol marker, not a secret: it only routes a request to this allow-list. What authenticates the peer is the signature described next.
+### 5. Every peer call is signed
 
-### 5. Peer requests are signed
+This is what proves who is calling. Each call carries `X-DX-NODE-ID`, `X-DX-TARGET-NODE-ID`, `X-DX-TIMESTAMP`, `X-DX-REQUEST-ID` and `X-DX-SIGNATURE`. The signature covers these and the SHA-256 of the body.
 
-Every node-to-node request carries `X-DX-NODE-ID`, `X-DX-TARGET-NODE-ID`, `X-DX-TIMESTAMP`, `X-DX-REQUEST-ID` and `X-DX-SIGNATURE`: a signature, made with the sender's identity key, over `DX-P2P-SIG-V1`, the sender id, target id, function, timestamp, request id and the SHA-256 of the body. The receiver verifies it against the public key registered for that partner and refuses with `401` when:
+The receiver answers `401` when:
 
-- the request is unsigned (there is no exception: no unsigned bootstrap and no optional mode);
-- the signer is not a partner, or is `Inactive`. Partners come from the signed registry only, so a node the registry does not list, or lists as suspended, is refused;
-- the signature does not verify, or the timestamp is more than 5 minutes off;
-- the request id was already used (a captured request cannot be replayed);
-- the target is another node;
-- `sender_node_id` in the body names a node other than the signer.
+- the call is unsigned;
+- the signer is not a partner, or is `Inactive`;
+- the signature is wrong;
+- the time is more than 5 minutes off;
+- the request id was used before;
+- the call was meant for another node;
+- the body names a different sender.
 
-This is message-level authentication, so it holds whatever sits in front of the node (a load balancer, a TLS-terminating proxy). The Jetty connector itself does not require client certificates.
+Because the message itself is signed, this works behind a load balancer or TLS terminator. The node does not yet require client certificates.
 
-### 6. The receiver enforces its own contract
+### 6. The receiver checks again
 
-A receiving node does not trust that a sender governed the data. Async transfers and sync requests are validated against the receiver's copy of the contract (schema, and that every anonymised field is in its masked/hashed/tokenised form) before anything is stored or forwarded, and refused with `400` otherwise. Data is not transformed a second time. Duplicate deliveries of a transfer already held are acknowledged, not re-stored.
+A receiving node does not trust the sender to have masked the data. It checks the message against its own copy of the contract, and refuses with `400` if a field is wrong or unmasked. It does not mask a second time. A repeat of a transfer it already has is acknowledged, not stored again.
 
-### 7. No directory listings
+### 7. No file listings
 
-The default servlet is configured with `dirAllowed=false`, so a directory without a welcome file returns an error instead of a file listing.
+A folder without a welcome page returns an error, not a list of files.
 
-### 8. File names are confined to the storage directory
+### 8. File names stay in the storage folder
 
-`file_name` comes from client applications and, on the receiving side, from partner nodes, and is used to build a path under the node's storage directory. It must be a single plain name: path separators (`/`, `\`), `..`, `:`, NUL and control characters are rejected with `400`, and the resolved path is checked to stay inside the storage directory before anything is read or written. The check (`SafeFilePath`) runs on the Client API, the console upload path, the receiver's inbound stream handler (before any sequence number or registry row is touched) and on every read of a stored file. Each transfer is stored in its own folder named by its `transfer_id`; an inbound `transfer_id` the node already holds for another sender or contract is refused with `409`.
-
-### 9. Test coverage
-
-[`examples/scripts/06-negative-tests.sh`](../../examples/scripts/06-negative-tests.sh) exercises these controls, and the signature, replay, authorisation, enforcement and contract-lifecycle checks, against two running nodes. The scenario list is in the [scripts README](../../examples/scripts/README.md#negative-test-scenarios-06-negative-testssh).
+A `file_name` can come from an application or a partner. It must be a plain name. `/`, `\`, `..`, `:` and control characters get `400`. Every read and write is checked to stay inside the storage folder. Each transfer has its own folder, named by its `transfer_id`. A `transfer_id` already used by another sender or contract gets `409`.
 
 ## Reporting a vulnerability
 
-See [SECURITY.md](../../SECURITY.md).
+See [SECURITY.md](../../SECURITY.md). The trust model is in the [Architecture](../design/architecture.md#3-trust-and-security-model).

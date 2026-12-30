@@ -1,32 +1,105 @@
 # Asynchronous Integration Guide
 
-How an application sends data over the async (batch) lane: set up a contract, submit a package, track it, and what to do when it fails. For how the lane works internally see [Architecture §6](../design/architecture.md#6-asynchronous-lane). For a hands-on walk-through on two local nodes see the [Local Testing Guide](local-testing-guide.md) §10, or run [`examples/scripts`](../../examples/scripts/README.md).
+**For:** developers who send data from their application through a DX Node.
 
-**Use async for** loan application files, repayment schedules, reconciliations and any bulk or PII-heavy data. **Contract `interaction_type`:** `async` (the default).
+**You will learn:** how to send a package, check that it arrived, collect it on the other side, and what to do when it fails.
 
-## 1. Prerequisites
+**Start with** the [quick start](#quick-start-send-your-first-package). It takes about five minutes once the example stack is up. The sections after it are the full reference.
 
-1. Both nodes are listed in the signed registry with roles that may call each other (see the [Registry and Profile Guide](registry-and-profile-guide.md)): partners show `Active` on both. A CM node cannot hold a data contract.
-2. The **receiving** node has created a contract with `interaction_type: async`, invited your node, and your node has accepted. The contract is `Active` on both.
-3. On **your** node an application exists, is bound to that contract, and has an API key and secret.
+## What "async" means
 
-## 2. Contract fields that matter
+You hand a file to your own node. Your node replies at once with a **transfer id**. It then checks, masks, signs and delivers the file in the background. You can ask for the status later.
 
-Created on the receiving node:
+Use async for loan files, repayment schedules, reconciliations and other large or personal data. If something is waiting for the answer right now, use the [sync lane](synchronous-integration-guide.md).
+
+The Client API is the same with either protocol pack. The message shape, roles and `ERR_*` codes in this guide are the **DPDP** pack's. On a [demo](../../examples/demo/README.md) node, the file is your record itself, with no `dpdp_ref` or `payload`.
+
+## Quick start: send your first package
+
+You need the two local example nodes. Node A sends. Node B receives.
+
+**Step 1: set up the nodes and a contract.** Follow [Example scripts](../../examples/scripts/README.md#start-node-a-and-node-b) to build the image and start the nodes. Then run the first four scripts:
+
+```bash
+cd examples/scripts
+./01-node-setup.sh && ./02-identity-and-registry.sh && ./03-define-contract.sh && ./04-async-transfer.sh
+```
+
+The scripts create the contract and the API keys, and keep them in `.state/`.
+
+*Checkpoint:* the last script says the transfer was delivered.
+
+**Step 2: send a package of your own.** A file travels as Base64 text.
+
+```bash
+CONTRACT=$(cat .state/async_contract_id)
+A_KEY=$(cat .state/async_api_key); A_SECRET=$(cat .state/async_api_secret)
+
+curl -s -X POST http://localhost:8082/api/client/dx \
+  -H "Content-Type: application/json" -H "X-API-Key: $A_KEY" -H "X-API-Secret: $A_SECRET" \
+  -d "{\"_func\":\"initiate_transfer\",\"contract_id\":\"$CONTRACT\",\"file_name\":\"first.json\",
+       \"file_data\":\"$(base64 < payloads/async-sample.json | tr -d '\n')\"}"
+```
+
+*Checkpoint:* the reply has `"success":true` and a `transfer_id`.
+
+**Step 3: check the status.** Put your transfer id in the first line.
+
+```bash
+TID=<transfer_id>
+curl -s -X POST http://localhost:8082/api/client/dx \
+  -H "Content-Type: application/json" -H "X-API-Key: $A_KEY" -H "X-API-Secret: $A_SECRET" \
+  -d "{\"_func\":\"get_transfer_status\",\"transfer_id\":\"$TID\"}"
+```
+
+*Checkpoint:* the status is `Delivered`. If it says `Pending` or `Processing`, wait a few seconds and ask again.
+
+**Step 4: collect it on the receiving side.** Node B's application asks what has arrived.
+
+```bash
+B_KEY=$(cat .state/recv_api_key); B_SECRET=$(cat .state/recv_api_secret)
+curl -s -X POST http://localhost:8083/api/client/dx \
+  -H "Content-Type: application/json" -H "X-API-Key: $B_KEY" -H "X-API-Secret: $B_SECRET" \
+  -d '{"_func":"collect"}'
+```
+
+*Checkpoint:* you see your transfer in `arrivals`, with `"file_name":"first.json"`.
+
+That is the whole cycle: send, track, collect.
+
+## 1. Before you start
+
+Three things must be in place.
+
+1. **Both nodes are in the signed registry**, with roles that may call each other. Each shows the other as `Active`. See the [Registry and Profile Guide](registry-and-profile-guide.md). A demo node may call any active partner. A DPDP consent manager cannot hold a data contract.
+2. **The receiving node has a contract** with `interaction_type: async`. It has invited your node, and your node has accepted. The contract is `Active` on both.
+3. **Your node has an application** bound to that contract, with an API key and secret.
+
+## 2. The contract
+
+The receiver writes the contract, because the receiver knows what it can accept.
 
 | Field | Meaning |
 |---|---|
-| `schema_definition` | JSON Schema (draft-07) for `json`; a `fields` list of column names for `csv`. A JSON data contract carries **data-leg messages** (section 2a), so the schema describes `dpdp_ref` and `payload` |
+| `schema_definition` | For `json`, a JSON Schema (draft-07). For `csv`, a `fields` list of column names |
 | `metadata.format` | `json` (default) or `csv` |
-| `metadata.governance_rules.pii_anonymization` | Map of field/column name → `MASK`, `HASH`, `TOKENIZE` or `NONE`. A JSON field is matched by name at any depth, inside objects and lists |
-| `retention_policy_days` | Days a finished payload is kept before the purge deletes it. Omit to keep indefinitely; `0` purges at the next maintenance run |
-| `metadata.retry` | Optional. How the **sending** node retries a package the receiver cannot take: `{ "attempts": 5, "schedule_seconds": [30, 120, 480, 1920] }`. See section 5a |
+| `metadata.governance_rules.pii_anonymization` | Field name → `MASK`, `HASH`, `TOKENIZE` or `NONE` |
+| `retention_policy_days` | Days to keep a finished payload. Omit to keep it. `0` removes it at the next clean-up |
+| `metadata.retry` | Optional. How the sending node retries. See section 5a |
 
-The receiver can change a contract's name and retention later with **Edit**. Schema and anonymisation rules can only be edited while the contract is a Draft nobody has been invited to.
+The three rules that hide personal data:
 
-### 2a. The message: `dpdp_ref` and `payload`
+- `MASK` keeps the last four characters: `****1234`.
+- `HASH` replaces the value with its SHA-256, in hex.
+- `TOKENIZE` replaces it with a token. The same value gives the same token.
 
-For a JSON data contract the file you submit is a data-leg message:
+A rule applies to every field of that name, at any depth, inside objects and lists. A CSV file's header row must match the schema's field list exactly.
+
+The receiver can change the name and retention later with **Edit**. The schema and masking rules can change only while the contract is a Draft and nobody has been invited.
+
+### 2a. The DPDP message: `dpdp_ref` and `payload`
+
+On a DPDP node, a JSON file has two parts. `dpdp_ref` says why you may send the data. `payload` is the data.
 
 ```json
 { "dpdp_ref": { "basis": { "type": "CONSENT", "artefact_id": "pca_..." },
@@ -35,11 +108,16 @@ For a JSON data contract the file you submit is a data-leg message:
   "payload": { "applicant_id": "A-1001", "mobile": "9876543210" } }
 ```
 
-`subject_ref` is the opaque subject token (scheme `CM_TOKEN` or `FID_ID`, id `sub_` plus 12 to 64 hex digits), never the person's handle. Both nodes refuse a message with a handle (`ERR_INVALID_REQUEST`), without a `dpdp_ref` (`ERR_BASIS_MISSING`), or with extra top-level fields. **Governance applies to `payload`**: the PII rules name fields inside it, and `dpdp_ref` is passed unchanged. CSV data contracts are not checked for this shape (a known limitation).
+So the contract's schema describes both `dpdp_ref` and `payload`. The masking rules name fields inside `payload`. `dpdp_ref` is passed on unchanged.
 
-`MASK` keeps the last four characters (`****1234`), `HASH` is SHA-256 hex, `TOKENIZE` is a deterministic token. CSV contracts require the header row to match the schema's field list exactly.
+Never send the person's handle. `subject_ref.id` is an opaque token: `sub_` plus 12 to 64 hex digits, with scheme `CM_TOKEN` or `FID_ID`. Both nodes refuse:
 
-## 3. Submit a package
+- a handle, or extra top-level fields (`ERR_INVALID_REQUEST`);
+- a message with no `dpdp_ref` (`ERR_BASIS_MISSING`).
+
+CSV files are not checked for this shape. This is a known limitation.
+
+## 3. Send a package
 
 ```bash
 curl -s -X POST http://<node>/api/client/dx \
@@ -58,32 +136,33 @@ curl -s -X POST http://<node>/api/client/dx \
 { "success": true, "transfer_id": "…", "message": "Single-package payload accepted for processing." }
 ```
 
-| Rule | Detail |
+| Input | Rule |
 |---|---|
-| `file_name` | A plain file name. Path separators, `..`, `:` and control characters are refused with `400` |
-| `trace_id` | Optional. A token of up to 64 letters, digits and `. _ : -`. The receiving node records the same id on its transfer and arrival, so one piece of work can be followed across nodes; omitted, the node makes one and returns it |
-| `file_data` | Raw Base64 or a `data:...;base64,` URI. For `json` contracts the content must parse as JSON or the call is refused with `400` before anything is staged |
-| Receiver | Taken from the contract, never from the request |
-| Contract | Must be `Active`, `async`, and bound to the application; otherwise `403` |
+| `contract_id` | An `Active`, `async` contract bound to your application. Otherwise `403` |
+| `file_name` | A plain file name. Path separators, `..`, `:` and control characters get `400` |
+| `file_data` | Base64, or a `data:...;base64,` URI. For `json` contracts, content that is not JSON gets `400` |
+| `trace_id` | Optional. Up to 64 letters, digits and `. _ : -`. Both nodes record it, so you can follow one piece of work. If you leave it out, the node makes one and returns it |
 
-The call returns as soon as the package is staged. Governance, sequencing and delivery happen in the background.
+You do not name the receiver. The contract does.
+
+The call returns as soon as the file is stored on your node. Checking, masking and delivery happen afterwards.
 
 ## 4. Client API functions
 
-| `_func` | Purpose |
+| `_func` | What it does |
 |---|---|
-| `list_contracts` | Contracts this application may use |
-| `get_contract_inspector` | Schema, governance rules and participants for one contract |
-| `initiate_transfer` | Submit a package (above) |
-| `get_transfer_status` | Status and failure reason for a `transfer_id` |
-| `resend_transfer` | Send one of your **Failed** transfers again (section 5a) |
-| `view_forensic_payload` | The governed payload as sent or received; the access is audit-logged |
-| `collect` | The application's waiting **arrivals** (receiving side), oldest first; see section 7 |
-| `acknowledge` | Mark arrivals handled, by `arrival_seq` |
+| `list_contracts` | Lists the contracts your application may use |
+| `get_contract_inspector` | Shows one contract's schema, masking rules and participants |
+| `initiate_transfer` | Sends a package |
+| `get_transfer_status` | Shows the status of a `transfer_id`, and why it failed |
+| `resend_transfer` | Sends one of your **Failed** transfers again |
+| `view_forensic_payload` | Shows the data as sent or received, after masking. Each look is audited |
+| `collect` | Lists your waiting **arrivals** (receiving side), oldest first |
+| `acknowledge` | Marks arrivals as handled |
 
-Administrators can do the same in the console under **Transfer Logs → Async**, with All / Pending / Completed / Failed filters and counts (Pending includes in-flight and retrying transfers; Completed includes `Delivered` on the sender and `Received` on the receiver), where each transfer shows direction, counterparty, status and failure reason and its governed payload can be inspected.
+Administrators can do the same in the console, under **Transfer Logs → Async**. It has All, Pending, Completed and Failed filters. Pending includes transfers being sent or retried. Completed means `Delivered` on the sender and `Received` on the receiver.
 
-## 5. Track it
+## 5. Check the status
 
 ```bash
 curl -s -X POST http://<node>/api/client/dx -H "Content-Type: application/json" \
@@ -93,41 +172,47 @@ curl -s -X POST http://<node>/api/client/dx -H "Content-Type: application/json" 
 
 | Status | Meaning | What to do |
 |---|---|---|
-| `Pending` | Staged, waiting for a worker, or waiting for the next retry (`error` says which attempt) | Wait |
-| `Processing` | Being governed and sent | Wait |
-| `Delivered` | Receiver acknowledged | Done |
-| `Failed` | See `error`. A final failure is also recorded as a `TRANSFER_FAILED` audit event with the number of attempts | Fix the cause, then **resend** it (section 5a), or submit a new transfer |
+| `Pending` | Waiting to be sent, or waiting for the next try. `error` says which try | Wait |
+| `Processing` | Being checked and sent | Wait |
+| `Delivered` | The receiver has it | Nothing |
+| `Failed` | See `error` | Fix the cause, then resend (section 5a) or send a new transfer |
 
-### Failure reasons
+### Why a transfer fails
+
+Some failures can fix themselves, such as a receiver that is down. The node retries those. A refusal will not change, so the node does not retry it.
 
 | `error` starts with | Cause | Retried? |
 |---|---|---|
-| `Governance Error: Contract Violation ...` | Payload broke the schema | No: fix the data |
-| `Peer unreachable ...` / `Peer returned HTTP 5xx` | Receiver down or failing | Yes, as the contract's retry setting says (default: five tries, waiting 30 s, 2 min, 8 min, 32 min, then `Failed`) |
-| `Peer Rejected Protocol: HTTP 400 ...` | Receiver refused the payload: schema violation, or a PII field not anonymised | No |
-| `Peer Rejected Protocol: HTTP 401 / 403 ...` | Signature, participant, contract state, or replay rejection | No |
-| `Staged payload missing` | Staged file was removed (for example by retention) | No |
+| `Governance Error: Contract Violation ...` | Your data broke the schema | No. Fix the data |
+| `Peer unreachable ...` or `Peer returned HTTP 5xx` | The receiver is down or failing | Yes |
+| `Peer Rejected Protocol: HTTP 400 ...` | The receiver refused the data: wrong shape, or personal data not masked | No |
+| `Peer Rejected Protocol: HTTP 401 / 403 ...` | Bad signature, not a participant, contract not active, or a replay | No |
+| `Staged payload missing` | The stored file was removed, for example by retention | No |
 
-A retry never re-applies governance and never creates a duplicate on the receiver.
+A retry never masks the data twice, and never creates a second copy on the receiver.
 
 ### 5a. Retry and resend
 
-**Retry setting.** A contract may carry `metadata.retry` (set when the contract is created; it reaches the sender in the invitation, and a profile contract takes it from the profile):
+**By default** a transfer is tried five times over about 43 minutes. It waits 30 seconds, then 2, 8 and 32 minutes.
+
+**For longer outages**, set `metadata.retry` when the contract is created. For example: `{"attempts": 12, "schedule_seconds": [300, 3600]}`.
 
 | Field | Meaning |
 |---|---|
-| `attempts` | Total tries, the first included. 1 to 50. Default 5 |
-| `schedule_seconds` | Seconds to wait after try 1, try 2 and so on, each 1 to 604800 (seven days). A list shorter than needed repeats its last value, so `[60, 3600]` with 12 attempts keeps trying hourly. Default 30, 120, 480, 1920 |
+| `attempts` | Total tries, counting the first. 1 to 50. Default 5 |
+| `schedule_seconds` | Wait after try 1, try 2 and so on. Each is 1 to 604800 (seven days). The last value repeats. Default 30, 120, 480, 1920 |
 
-With no setting a transfer is tried five times over about 43 minutes, exactly as in 0.3. The setting is for outages that last hours: for example `{"attempts": 12, "schedule_seconds": [300, 3600]}`. Retries are collected by a poller that runs every 30 seconds, so a wait shorter than that is, in practice, up to the next poll. The setting cannot be edited after the contract is created.
+The setting reaches the sender with the invitation. A profile contract takes it from the profile. You cannot change it later. The node looks for due retries every 30 seconds, so a shorter wait in practice lasts until the next look.
 
-**A final failure is never silent.** When the tries are used up, or the receiver refuses the package for good, the transfer is marked `Failed` with the reason, its `attempts` count is stored on the row, and a `TRANSFER_FAILED` event with `severity` `ERROR` and `{transfer_id, contract_id, receiver_node_id, attempts, reason, final}` is written to the audit trail (**Audit Trail**, filter *Transfer failed*).
+**A final failure is never silent.** The transfer is marked `Failed` with the reason and the number of attempts. A `TRANSFER_FAILED` event is written to the audit trail. In the console, see **Audit Trail**, filter *Transfer failed*. The event records `transfer_id`, `contract_id`, `receiver_node_id`, `attempts`, `reason` and `final`, with severity `ERROR`.
 
-**Resend.** `resend_transfer` (Client API, with `transfer_id`) or the **Resend** button on a failed outgoing transfer puts it back to `Pending` with a fresh set of tries, under the **same transfer id**, so a receiver that already stored it acknowledges the repeat and does not store it twice. It is refused with `409` unless the transfer is `Failed`, was sent by this node, and its staged payload is still on this node (not purged); an application can resend only transfers on contracts it is authorised for (otherwise `400`). A resend is audited as `TRANSFER_RESENT`.
+**Resend** a failed transfer with `resend_transfer` or the **Resend** button. It goes back to `Pending` with a fresh set of tries, under the **same transfer id**. A receiver that already has it will not store it twice. A resend is audited as `TRANSFER_RESENT`.
 
-## 6. Receiving: collect and acknowledge
+A resend gets `409` unless the transfer is `Failed`, was sent by this node, and its file is still here. An application can resend only transfers on its own contracts (otherwise `400`).
 
-On the **receiving** node, each application bound to the contract gets an **arrival** for every package that is stored. The application collects them through its own node and acknowledges the ones it has handled.
+## 6. Receive: collect and acknowledge
+
+Your node does not push data into your application. It holds an **arrival** for each package, and your application asks for them. So nothing is lost if your application is down.
 
 ```bash
 curl -s -X POST http://<receiver>/api/client/dx -H "Content-Type: application/json" \
@@ -142,7 +227,7 @@ curl -s -X POST http://<receiver>/api/client/dx -H "Content-Type: application/js
   "count": 1, "next_cursor": 41 }
 ```
 
-Fetch the content with `view_forensic_payload` and the `transfer_id`, then acknowledge:
+Fetch the content with `view_forensic_payload` and the `transfer_id`. When you have handled it, say so:
 
 ```bash
 -d '{"_func":"acknowledge","arrival_seqs":[41]}'     # → {"acknowledged":1}
@@ -150,18 +235,30 @@ Fetch the content with `view_forensic_payload` and the `transfer_id`, then ackno
 
 | Rule | Detail |
 |---|---|
-| Redelivery | An arrival is returned by every `collect` until it is acknowledged, so a crash between the two loses nothing. Make handling idempotent by `transfer_id` |
-| `cursor` | Pages only (pass the returned `next_cursor`); it never removes an arrival |
-| `acknowledge` | By `arrival_seq` only; there is no "up to". A repeat, or an id that belongs to another application, changes nothing |
+| Until you acknowledge | Every `collect` returns the arrival again. So a crash loses nothing. Handle each `transfer_id` only once |
+| `cursor` | For paging only. Pass the last `next_cursor`. It never removes an arrival |
+| `acknowledge` | Lists `arrival_seq` values. There is no "up to". A repeat, or another application's id, changes nothing |
 | Duplicates | The same transfer arriving twice is one arrival |
-| Who gets one | Each active application bound to the contract **at the moment the transfer is stored**. An application bound later gets no earlier arrivals, so create the receiving application before the first transfer |
+| Who gets one | Each active application bound to the contract **when the transfer is stored**. So create the receiving application before the first transfer |
 
-**Webhook (optional).** On the **API Keys** screen, **Webhook** sets a URL for an application. The node then POSTs a short notice per arrival (`event`, `arrival_seq`, `transfer_id`, `contract_id`, `sender_node_id`, `file_name`, `file_size_bytes`, `received_at`) with `X-DX-Signature: sha256=<HMAC-SHA256 of the body, keyed with the webhook secret>` and `X-DX-Delivery`. The secret is shown once when the URL is set. Answer with any 2xx. The node retries after 30 s, 2 min, 8 min, 32 min, then hourly, and marks the webhook `Failed` after 8 attempts. It is delivered **at least once**, so tolerate repeats. A webhook is only a nudge: the arrival is held for `collect` whatever happens to it, and the Transfers screen's **Arrivals** tab shows what is waiting and the webhook state.
+### Webhook (optional)
 
-## 7. Operating notes
+A webhook tells your application that something has arrived, so it need not keep asking. It is only a nudge. The arrival still waits for `collect`, whatever happens to the webhook.
 
-- **Order.** Transfers on one contract to one receiver are sent one at a time, in order.
-- **Clocks.** Keep node clocks synchronised (NTP): messages more than 5 minutes off are refused.
-- **Size.** The whole package is held in memory and sent as one Base64 JSON message. Split very large datasets into several packages.
-- **Storage.** Staged and received files live in the node's active storage path (`TSI_EXPORT_PATH`), which should be a persistent volume. From 0.5.0 each transfer has its own folder, `<storage path>/<transfer_id>/<file_name>`, so files with the same name do not overwrite each other. Files stored by earlier releases stay where they are and are still read.
-- **Retention.** Finished payloads older than the contract's `retention_policy_days` are deleted by the hourly maintenance job and the transfer is marked `Purged`; the metadata row stays. A purged payload can no longer be inspected.
+On the **API Keys** screen, **Webhook** sets a URL for an application. The secret is shown once. For each arrival the node sends a POST with:
+
+- the fields `event`, `arrival_seq`, `transfer_id`, `contract_id`, `sender_node_id`, `file_name`, `file_size_bytes` and `received_at`;
+- `X-DX-Signature: sha256=<HMAC-SHA256 of the body, keyed with the secret>`;
+- `X-DX-Delivery`.
+
+Answer with any 2xx. Otherwise the node retries after 30 s, 2 min, 8 min, 32 min, then hourly. After 8 attempts it marks the webhook `Failed`. A webhook may arrive more than once. The **Arrivals** tab on the Transfers screen shows what is waiting.
+
+## 7. Good to know
+
+- **Order.** Transfers on one contract to one receiver go one at a time, in order.
+- **Clocks.** Keep node clocks in step (NTP). A message more than 5 minutes off is refused.
+- **Size.** The whole package is held in memory and sent as one Base64 JSON message. Split very large data into several packages.
+- **Storage.** Files are kept in `TSI_EXPORT_PATH`, which should be a persistent volume. Each transfer has its own folder, `<storage path>/<transfer_id>/<file_name>`. Files stored by releases before 0.5.0 stay where they are and are still read.
+- **Retention.** An hourly job deletes finished payloads older than `retention_policy_days` and marks the transfer `Purged`. The record of the transfer stays. The content can no longer be viewed.
+
+How the lane works inside is in [Architecture §6](../design/architecture.md#6-asynchronous-lane). For a walk-through by hand, see the [Local Testing Guide](local-testing-guide.md) §10.

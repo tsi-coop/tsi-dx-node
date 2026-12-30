@@ -1,12 +1,25 @@
 # Message Formats Guide
 
-The two message shapes a v0.4 node accepts, how they are checked, and which error you get. The design is in [Architecture §15](../design/architecture.md#15-profile-messages-and-artefacts).
+**For:** developers who build the messages a DPDP node carries.
 
-The node checks **shape and sender**. It never decides whether a consent is valid or whether data may be processed; that stays with the receiving application.
+**You will learn:** the two message shapes, what the node checks, and what each error means.
+
+## The idea
+
+The node checks the **shape** of a message and **who sent it**. It does not decide whether a consent is valid, or whether the data may be used. Your application decides that.
+
+There are two shapes:
+
+| You are sending | Shape |
+|---|---|
+| Your own data, over a data contract | [Data-leg message](#1-data-leg-message-data-contracts) |
+| A consent or erasure service call, or a signed artefact | [Envelope](#2-envelope-profile-contracts-and-dpdp-artefacts) |
+
+A [demo](../../examples/demo/README.md) node uses neither. A message is your record itself, checked against the contract's schema. Its error codes are `ERR_UNKNOWN_PEER`, `ERR_PEER_SUSPENDED`, `ERR_REGISTRY_EXPIRED`, `ERR_REGISTRY_UNAVAILABLE`, `ERR_INVALID_SIGNATURE`, `ERR_EXPIRED`, `ERR_REPLAY_DETECTED`, `ERR_INVALID_REQUEST`, `ERR_INVALID_RESPONSE` and `ERR_NOT_PERMITTED`. The rest of this guide is about DPDP.
 
 ## 1. Data-leg message (data contracts)
 
-What a fiduciary sends a processor over a data contract (JSON contracts):
+This is what a fiduciary sends a processor, on a JSON data contract.
 
 ```json
 {
@@ -19,22 +32,26 @@ What a fiduciary sends a processor over a data contract (JSON contracts):
 }
 ```
 
+`dpdp_ref` says why you may send the data. `payload` is the data.
+
 | Field | Rule |
 |---|---|
-| `dpdp_ref.basis` | `type` `CONSENT` and a non-empty `artefact_id` |
-| `dpdp_ref.subject_ref.scheme` | `CM_TOKEN` or `FID_ID` (case-sensitive) |
-| `dpdp_ref.subject_ref.id` | The opaque subject token: `^sub_[0-9a-f]{12,64}$`. **Never the person's handle** (`<alias>@<cm_domain>`) |
-| `dpdp_ref.purpose_code` | Non-empty |
-| `payload` | An object: your business fields. The contract's schema and PII rules apply to it |
+| `dpdp_ref.basis` | `type` is `CONSENT`, with a non-empty `artefact_id` |
+| `dpdp_ref.subject_ref.scheme` | `CM_TOKEN` or `FID_ID`. Capitals matter |
+| `dpdp_ref.subject_ref.id` | An opaque token: `^sub_[0-9a-f]{12,64}$` |
+| `dpdp_ref.purpose_code` | Not empty |
+| `payload` | An object with your business fields. The contract's schema and masking rules apply to it |
 | Anything else at the top level | Refused |
 
-The check is positive (the id must match the token pattern), so a handle fails it without the node recognising handles by shape. The same check runs when sending and when receiving, on both lanes, before the contract's own schema.
+**Never send the person's handle** (`<alias>@<cm_domain>`). The id must match the token pattern, so a handle fails. The node does not need to recognise handles to refuse them.
 
-**Known limitation.** CSV data contracts are **not checked**: the node neither refuses them nor looks for `dpdp_ref`, so the basis and subject rules are not enforced on CSV. The specification does not yet say how CSV carries the basis.
+The same check runs when sending and when receiving, on both lanes, before the contract's own schema.
+
+**Known limitation.** CSV data contracts are **not checked**. The node does not look for `dpdp_ref` in a CSV file. The specification does not yet say how CSV carries the basis.
 
 ## 2. Envelope (profile contracts and `DPDP-ARTEFACTS`)
 
-Every message on a profile contract, in both lanes and in **replies**:
+Every message on a profile contract uses an envelope. That includes **replies**, on both lanes.
 
 ```json
 {
@@ -52,39 +69,49 @@ Every message on a profile contract, in both lanes and in **replies**:
 | Field | Rule |
 |---|---|
 | `dpdp` | A `1.x` version |
-| `service` | The service id. It is in the signed body, so changing it after signing breaks the signature |
-| `message_id`, `correlation_id` | UUIDs. A reply carries the request's `correlation_id`, and a reply with a different one is refused |
-| `sent_at` | ISO-8601 instant |
+| `service` | The service id. It is inside the signed body, so it cannot be changed after signing |
+| `message_id`, `correlation_id` | UUIDs. A reply carries the request's `correlation_id`. A different one is refused |
+| `sent_at` | ISO-8601 time |
 | `artefacts` | Compact JWS strings only. Artefacts never go inside `body` |
 | `body` | An object, checked against the service's schema |
-| `pack` | Optional, `name/version`. A pack the node does not support is `ERR_EXTENSION_UNSUPPORTED`; a supported pack may add fields. Without a pack any unknown field is refused. The node supports no pack yet |
+| `pack` | Optional, `name/version`. The node supports no extension pack yet, so it answers `ERR_EXTENSION_UNSUPPORTED`. Without `pack`, any unknown field is refused |
 
-`DPDP-ARTEFACTS`, the contract every node owns for exchanging signed artefacts, takes this envelope with an **empty, closed `body`**, so a consent manager can use it without carrying data. A signed artefact in `artefacts[]` is a string and passes unchanged through both nodes; the JSON around it is re-written, so never sign or hash the message's JSON text.
+### Sending signed artefacts
+
+Every node has a contract called `DPDP-ARTEFACTS`. It takes this envelope with an **empty, closed `body`**. So a consent manager can use it without carrying data.
+
+A signed artefact is a string in `artefacts[]`. It passes through both nodes unchanged. The JSON around it is written again, so never sign or hash the message's JSON text.
 
 ## 3. Errors
 
-| Code | When |
+| Code | What it means |
 |---|---|
-| `ERR_INVALID_REQUEST` | A message that breaks its shape: a handle or malformed token, an unknown scheme, an unknown field, a bad envelope field |
-| `ERR_BASIS_MISSING` | A data-leg message with no `dpdp_ref`, or no consent basis in it |
-| `ERR_EXTENSION_UNSUPPORTED` | An envelope names a pack this node does not support |
-| `ERR_INVALID_RESPONSE` | A reply outside the contract's response schema, or not a valid envelope on a profile contract. Node-local; maps to `ERR_INVALID_REQUEST`. The client API returns `502` |
-| `ERR_ROLE_NOT_PERMITTED` | The role policy does not allow the call, or a CM data contract, or a CM schema that is not closed |
+| `ERR_INVALID_REQUEST` | The shape is wrong: a handle or bad token, unknown scheme, unknown field or bad envelope field |
+| `ERR_BASIS_MISSING` | No `dpdp_ref`, or no consent basis in it |
+| `ERR_EXTENSION_UNSUPPORTED` | The envelope names a pack this node does not support |
+| `ERR_INVALID_RESPONSE` | The reply does not match the contract's response schema, or is not a valid envelope. Your application gets `502` |
+| `ERR_ROLE_NOT_PERMITTED` | The role rules do not allow the call. Also a CM data contract, or a CM schema that is not closed |
 | `ERR_PII_IN_PAYLOAD` | At a CM, a field the contract's schema does not name |
-| `ERR_CM_NOT_REGISTERED` | The peer is absent, suspended or revoked in the registry, or the registry snapshot is missing or expired (fails closed) |
-| `ERR_SHARE_NOT_CONSENTED` | A fiduciary calling another fiduciary without a live share artefact |
+| `ERR_CM_NOT_REGISTERED` | The peer is missing, suspended or revoked in the registry, or there is no valid registry |
+| `ERR_SHARE_NOT_CONSENTED` | A fiduciary called another fiduciary without a live share artefact |
 
 A CEF v1 document from 0.3 is refused on every contract.
 
-### Mapping to the standard set
+### What goes on the wire
 
-The standard set is closed. `ERR_ROLE_NOT_PERMITTED` is in it (ROL-011), alongside `ERR_CM_NOT_REGISTERED`, `ERR_INVALID_JWS_SIGNATURE`, `ERR_NOTICE_HASH_MISMATCH`, `ERR_ARTEFACT_EXPIRED`, `ERR_REPLAY_DETECTED`, `ERR_INVALID_HANDLE_FORMAT`, `ERR_EVENT_CHAIN_BROKEN`, `ERR_PROCESSOR_UNREACHABLE`, `ERR_PII_IN_PAYLOAD`, `ERR_BASIS_MISSING`, `ERR_EXTENSION_UNSUPPORTED`, `ERR_INVALID_REQUEST`. The node reports finer codes locally and sends the standard code on the wire (`protocol.ErrorCodes`):
+The specification has a fixed set of codes. The node may report a finer code to you, and send the standard one to the partner.
 
-| Node code | Standard code |
+| Node code | Sent as |
 |---|---|
 | `ERR_UNKNOWN_CM`, `ERR_CM_SUSPENDED` | `ERR_CM_NOT_REGISTERED` |
-| `ERR_REGISTRY_EXPIRED`, `ERR_REGISTRY_UNAVAILABLE` (fail closed, no valid snapshot) | `ERR_CM_NOT_REGISTERED` |
+| `ERR_REGISTRY_EXPIRED`, `ERR_REGISTRY_UNAVAILABLE` | `ERR_CM_NOT_REGISTERED` |
 | `ERR_PROCESSOR_UNCONFIRMED` | `ERR_PROCESSOR_UNREACHABLE` |
 | `ERR_SHARE_NOT_CONSENTED` (SHR-002), `ERR_WITHDRAWAL_NOT_AUTHORISED`, `ERR_INVALID_RESPONSE` | `ERR_INVALID_REQUEST` |
 
-`ERR_INVALID_HANDLE_FORMAT` is for handle resolution only and is never used for a handle on the data leg (that is `ERR_INVALID_REQUEST`). The REST status for each code is not part of this table; the node today returns `400` for shape errors, `403` for role and registry refusals, and `502` for a bad reply.
+The standard set is: `ERR_ROLE_NOT_PERMITTED` (ROL-011), `ERR_CM_NOT_REGISTERED`, `ERR_INVALID_JWS_SIGNATURE`, `ERR_NOTICE_HASH_MISMATCH`, `ERR_ARTEFACT_EXPIRED`, `ERR_REPLAY_DETECTED`, `ERR_INVALID_HANDLE_FORMAT`, `ERR_EVENT_CHAIN_BROKEN`, `ERR_PROCESSOR_UNREACHABLE`, `ERR_PII_IN_PAYLOAD`, `ERR_BASIS_MISSING`, `ERR_EXTENSION_UNSUPPORTED` and `ERR_INVALID_REQUEST`. The list is in `protocol.ErrorCodes`.
+
+`ERR_INVALID_HANDLE_FORMAT` is only for handle lookup. A handle in a data-leg message is `ERR_INVALID_REQUEST`.
+
+Today the node returns `400` for shape errors, `403` for role and registry refusals, and `502` for a bad reply.
+
+The design is in [Architecture §15](../design/architecture.md#15-profile-messages-and-artefacts).
