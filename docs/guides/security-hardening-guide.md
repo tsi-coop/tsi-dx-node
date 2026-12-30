@@ -1,8 +1,8 @@
 # Security Hardening
 
-**For:** system administrators who make a node safe before real use.
+For: system administrators who make a node safe before real use.
 
-**You will learn:** what to set, how to check it, and what the node already does for you.
+You will learn: what to set, how to check it, and what the node already does for you.
 
 ## The idea
 
@@ -43,7 +43,7 @@ There is no default for the session secret. Outside development the node will no
 ### The setup token
 
 1. Set the token.
-2. Set up the node. Type the token in the **Setup Token** field of `init.html`.
+2. Set up the node. Type the token in the Setup Token field of `init.html`.
 3. Remove the token and restart.
 
 With no token set, setup is refused (`503`). So nobody can take over a node through the setup page.
@@ -54,7 +54,7 @@ Use a different token on each node, and never commit it. The `dev-node-*-setup-t
 
 Run these against your node. Change the address to yours.
 
-**A wrong setup token is refused.**
+A wrong setup token is refused.
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8082/api/admin/registeradmin \
@@ -63,9 +63,9 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8082/api/admin
        "email":"a@example.org","name":"a","password":"Passw0rd!x"}'
 ```
 
-*Checkpoint:* `401` if a token is set, `503` if it is removed.
+> Checkpoint: `401` if a token is set, `503` if it is removed.
 
-**A call with no signature is refused.**
+A call with no signature is refused.
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8083/api/admin/transfers \
@@ -73,9 +73,9 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8083/api/admin
   -d '{"_func":"receive_transfer_stream"}'
 ```
 
-*Checkpoint:* it prints `401`.
+> Checkpoint: it prints `401`.
 
-**The full set.** On the two local example nodes, [`06-negative-tests.sh`](../../examples/scripts/06-negative-tests.sh) tries about a hundred things that must be refused. The list is in the [scripts README](../../examples/scripts/README.md#negative-test-scenarios-06-negative-testssh). Run it on test nodes only, not on real ones.
+The full set. On the two local example nodes, [`06-negative-tests.sh`](../../examples/scripts/06-negative-tests.sh) tries about a hundred things that must be refused. The list is in the [scripts README](../../examples/scripts/README.md#negative-test-scenarios-06-negative-testssh). Run it on test nodes only, not on real ones.
 
 ## What the node does for you
 

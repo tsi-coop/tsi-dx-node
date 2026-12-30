@@ -1,22 +1,22 @@
 # Local P2P Testing Guide
 
-**For:** developers who want to see how two nodes work, one step at a time.
+For: developers who want to see how two nodes work, one step at a time.
 
-**You will have:** two nodes on your own machine, a loan file sent from one to the other, and a live call answered in the same request. Allow about an hour.
+You will have: two nodes on your own machine, a loan file sent from one to the other, and a live call answered in the same request. Allow about an hour.
 
-**In a hurry?** The [example scripts](../../examples/scripts/README.md) do the same flow in a few commands. This guide does it by hand, so you see what each step is for.
+In a hurry? The [example scripts](../../examples/scripts/README.md) do the same flow in a few commands. This guide does it by hand, so you see what each step is for.
 
-This guide uses the **DPDP** pack. For the demo pack, use the [partner demo](../../examples/demo/README.md).
+This guide uses the DPDP pack. For the demo pack, use the [partner demo](../../examples/demo/README.md).
 
 ## The story
 
-Node A is a **data fiduciary** (DF): it holds customers' data. Node B is its **data processor** (DP): it does work for Node A. Node B says what it will accept, in a contract. Node A sends data that fits it.
+Node A is a data fiduciary (DF): it holds customers' data. Node B is its data processor (DP): it does work for Node A. Node B says what it will accept, in a contract. Node A sends data that fits it.
 
 Three ideas come up again and again:
 
-- **A role is permanent.** Each node is a consent manager (CM), a DF or a DP, chosen at setup.
-- **Trust comes from the registry.** A node talks only to the nodes in a signed list. There is no handshake, and you cannot add a partner by hand.
-- **The receiver writes the contract.** It says what the data must look like and which fields to hide.
+- A role is permanent. Each node is a consent manager (CM), a DF or a DP, chosen at setup.
+- Trust comes from the registry. A node talks only to the nodes in a signed list. There is no handshake, and you cannot add a partner by hand.
+- The receiver writes the contract. It says what the data must look like and which fields to hide.
 
 Each step below ends with a *checkpoint*. Check it before you go on.
 
@@ -57,14 +57,14 @@ Between containers, nodes always use `8443`. The `9443` on Node B is only so tha
 
 Two kinds of certificate are involved. Do not mix them up.
 
-- The **transport certificate** is built into the image. It only encrypts the connection. It is self-signed, for development.
-- The **identity key** is yours (step 6). Your node signs every message with it. The other node checks the signature against the key the registry lists.
+- The transport certificate is built into the image. It only encrypts the connection. It is self-signed, for development.
+- The identity key is yours (step 6). Your node signs every message with it. The other node checks the signature against the key the registry lists.
 
 So trust comes from the signature, not from the TLS certificate. Pinning the registry key at the connection is planned (C13).
 
 ---
 
-> **Prefer scripts?** Everything in sections 5-11 is also available as runnable shell scripts in [`examples/scripts/`](../../examples/scripts/README.md) - `./run-all.sh` performs setup, registry, contracts, an async transfer and a sync call against the two nodes below.
+> Prefer scripts? Everything in sections 5-11 is also available as runnable shell scripts in [`examples/scripts/`](../../examples/scripts/README.md) - `./run-all.sh` performs setup, registry, contracts, an async transfer and a sync call against the two nodes below.
 
 ## 4. Environment Setup
 
@@ -91,11 +91,11 @@ The nodes start before there is a registry, and wait for it. You add it in step 
 - `./stack.sh down` stops the nodes and keeps the data.
 - `./stack.sh reset` stops them and deletes their data.
 
-*Checkpoint:* the script ends with `Both nodes answer`.
+> Checkpoint: the script ends with `Both nodes answer`.
 
 ### 4.3 What the helper sets
 
-Both nodes run in **test mode** (`TSI_DX_NODE_MODE=test`). They read `registry.jws`, `trust-root.json` and `profile/` from `examples/scripts/.state/registry`. That folder is mounted read-only at `/etc/dx/registry`.
+Both nodes run in test mode (`TSI_DX_NODE_MODE=test`). They read `registry.jws`, `trust-root.json` and `profile/` from `examples/scripts/.state/registry`. That folder is mounted read-only at `/etc/dx/registry`.
 
 ### 4.4 Verify Containers
 
@@ -125,7 +125,7 @@ docker exec node-a-server-1 curl -sk -o /dev/null -w '%{http_code}\n' https://no
 
 `-k` accepts the self-signed development certificate.
 
-*Checkpoint:* it prints `200` or `302`.
+> Checkpoint: it prints `200` or `302`.
 
 ---
 
@@ -133,9 +133,9 @@ docker exec node-a-server-1 curl -sk -o /dev/null -w '%{http_code}\n' https://no
 
 Set up each node in the browser. This creates its identity and first administrator.
 
-**Choose the role with care.** It cannot be changed, and the registry must list the node with the same role. A CM cannot hold a data contract, so this example uses a DF and a DP.
+Choose the role with care. It cannot be changed, and the registry must list the node with the same role. A CM cannot hold a data contract, so this example uses a DF and a DP.
 
-**For Public FQDN, type the container name** (`node-a-server-1`), not `localhost` or your machine's address. The other node uses this name to reach you. **For the port, always type `8443`**.
+For Public FQDN, type the container name (`node-a-server-1`), not `localhost` or your machine's address. The other node uses this name to reach you. For the port, always type `8443`.
 
 ### Bootstrap Node A
 
@@ -144,12 +144,12 @@ Open `http://localhost:8082/init.html`
 | Field | Value |
 |---|---|
 | Immutable Node ID | `NODE-A-SOUTH` |
-| Node Role | **DF** (data fiduciary). Permanent: it cannot be changed later |
+| Node Role | DF (data fiduciary). Permanent: it cannot be changed later |
 | Public FQDN | `node-a-server-1` |
 | Port (mTLS) | `8443` |
 | Setup Token | `dev-node-a-setup-token` (the `TSI_DX_NODE_BOOTSTRAP_TOKEN` from `.env.node-a`) |
 
-Fill in the administrator's email, name and password, then click **Establish Node Authority**.
+Fill in the administrator's email, name and password, then click Establish Node Authority.
 
 ### Bootstrap Node B
 
@@ -158,20 +158,20 @@ Open `http://localhost:8083/init.html`
 | Field | Value |
 |---|---|
 | Immutable Node ID | `NODE-B-NORTH` |
-| Node Role | **DP** (data processor). Permanent |
+| Node Role | DP (data processor). Permanent |
 | Public FQDN | `node-b-server-1` |
 | Port (mTLS) | `8443` |
 | Setup Token | `dev-node-b-setup-token` (the `TSI_DX_NODE_BOOTSTRAP_TOKEN` from `.env.node-b`) |
 
-Click **Establish Node Authority**.
+Click Establish Node Authority.
 
-*Checkpoint:* you can sign in to both consoles. Because cookies are kept per node, you can be signed in to both at once.
+> Checkpoint: you can sign in to both consoles. Because cookies are kept per node, you can be signed in to both at once.
 
 ---
 
 ## 6. Sovereign Identity Generation (Private CA)
 
-Now give each node the key it will sign with. The key must be **EC P-256**, because the registry lists only those. The node reads private keys in PKCS#8 format.
+Now give each node the key it will sign with. The key must be EC P-256, because the registry lists only those. The node reads private keys in PKCS#8 format.
 
 ### 6.1 Node A Identity
 
@@ -206,22 +206,22 @@ openssl x509 -in node_b.crt -out node_b.pem -outform PEM
 
 ### 6.3 Activate Identity in the UI
 
-On each node, open **Node Settings** and click **Import Sovereign Identity (.pem / .key)**.
+On each node, open Node Settings and click Import Sovereign Identity (.pem / .key).
 
 | Node | Certificate file | Private key file |
 |---|---|---|
 | Node A | `node_a.pem` | `node_a.key` |
 | Node B | `node_b.pem` | `node_b.key` |
 
-Click **Activate Identity** on each node.
+Click Activate Identity on each node.
 
-*Checkpoint:* each console says `Identity Active.`
+> Checkpoint: each console says `Identity Active.`
 
 ---
 
 ## 7. The registry (trust)
 
-Before the nodes can talk, the registry must list **both of them, with the public keys you just made**. For a local run, a small development tool writes the registry, trust root and profile:
+Before the nodes can talk, the registry must list both of them, with the public keys you just made. For a local run, a small development tool writes the registry, trust root and profile:
 
 ```bash
 cd examples/scripts
@@ -232,11 +232,11 @@ mvn -q -f ../.. test-compile org.codehaus.mojo:exec-maven-plugin:3.2.0:java \
 
 (`02-identity-and-registry.sh` does steps 6 and 7 for you.)
 
-The tool lists Node A as a DF with Node B as its processor. It adds a placeholder CM, because a DF must name one. The registry lasts 24 hours; run the tool again to renew it. It is **not** the registry used in conformance.
+The tool lists Node A as a DF with Node B as its processor. It adds a placeholder CM, because a DF must name one. The registry lasts 24 hours; run the tool again to renew it. It is not the registry used in conformance.
 
-Then open **Registry** in each console and click **Refresh now**, or wait. There is nothing to add or accept: the page is read-only.
+Then open Registry in each console and click Refresh now, or wait. There is nothing to add or accept: the page is read-only.
 
-*Checkpoint:* each node shows a valid snapshot and lists the other as `Active`.
+> Checkpoint: each node shows a valid snapshot and lists the other as `Active`.
 
 If not, the Registry page says why. Common causes:
 
@@ -251,13 +251,13 @@ If not, the Registry page says why. Common causes:
 
 `docker-compose.yml` mounts `db/` into `/docker-entrypoint-initdb.d`. On an empty volume Postgres runs `01_init.sql` to `10_protocol.sql` in order; there is nothing to do by hand.
 
-There is **no upgrade path**: use a new volume. A 0.3 database cannot be reused, and moving a 0.4 node to 0.5 has not been tested.
+There is no upgrade path: use a new volume. A 0.3 database cannot be reused, and moving a 0.4 node to 0.5 has not been tested.
 
 ---
 
 ## 9. Contract Model - Receiver Authority
 
-A contract says what may be sent. Only the **receiving node** creates one, because it knows what it can accept. It invites partners. Each accepts or rejects. Only an `Active` participant may send or call.
+A contract says what may be sent. Only the receiving node creates one, because it knows what it can accept. It invites partners. Each accepts or rejects. Only an `Active` participant may send or call.
 
 The receiver can suspend one sender, or the whole contract, at any time. The block takes effect at once.
 
@@ -290,20 +290,20 @@ New Contract (Draft)
 
 ## 10. Async Batch Transfer
 
-Use the async lane to send a file and not wait. Node A sends; Node B receives. Before the file leaves Node A, the node checks it against the schema (called **L1**) and masks personal data (called **L2**).
+Use the async lane to send a file and not wait. Node A sends; Node B receives. Before the file leaves Node A, the node checks it against the schema (called L1) and masks personal data (called L2).
 
 ### 10.1 Create an Async Contract on Node B
 
-On **Node B** (`http://localhost:8083`) → **Data Contracts → New Contract**:
+On Node B (`http://localhost:8083`) → Data Contracts → New Contract:
 
-- **Contract Name:** `Weekly Loan Applications`
-- **Data Format:** JSON
-- **Interaction Type:** Async (Batch Transfer)
-- **Retention Policy:** 30 days
+- Contract Name: `Weekly Loan Applications`
+- Data Format: JSON
+- Interaction Type: Async (Batch Transfer)
+- Retention Policy: 30 days
 
-Click **Register Contract**. The contract is saved as Draft, owned by Node B.
+Click Register Contract. The contract is saved as Draft, owned by Node B.
 
-**JSON Schema Definition** (paste in Step 2 of the wizard):
+JSON Schema Definition (paste in Step 2 of the wizard):
 
 The message has two parts. `dpdp_ref` says why you may send the data. `payload` holds your fields. Describe `payload` in the schema. The masking rules apply to fields inside it.
 
@@ -333,17 +333,17 @@ In Step 3, assign PII rules for `applicant_id` and `mobile` (e.g. Hash, Mask, To
 
 ### 10.2 Invite Node A
 
-On **Node B** → Data Contracts → `Weekly Loan Applications` → **Invite** → select **Node A** → **Send Invitations**.
+On Node B → Data Contracts → `Weekly Loan Applications` → Invite → select Node A → Send Invitations.
 
 ### 10.3 Accept on Node A
 
-On **Node A** (`http://localhost:8082`) → **Data Contracts** → locate `Weekly Loan Applications` (status: Invited) → **Accept**.
+On Node A (`http://localhost:8082`) → Data Contracts → locate `Weekly Loan Applications` (status: Invited) → Accept.
 
 Node A transitions to Active participant. Node B's contract transitions to Active.
 
 ### 10.4 Initiate a Transfer from Node A
 
-**Via the UI:** Node A → **Transfer Logs → Initiate Transfer** → select `Weekly Loan Applications [ASYNC]` → upload a JSON file → **Upload & Start**.
+Via the UI: Node A → Transfer Logs → Initiate Transfer → select `Weekly Loan Applications [ASYNC]` → upload a JSON file → Upload & Start.
 
 Sample payload (save as `test_payload.json`):
 
@@ -365,7 +365,7 @@ Sample payload (save as `test_payload.json`):
 
 `subject_ref.id` is a token: `sub_` and 12 to 64 hex digits. Never use a person's handle, such as `ravi@bank.example`. A handle or unknown scheme is refused with `ERR_INVALID_REQUEST`. A missing `dpdp_ref` is refused with `ERR_BASIS_MISSING`.
 
-**Via curl:**
+Via curl:
 
 ```bash
 B64=$(base64 -w 0 test_payload.json)
@@ -394,13 +394,13 @@ Expected: `{ "success": true, "transfer_id": "..." }`
 | TRANSFER audit events | Both nodes → Audit Trail |
 | Sequence increments | Send a second file: its number is higher |
 
-*Checkpoint:* Node B shows the file, with `applicant_id` and `mobile` hidden. The raw values never left Node A.
+> Checkpoint: Node B shows the file, with `applicant_id` and `mobile` hidden. The raw values never left Node A.
 
 ---
 
 ## 11. Sync Request / Response Transfer
 
-Use the sync lane when you need the answer now. Node A asks. Node B passes the question to an internal service, the **responder**, and returns its answer in the same call. The request is checked and masked; the reply is masked.
+Use the sync lane when you need the answer now. Node A asks. Node B passes the question to an internal service, the responder, and returns its answer in the same call. The request is checked and masked; the reply is masked.
 
 ### 11.1 Start the Mock Responder on Node B
 
@@ -414,25 +414,25 @@ docker exec node-b-server-1 wget -qO- --post-data='{"test":1}' \
 # Expected: {"result":"ok"}
 ```
 
-**What is the mock responder?** In real use, the responder is your own service, such as an eligibility engine or a CRM lookup. Here, a small stand-in (`test/mock_responder.py`) answers `{"result":"ok"}` to any request.
+What is the mock responder? In real use, the responder is your own service, such as an eligibility engine or a CRM lookup. Here, a small stand-in (`test/mock_responder.py`) answers `{"result":"ok"}` to any request.
 
-> **Why `mock-responder` and not `localhost`?** Inside a container, `localhost` means that container only. Containers in one Compose project reach each other by service name.
+> Why `mock-responder` and not `localhost`? Inside a container, `localhost` means that container only. Containers in one Compose project reach each other by service name.
 
-If an existing sync contract points at `localhost`, change its responder URL with **Edit** on the contract.
+If an existing sync contract points at `localhost`, change its responder URL with Edit on the contract.
 
 ### 11.2 Create a Sync Contract on Node B
 
-On **Node B** → **Data Contracts → New Contract**:
+On Node B → Data Contracts → New Contract:
 
-- **Contract Name:** `Loan Eligibility Check`
-- **Data Format:** JSON
-- **Interaction Type:** Sync (Request / Response)
-- **Responder URL:** `http://mock-responder:8099/eligibility`
-- **Timeout:** `10000` ms
+- Contract Name: `Loan Eligibility Check`
+- Data Format: JSON
+- Interaction Type: Sync (Request / Response)
+- Responder URL: `http://mock-responder:8099/eligibility`
+- Timeout: `10000` ms
 
-Click **Register Contract**. The responder URL stays on Node B. It is **never sent to partners**.
+Click Register Contract. The responder URL stays on Node B. It is never sent to partners.
 
-**JSON Schema Definition:**
+JSON Schema Definition:
 
 ```json
 {
@@ -461,15 +461,15 @@ In Step 3, assign PII rules for `customer_id` and `mobile`.
 
 ### 11.3 Invite Node A
 
-Node B → Data Contracts → `Loan Eligibility Check` → **Invite** → select **Node A** → **Send Invitations**.
+Node B → Data Contracts → `Loan Eligibility Check` → Invite → select Node A → Send Invitations.
 
 ### 11.4 Accept on Node A
 
-Node A → Data Contracts → `Loan Eligibility Check` (status: Invited) → **Accept**.
+Node A → Data Contracts → `Loan Eligibility Check` (status: Invited) → Accept.
 
 ### 11.5 Execute a Sync Request from Node A
 
-**Via the UI:** Node A → **Transfer Logs → Initiate Transfer** → select `Loan Eligibility Check [SYNC]` → enter payload → **Send Request**.
+Via the UI: Node A → Transfer Logs → Initiate Transfer → select `Loan Eligibility Check [SYNC]` → enter payload → Send Request.
 
 Sample payload:
 
@@ -481,7 +481,7 @@ Sample payload:
 
 The governed response appears inline in the modal on success.
 
-**Via the Client API:**
+Via the Client API:
 
 ```bash
 curl -s -X POST http://localhost:8082/api/client/dx \
@@ -509,7 +509,7 @@ Expected: `{ "success": true, "response_payload": { "result": "ok" }, "duration_
 | Participants column | Node B → Data Contracts - shows Node A as Active |
 | Contract Inspector | Participants section shows Node A with status Active |
 
-*Checkpoint:* the call returns `{"result":"ok"}`, and both nodes show one row for it.
+> Checkpoint: the call returns `{"result":"ok"}`, and both nodes show one row for it.
 
 ---
 
@@ -521,7 +521,7 @@ Try these to see what the node refuses, and how it recovers.
 
 Works identically for async and sync contracts. After Node A is Active:
 
-1. Node B → invite **Node C** on the same contract
+1. Node B → invite Node C on the same contract
 2. Node C → accept
 3. Node C → Initiate Transfer using the same contract
 
@@ -529,10 +529,10 @@ Verify that audit logs on Node B attribute each transfer to its correct sender.
 
 ### Receiver Deactivation
 
-**Suspend a sender (participant-level):**
+Suspend a sender (participant-level):
 
-1. On **Node B** → Data Contracts → `Weekly Loan Applications` → **Inspect**
-2. In the Participants section, click **Suspend** next to Node A
+1. On Node B → Data Contracts → `Weekly Loan Applications` → Inspect
+2. In the Participants section, click Suspend next to Node A
 3. Node A's participant status changes from `Active` → `Suspended`
 
 Verify the block from Node A:
@@ -556,9 +556,9 @@ Expected: HTTP 400 `Contract not found, not an async contract, or local node is 
 
 Also confirm that `Weekly Loan Applications` no longer appears in Node A's transfer initiation dropdown - the UI filters on `participant_status === 'Active'`.
 
-**Suspend an entire contract (contract-level):**
+Suspend an entire contract (contract-level):
 
-1. On **Node B** → Data Contracts → `Weekly Loan Applications` → **Suspend** (orange button in the table row)
+1. On Node B → Data Contracts → `Weekly Loan Applications` → Suspend (orange button in the table row)
 2. Contract status changes from `Active` → `Suspended`
 
 Every sender on the contract is now blocked. The row shows `Inspect` in place of `Suspend`.
@@ -590,7 +590,7 @@ A replay is an old message sent again. Each transfer has a sequence number and a
 
 Each call carries a nonce, a number used once. The receiver refuses a repeat with `403` (scenario R11).
 
-Sending the same `idempotency_key` twice is different. It is **not** an error. You get the first reply again, with `"idempotent_replay": true`, and the partner is not called (scenario S15b).
+Sending the same `idempotency_key` twice is different. It is not an error. You get the first reply again, with `"idempotent_replay": true`, and the partner is not called (scenario S15b).
 
 ### Automatic Retry (Async)
 
@@ -606,7 +606,7 @@ The transfer returns to `Pending` with an error message such as `Peer unreachabl
 
 ### Circuit Breaker (Sync Only)
 
-Stop the mock responder on Node B. Then send 6 sync calls from Node A. The 6th fails at once with `503`, without waiting for the timeout. Other services are not affected. See it on **Transfer Logs → Sync**.
+Stop the mock responder on Node B. Then send 6 sync calls from Node A. The 6th fails at once with `503`, without waiting for the timeout. Other services are not affected. See it on Transfer Logs → Sync.
 
 ```bash
 docker stop node-b-mock-responder-1
@@ -653,23 +653,23 @@ docker network rm tsi-p2p-net      # only when nothing else uses it
 
 ## 15. Troubleshooting
 
-**Server and database logs - Node A**
+Server and database logs - Node A
 
 ```bash
 docker compose -p node-a logs -f server
 docker compose -p node-a logs -f database
 ```
 
-**Server and database logs - Node B**
+Server and database logs - Node B
 
 ```bash
 docker compose -p node-b logs -f server
 docker compose -p node-b logs -f database
 ```
 
-**The other node never becomes `Active`**
+### The other node never becomes `Active`
 
-Open **Registry** on the node. It shows the snapshot, how long it is valid, why the last refresh was refused, and the partners.
+Open Registry on the node. It shows the snapshot, how long it is valid, why the last refresh was refused, and the partners.
 
 | Symptom | Likely cause |
 |---|---|

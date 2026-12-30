@@ -1,7 +1,7 @@
 # Partner demo
 
 Organisations exchange data directly, node to node, under agreed contracts. There is no central server holding the data:
-a signed registry only says who is taking part. All data here is **synthetic**.
+a signed registry only says who is taking part. All data here is synthetic.
 
 | Demo | Who takes part | What is exchanged |
 |---|---|---|
@@ -11,9 +11,9 @@ a signed registry only says who is taking part. All data here is **synthetic**.
 
 There are two ways to run them:
 
-- [**Between machines**](#between-machines): each organisation runs its own node, reached over a Cloudflare quick tunnel.
+- [Between machines](#between-machines): each organisation runs its own node, reached over a Cloudflare quick tunnel.
   Data is sent by hand. Use this with partners.
-- [**On one machine**](#on-one-machine): two nodes side by side, with scripted steps or browser screens. Use this to try
+- [On one machine](#on-one-machine): two nodes side by side, with scripted steps or browser screens. Use this to try
   it out or to check a build.
 
 ## What you need
@@ -31,7 +31,7 @@ The first start builds the image `tsi-dx-node:demo` from your checkout, which ta
 ## Between machines
 
 The first machine runs its node and serves the registry. It invites each other organisation with a link; that machine
-joins with one command. **The first machine needs Linux.**
+joins with one command. The first machine needs Linux.
 
 | Demo | Command | First machine | Other machines | Guide |
 |---|---|---|---|---|
@@ -59,7 +59,7 @@ The same three steps for every demo. Replace `loan.py` and `FINTECH-A` with the 
 
 Wait for `Ready to exchange` on both machines. A new tunnel address can take a few minutes to start working.
 
-- **The link is the trust.** The first machine to use it owns that ID, so send it privately. Compare the key
+- The link is the trust. The first machine to use it owns that ID, so send it privately. Compare the key
   fingerprints that both sides print.
 - Run `invite` once for each further organisation, with a new ID. Each exchanges with the first machine only and sees
   only its own records.
@@ -69,7 +69,7 @@ Wait for `Ready to exchange` on both machines. A new tunnel address can take a f
 
 Use a second terminal on each machine. IDs such as `BGV-4821` are printed by `send` and listed by `inbox`.
 
-**Loan approvals**
+#### Loan approvals
 
 ```bash
 ./loan.py send --amount 250000 --name "Asha"    # fintech
@@ -78,7 +78,7 @@ Use a second terminal on each machine. IDs such as `BGV-4821` are printed by `se
 ./loan.py inbox                                  # fintech: the decision
 ```
 
-**Background verification**
+#### Background verification
 
 ```bash
 ./bgv.py send --name "Asha"      # employer
@@ -90,7 +90,7 @@ Use a second terminal on each machine. IDs such as `BGV-4821` are printed by `se
 ./bgv.py ask BGV-4821            # employer: now "NOT current"
 ```
 
-**Cyber assurance**
+#### Cyber assurance
 
 ```bash
 ./cyber.py heartbeat --due 2                 # vendor: all controls, to every bank; the next within 2 minutes
@@ -107,7 +107,7 @@ Use a second terminal on each machine. IDs such as `BGV-4821` are printed by `se
 |---|---|---|
 | Pause | Ctrl+C in the `host` or `join` terminal. Resume with the same command | Containers, addresses, data |
 | Stop | `./loan.py down` | Data. Addresses change |
-| Tear down | `./loan.py reset` on **every** machine, after Ctrl+C | Nothing, except the image |
+| Tear down | `./loan.py reset` on every machine, after Ctrl+C | Nothing, except the image |
 
 After `down`, or a restart of Docker or the machine, another machine runs its same `join` again. The first machine runs
 `host`, then `invite` again with the same ID, and that machine runs the new `join`.
@@ -194,7 +194,7 @@ All run on one machine with no outside service; none of them exercises a real tu
 
 ## What the demo is, and is not
 
-The nodes run the **demo protocol** (`TSI_DX_NODE_PROTOCOL=demo`), not DPDP. It has one role, `PARTNER`; any listed,
+The nodes run the demo protocol (`TSI_DX_NODE_PROTOCOL=demo`), not DPDP. It has one role, `PARTNER`; any listed,
 active partner may call any other; contracts are agreed by invitation with plain JSON Schema; and a message is the record
 itself. All signature, registry, contract and replay checks of the node apply. The registry is signed by a throw-away
 key, and a DPDP node does not accept it, nor a demo node a DPDP registry. Masking matches a field by name wherever it is

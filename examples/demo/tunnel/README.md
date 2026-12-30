@@ -2,7 +2,7 @@
 
 Each partner runs one node on its own machine and exchanges synthetic data directly with another. The registry operator
 (TSICOOP) publishes only the list of participants. This is the kit of plan section 2.3. It has been tested on one
-machine with a stand-in for the tunnel; **it has not yet been run through Cloudflare or between two machines.**
+machine with a stand-in for the tunnel; it has not yet been run through Cloudflare or between two machines.
 
 ## Tell partners first
 
@@ -10,7 +10,7 @@ machine with a stand-in for the tunnel; **it has not yet been run through Cloudf
 - Cloudflare ends the TLS connection, so it can read the traffic. Signatures prove who sent a message and that it was
   not changed; they do not hide it.
 - Cloudflare offers quick tunnels for testing, with no uptime guarantee.
-- **Synthetic data only.** The nodes run in test mode and the registry is signed by a demo key.
+- Synthetic data only. The nodes run in test mode and the registry is signed by a demo key.
 - While the tunnel is open, anyone who knows its address can send requests to the node's two peer addresses. The node
   refuses any that a listed partner did not sign. Close the tunnel when the session ends.
 
@@ -106,8 +106,8 @@ DX_PARTNER_TUNNEL_TOKEN=... ./partner.py tunnel start
 
 ## What does not work between machines yet
 
-- **The screens** (`demo.py screens`) show both parties and need both nodes on one machine.
-- **Suspension steps** are skipped by `run`; the operator demonstrates them with `registry.py suspend`.
+- The screens (`demo.py screens`) show both parties and need both nodes on one machine.
+- Suspension steps are skipped by `run`; the operator demonstrates them with `registry.py suspend`.
 
 ## Test it on one machine
 

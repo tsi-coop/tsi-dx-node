@@ -4,7 +4,7 @@
 
 Please report suspected vulnerabilities privately. Do not open a public GitHub issue or pull request.
 
-Email **admin@tsicoop.org** with:
+Email admin@tsicoop.org with:
 
 - A description of the issue and its impact.
 - Steps to reproduce, or a PoC if available.

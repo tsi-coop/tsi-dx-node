@@ -1,12 +1,12 @@
 # Message Formats Guide
 
-**For:** developers who build the messages a DPDP node carries.
+For: developers who build the messages a DPDP node carries.
 
-**You will learn:** the two message shapes, what the node checks, and what each error means.
+You will learn: the two message shapes, what the node checks, and what each error means.
 
 ## The idea
 
-The node checks the **shape** of a message and **who sent it**. It does not decide whether a consent is valid, or whether the data may be used. Your application decides that.
+The node checks the shape of a message and who sent it. It does not decide whether a consent is valid, or whether the data may be used. Your application decides that.
 
 There are two shapes:
 
@@ -43,15 +43,15 @@ This is what a fiduciary sends a processor, on a JSON data contract.
 | `payload` | An object with your business fields. The contract's schema and masking rules apply to it |
 | Anything else at the top level | Refused |
 
-**Never send the person's handle** (`<alias>@<cm_domain>`). The id must match the token pattern, so a handle fails. The node does not need to recognise handles to refuse them.
+Never send the person's handle (`<alias>@<cm_domain>`). The id must match the token pattern, so a handle fails. The node does not need to recognise handles to refuse them.
 
 The same check runs when sending and when receiving, on both lanes, before the contract's own schema.
 
-**Known limitation.** CSV data contracts are **not checked**. The node does not look for `dpdp_ref` in a CSV file. The specification does not yet say how CSV carries the basis.
+Known limitation. CSV data contracts are not checked. The node does not look for `dpdp_ref` in a CSV file. The specification does not yet say how CSV carries the basis.
 
 ## 2. Envelope (profile contracts and `DPDP-ARTEFACTS`)
 
-Every message on a profile contract uses an envelope. That includes **replies**, on both lanes.
+Every message on a profile contract uses an envelope. That includes replies, on both lanes.
 
 ```json
 {
@@ -78,7 +78,7 @@ Every message on a profile contract uses an envelope. That includes **replies**,
 
 ### Sending signed artefacts
 
-Every node has a contract called `DPDP-ARTEFACTS`. It takes this envelope with an **empty, closed `body`**. So a consent manager can use it without carrying data.
+Every node has a contract called `DPDP-ARTEFACTS`. It takes this envelope with an empty, closed `body`. So a consent manager can use it without carrying data.
 
 A signed artefact is a string in `artefacts[]`. It passes through both nodes unchanged. The JSON around it is written again, so never sign or hash the message's JSON text.
 

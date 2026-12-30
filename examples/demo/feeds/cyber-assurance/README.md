@@ -1,7 +1,7 @@
 # Cyber assurance (preview): a vendor and its client banks
 
-A vendor reports its control results and incidents to each of its client banks, and a bank asks where one control stands. A preview of third-party risk exchange: it is not tprm compatible. Each side runs its own node on its own machine, and the data goes directly between them. **Synthetic data
-only**: read [what partners need to know](../../tunnel/README.md#tell-partners-first) first.
+A vendor reports its control results and incidents to each of its client banks, and a bank asks where one control stands. A preview of third-party risk exchange: it is not tprm compatible. Each side runs its own node on its own machine, and the data goes directly between them. Synthetic data
+only: read [what partners need to know](../../tunnel/README.md#tell-partners-first) first.
 
 | Machine | Node | Needs |
 |---|---|---|
@@ -16,7 +16,7 @@ from `examples/demo/`.
 
 ## Set up
 
-**1. Vendor machine.** Leave this running:
+Step 1. Vendor machine. Leave this running:
 
 ```bash
 ./cyber.py host
@@ -24,7 +24,7 @@ from `examples/demo/`.
 
 Wait for `Ready as VENDOR-NODE`.
 
-**2. Vendor machine, second terminal:**
+Step 2. Vendor machine, second terminal:
 
 ```bash
 ./cyber.py invite BANK-A
@@ -32,13 +32,13 @@ Wait for `Ready as VENDOR-NODE`.
 
 It prints a `join` command. Send it privately: the first machine to use it owns that ID.
 
-**3. Bank machine.** Run the printed command and leave it running:
+Step 3. Bank machine. Run the printed command and leave it running:
 
 ```bash
 ./cyber.py join https://….trycloudflare.com/join/…
 ```
 
-**4.** Wait for `Ready to exchange` on both machines. A new tunnel address can take a few minutes to start working.
+4. Wait for `Ready to exchange` on both machines. A new tunnel address can take a few minutes to start working.
 `./cyber.py members` shows who is in the network.
 
 For a second bank, run `invite BANK-B` and use its command on a third machine.
@@ -72,7 +72,7 @@ Docker or the machine:
 
 ## Tear down
 
-Press Ctrl+C in the `host` and `join` terminals, then on **each** machine:
+Press Ctrl+C in the `host` and `join` terminals, then on each machine:
 
 ```bash
 ./cyber.py reset

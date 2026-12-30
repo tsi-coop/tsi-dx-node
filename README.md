@@ -1,8 +1,8 @@
 # TSI DX Node
 
-**An open-source node that lets organisations exchange data directly, under agreed contracts.**
+An open-source node that lets organisations exchange data directly, under agreed contracts.
 
-Each organisation runs its own node. No central server holds the data: a signed registry only says who is taking part. The node handles trust, delivery and evidence, and a **protocol pack** adds the rules of a particular network.
+Each organisation runs its own node. No central server holds the data: a signed registry only says who is taking part. The node handles trust, delivery and evidence, and a protocol pack adds the rules of a particular network.
 
 Two packs are built in. [The DPDP pack](#the-dpdp-pack) is for consent and data exchange under India's data protection law, and is the default. [The demo pack](#the-demo-pack) is a plain partner-to-partner protocol for demonstrations with synthetic data.
 
@@ -38,17 +38,17 @@ The features below belong to the core and apply with either pack.
 
 ## Key features
 
-- **Trust from a signed registry.** There is no handshake and no manual partner list. A node exists only if the signed registry says so. The node verifies each snapshot and fails closed when it expires. A suspension takes effect on the next refresh.
-- **Contracts the receiver defines.** The receiver states the schema and the anonymisation rules. Senders are invited and do not write the terms.
-- **Enforced at both ends.** The sender validates and anonymises at source, so the fields the contract names do not leave in the clear, however deeply they are nested. The receiver checks again against its own copy of the contract.
-- **Signed, replay-protected messages** between nodes, using identity keys each node already holds (EC P-256).
-- **Reliable delivery.** Configurable retry with backoff, duplicate suppression, ordered sequence numbers, and a visible final failure with resend. A circuit breaker per partner and service.
-- **Inbound delivery to the application.** Received packages are held as arrivals for the application to collect and acknowledge, with an optional signed webhook. A dead webhook loses nothing.
-- **Replies are checked.** A sync reply is validated against the contract's response schema on both nodes.
-- **Trace and time budget.** A trace id and the remaining time budget pass across nested sync calls and appear in both nodes' audit records.
-- **Evidence you can stand behind.** An audit trail and a transfer log on both nodes, with the governed payload inspectable, and an audit export.
-- **Test mode and production mode.** Test mode accepts synthetic keys only and shows a banner on every console page. A node refuses a registry from the other environment.
-- **White-label console.** Show your own name in place of "TSI DX Node" (see below).
+- Trust from a signed registry. There is no handshake and no manual partner list. A node exists only if the signed registry says so. The node verifies each snapshot and fails closed when it expires. A suspension takes effect on the next refresh.
+- Contracts the receiver defines. The receiver states the schema and the anonymisation rules. Senders are invited and do not write the terms.
+- Enforced at both ends. The sender validates and anonymises at source, so the fields the contract names do not leave in the clear, however deeply they are nested. The receiver checks again against its own copy of the contract.
+- Signed, replay-protected messages between nodes, using identity keys each node already holds (EC P-256).
+- Reliable delivery. Configurable retry with backoff, duplicate suppression, ordered sequence numbers, and a visible final failure with resend. A circuit breaker per partner and service.
+- Inbound delivery to the application. Received packages are held as arrivals for the application to collect and acknowledge, with an optional signed webhook. A dead webhook loses nothing.
+- Replies are checked. A sync reply is validated against the contract's response schema on both nodes.
+- Trace and time budget. A trace id and the remaining time budget pass across nested sync calls and appear in both nodes' audit records.
+- Evidence you can stand behind. An audit trail and a transfer log on both nodes, with the governed payload inspectable, and an audit export.
+- Test mode and production mode. Test mode accepts synthetic keys only and shows a banner on every console page. A node refuses a registry from the other environment.
+- White-label console. Show your own name in place of "TSI DX Node" (see below).
 
 ## Two lanes
 
@@ -89,18 +89,18 @@ It is for demonstrations with synthetic data, not for real use.
 
 The [DPDP Consent Managers: A Proposed Interoperability Protocol](https://github.com/tsi-coop/dpdp-interop-spec) specification defines a network of consent managers, fiduciaries and processors. DX Node with this pack is its reference implementation, one node built to it, and it will be held to the same conformance tests as any other. No node is claimed to conform yet, and the known gaps are listed in the specification repository. Anyone may build a node to the specification. TSI Coop builds both the specification and this node, so weigh the node accordingly: the specification, not the node, defines compatibility.
 
-- **One role per node, locked.** A node is a Consent Manager (CM), a Data Fiduciary (DF) or a Data Processor (DP). The role is chosen at setup and the database refuses any later change.
-- **Role lock.** A policy decides who may call whom, from registry entries only. A refusal is `ERR_ROLE_NOT_PERMITTED`.
-- **A CM carries consent, never data.** A CM cannot create, host or accept a data contract, and its schemas must be closed.
-- **A profile defines the services.** The node derives each channel from a versioned profile and the registry. The consent request and the erasure directive are sync; the principal's decision, bulk data and receipts are async. The hosting node sets a service's responder with `set_profile_responder`. See the [Registry and Profile Guide](docs/guides/registry-and-profile-guide.md).
-- **Messages follow the specification's shapes.** Data messages carry the consent basis and an opaque subject token, never the person's handle. See the [Message Formats Guide](docs/guides/message-formats-guide.md).
-- **Signed artefacts travel unchanged** through the built-in `DPDP-ARTEFACTS` contract. The application holds the signing keys.
+- One role per node, locked. A node is a Consent Manager (CM), a Data Fiduciary (DF) or a Data Processor (DP). The role is chosen at setup and the database refuses any later change.
+- Role lock. A policy decides who may call whom, from registry entries only. A refusal is `ERR_ROLE_NOT_PERMITTED`.
+- A CM carries consent, never data. A CM cannot create, host or accept a data contract, and its schemas must be closed.
+- A profile defines the services. The node derives each channel from a versioned profile and the registry. The consent request and the erasure directive are sync; the principal's decision, bulk data and receipts are async. The hosting node sets a service's responder with `set_profile_responder`. See the [Registry and Profile Guide](docs/guides/registry-and-profile-guide.md).
+- Messages follow the specification's shapes. Data messages carry the consent basis and an opaque subject token, never the person's handle. See the [Message Formats Guide](docs/guides/message-formats-guide.md).
+- Signed artefacts travel unchanged through the built-in `DPDP-ARTEFACTS` contract. The application holds the signing keys.
 
 The pack implements the specification's Core. Its extension packs are not built yet. The node never judges whether a consent is valid or whether data may be processed. A passing run shows the protocol behaved as specified; it does not show that data was erased, and it does not certify compliance with the Act or Rules.
 
 The specification repository has a four-node demo in `reference/`: a CM pair, a fiduciary and a processor run one principal's consent, withdrawal and erasure, and the specification's verifier checks the records offline. It needs this repository's `db/` folder and an image built from it.
 
-> **0.4 was a clean break from 0.3.** There is no upgrade path and no 0.3/0.4 interoperability. See the [Changelog](CHANGELOG.md).
+> 0.4 was a clean break from 0.3. There is no upgrade path and no 0.3/0.4 interoperability. See the [Changelog](CHANGELOG.md).
 
 ## Quick Start
 
@@ -121,7 +121,7 @@ You need Docker with Docker Compose v2, and a terminal. 0.5 has no published ima
    ```bash
    ./run-all.sh
    ```
-4. Open Node A at <http://localhost:8082> and Node B at <http://localhost:8083>. Sign in as `admin@example.org` with the example password from the scripts README. Look at **Registry**, **Data Contracts**, **Transfer Logs** (including **Arrivals**) and **API Keys**.
+4. Open Node A at <http://localhost:8082> and Node B at <http://localhost:8083>. Sign in as `admin@example.org` with the example password from the scripts README. Look at Registry, Data Contracts, Transfer Logs (including Arrivals) and API Keys.
 
 `stack.sh` starts both nodes with their own databases and a mock responder, in test mode. The nodes start before a registry exists and wait for it, and the scripts create one for the local run. `./stack.sh down` stops them and keeps the data. `./stack.sh reset` also deletes their volumes. Use a new volume, never a 0.3 one.
 
@@ -139,7 +139,7 @@ sed -i "s/^TSI_DX_NODE_BOOTSTRAP_TOKEN=.*/TSI_DX_NODE_BOOTSTRAP_TOKEN=$(openssl 
 export SETUP_TOKEN_A=<value from .env.node-a> SETUP_TOKEN_B=<value from .env.node-b>   # for the example scripts
 ```
 
-Enter the value in the **Setup Token** field of `/init.html`, or pass it as `setup_token` to `registeradmin`. Once the node is initialised the token can be removed.
+Enter the value in the Setup Token field of `/init.html`, or pass it as `setup_token` to `registeradmin`. Once the node is initialised the token can be removed.
 
 ## Settings
 
@@ -162,16 +162,16 @@ With the registry file, trust root and profile directory not all set, the node r
 
 | Stage | I want to... | Go to |
 |---|---|---|
-| **1. Install** | Start two nodes and walk through the console | [Local Testing Guide](docs/guides/local-testing-guide.md) |
+| 1. Install | Start two nodes and walk through the console | [Local Testing Guide](docs/guides/local-testing-guide.md) |
 | | Run the whole exchange from scripts | [Example scripts](examples/scripts/README.md) |
 | | Show an exchange between partner organisations | [Partner demo](examples/demo/README.md) |
-| **2. Understand** | See how it fits together and why | [Architecture](docs/design/architecture.md) |
-| **3. Integrate** | Send governed packages from my application | [Asynchronous Integration Guide](docs/guides/asynchronous-integration-guide.md) |
+| 2. Understand | See how it fits together and why | [Architecture](docs/design/architecture.md) |
+| 3. Integrate | Send governed packages from my application | [Asynchronous Integration Guide](docs/guides/asynchronous-integration-guide.md) |
 | | Make real-time governed calls | [Synchronous Integration Guide](docs/guides/synchronous-integration-guide.md) |
-| **4. Trust and messages** | Configure the registry, trust root and profile | [Registry and Profile Guide](docs/guides/registry-and-profile-guide.md) |
+| 4. Trust and messages | Configure the registry, trust root and profile | [Registry and Profile Guide](docs/guides/registry-and-profile-guide.md) |
 | | Build to the message shapes and error codes | [Message Formats Guide](docs/guides/message-formats-guide.md) |
-| **5. Production** | Review the deployment checklist | [Security Hardening Guide](docs/guides/security-hardening-guide.md) |
-| **Reference** | See what changed | [Changelog](CHANGELOG.md) |
+| 5. Production | Review the deployment checklist | [Security Hardening Guide](docs/guides/security-hardening-guide.md) |
+| Reference | See what changed | [Changelog](CHANGELOG.md) |
 
 ## Source layout
 
@@ -189,23 +189,23 @@ There is no length limit. The name is escaped, and a long one wraps and is set s
 
 ## Known Limits (0.5)
 
-- **One node process per database.** Nothing coordinates two processes on one database.
-- **Per-process state.** Transfer ordering, circuit-breaker state, the artefact replay cache and registry refresh events are kept in memory and start empty after a restart. Ordering is not guaranteed across retries.
-- **No streaming.** A message is sent and received whole. An async package is held in memory while it is processed, which bounds its size.
-- **Keys are plain PEM in the database** until C13 (encryption at rest, mTLS at the connector). Place the node behind a TLS terminator and protect the database.
-- **The registry source is a file.** There is no refresh over HTTP yet.
-- **No upgrade path.** Use a new database. Migrations run only on a fresh volume, and moving a 0.4 node to 0.5 has not been tested.
-- **Masking matches field names.** A `pii` rule applies to every field of its name, personal or not. In CSV it applies to columns, and quoted values that hold a comma are not handled.
-- **Two protocols: `dpdp` and `demo`.** The demo protocol is for demonstrations with synthetic data.
-- **The console has no UI tests.** A manual checklist is in the [release notes](docs/release/RELEASE-NOTES.md).
+- One node process per database. Nothing coordinates two processes on one database.
+- Per-process state. Transfer ordering, circuit-breaker state, the artefact replay cache and registry refresh events are kept in memory and start empty after a restart. Ordering is not guaranteed across retries.
+- No streaming. A message is sent and received whole. An async package is held in memory while it is processed, which bounds its size.
+- Keys are plain PEM in the database until C13 (encryption at rest, mTLS at the connector). Place the node behind a TLS terminator and protect the database.
+- The registry source is a file. There is no refresh over HTTP yet.
+- No upgrade path. Use a new database. Migrations run only on a fresh volume, and moving a 0.4 node to 0.5 has not been tested.
+- Masking matches field names. A `pii` rule applies to every field of its name, personal or not. In CSV it applies to columns, and quoted values that hold a comma are not handled.
+- Two protocols: `dpdp` and `demo`. The demo protocol is for demonstrations with synthetic data.
+- The console has no UI tests. A manual checklist is in the [release notes](docs/release/RELEASE-NOTES.md).
 
 In the DPDP pack:
 
-- **The extension packs are not built.** Share artefacts are not implemented. `ChainVerifier` covers signatures, the event and receipt chains and the PCA window, not full schema validation.
-- **Nodes do not sign artefacts.** The application holds the key the registry lists. The node has no signing API.
-- **Audit export is provisional** (`0.4-provisional`) until the specification's trace schema is supplied. It carries no payloads.
-- **CSV data contracts are not checked** for the basis reference and handle rules. The specification defines them for JSON only.
-- **Not built yet:** auto-accept of approved templates, routing of a retired node to its successor (decision D8), and a registry refresh on an unknown artefact `kid`.
+- The extension packs are not built. Share artefacts are not implemented. `ChainVerifier` covers signatures, the event and receipt chains and the PCA window, not full schema validation.
+- Nodes do not sign artefacts. The application holds the key the registry lists. The node has no signing API.
+- Audit export is provisional (`0.4-provisional`) until the specification's trace schema is supplied. It carries no payloads.
+- CSV data contracts are not checked for the basis reference and handle rules. The specification defines them for JSON only.
+- Not built yet: auto-accept of approved templates, routing of a retired node to its successor (decision D8), and a registry refresh on an unknown artefact `kid`.
 
 ## Security
 
@@ -213,10 +213,10 @@ In the DPDP pack:
 
 The receiving node calls a sync contract's `sync_responder_url`. So that anything else that can reach that URL is refused, the node signs every forwarded call with a per-contract shared secret.
 
-- **The secret.** The node generates it (32 random bytes, hex) and returns it once: in the `create_contract` reply, or, for a service from the profile, in the first `set_profile_responder` reply. It stays on the receiving node and is never sent to participants. `rotate_responder_secret` replaces it and returns the new one once. A responder still on the old secret refuses the calls, so update it at once.
-- **The headers.** Each call carries `X-DX-Contract-Id`, `X-DX-Timestamp` (milliseconds since the epoch) and `X-DX-Signature: v1=<hex>`. The signature is `HMAC-SHA256(secret, "v1\n" + contract_id + "\n" + timestamp + "\n" + hex(SHA-256(body)))` over the exact bytes of the request body. The call also carries `X-DX-Caller-Node-Id`, the verified partner that made it, and `X-DX-Trace-Id` and `X-DX-Deadline-Ms`. These three are not covered by the signature.
-- **What the responder does.** Recompute the signature and compare it in constant time. Check the contract id is the one it serves. Refuse with `401` if the signature is missing or wrong, or the timestamp is more than five minutes from its own clock. A captured call cannot be altered or reused for another contract. An exact replay inside the window is possible, so a responder that must prevent it should remember recent signatures.
-- **Reference code.** `test/mock_responder.py` (`/secure?secret=...`) and `examples/scripts/09-responder-auth.sh`. Network placement still applies as a second layer.
+- The secret. The node generates it (32 random bytes, hex) and returns it once: in the `create_contract` reply, or, for a service from the profile, in the first `set_profile_responder` reply. It stays on the receiving node and is never sent to participants. `rotate_responder_secret` replaces it and returns the new one once. A responder still on the old secret refuses the calls, so update it at once.
+- The headers. Each call carries `X-DX-Contract-Id`, `X-DX-Timestamp` (milliseconds since the epoch) and `X-DX-Signature: v1=<hex>`. The signature is `HMAC-SHA256(secret, "v1\n" + contract_id + "\n" + timestamp + "\n" + hex(SHA-256(body)))` over the exact bytes of the request body. The call also carries `X-DX-Caller-Node-Id`, the verified partner that made it, and `X-DX-Trace-Id` and `X-DX-Deadline-Ms`. These three are not covered by the signature.
+- What the responder does. Recompute the signature and compare it in constant time. Check the contract id is the one it serves. Refuse with `401` if the signature is missing or wrong, or the timestamp is more than five minutes from its own clock. A captured call cannot be altered or reused for another contract. An exact replay inside the window is possible, so a responder that must prevent it should remember recent signatures.
+- Reference code. `test/mock_responder.py` (`/secure?secret=...`) and `examples/scripts/09-responder-auth.sh`. Network placement still applies as a second layer.
 
 Set `TSI_DX_NODE_BOOTSTRAP_TOKEN` and a unique `TSI_DX_NODE_JWT_SECRET` before exposing a node. See the [Security Hardening Guide](docs/guides/security-hardening-guide.md) and [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
@@ -224,4 +224,4 @@ Set `TSI_DX_NODE_BOOTSTRAP_TOKEN` and a unique `TSI_DX_NODE_JWT_SECRET` before e
 
 Apache 2.0. The specification is licensed separately in its own repository. You are free to fork, modify and customise the code.
 
-Direct commits to `main` are restricted. To give a change back, email a short summary and a link to your branch to **admin@tsicoop.org**. Every contribution is reviewed for architectural alignment, readability and long-term maintenance before integration.
+Direct commits to `main` are restricted. To give a change back, email a short summary and a link to your branch to admin@tsicoop.org. Every contribution is reviewed for architectural alignment, readability and long-term maintenance before integration.

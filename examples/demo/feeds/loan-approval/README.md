@@ -1,7 +1,7 @@
 # Loan approvals: a bank and its fintechs
 
-Fintechs send loan applications to a bank. The bank approves or rejects each one. Each side runs its own node on its own machine, and the data goes directly between them. **Synthetic data
-only**: read [what partners need to know](../../tunnel/README.md#tell-partners-first) first.
+Fintechs send loan applications to a bank. The bank approves or rejects each one. Each side runs its own node on its own machine, and the data goes directly between them. Synthetic data
+only: read [what partners need to know](../../tunnel/README.md#tell-partners-first) first.
 
 | Machine | Node | Needs |
 |---|---|---|
@@ -13,7 +13,7 @@ from `examples/demo/`.
 
 ## Set up
 
-**1. Bank machine.** Leave this running:
+Step 1. Bank machine. Leave this running:
 
 ```bash
 ./loan.py host
@@ -21,7 +21,7 @@ from `examples/demo/`.
 
 Wait for `Ready as BANK-NODE`.
 
-**2. Bank machine, second terminal:**
+Step 2. Bank machine, second terminal:
 
 ```bash
 ./loan.py invite FINTECH-A
@@ -29,13 +29,13 @@ Wait for `Ready as BANK-NODE`.
 
 It prints a `join` command. Send it privately: the first machine to use it owns that ID.
 
-**3. Fintech machine.** Run the printed command and leave it running:
+Step 3. Fintech machine. Run the printed command and leave it running:
 
 ```bash
 ./loan.py join https://….trycloudflare.com/join/…
 ```
 
-**4.** Wait for `Ready to exchange` on both machines. A new tunnel address can take a few minutes to start working.
+4. Wait for `Ready to exchange` on both machines. A new tunnel address can take a few minutes to start working.
 `./loan.py members` shows who is in the network.
 
 For another one, run `invite FINTECH-B` and use its command on a third machine.
@@ -64,7 +64,7 @@ Docker or the machine:
 
 ## Tear down
 
-Press Ctrl+C in the `host` and `join` terminals, then on **each** machine:
+Press Ctrl+C in the `host` and `join` terminals, then on each machine:
 
 ```bash
 ./loan.py reset

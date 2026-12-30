@@ -1,7 +1,7 @@
 # Background verification: an employer and its verifiers
 
-An employer asks a verifier to check a candidate. The verifier returns the result, and the employer can later ask whether it still stands. Each side runs its own node on its own machine, and the data goes directly between them. **Synthetic data
-only**: read [what partners need to know](../../tunnel/README.md#tell-partners-first) first.
+An employer asks a verifier to check a candidate. The verifier returns the result, and the employer can later ask whether it still stands. Each side runs its own node on its own machine, and the data goes directly between them. Synthetic data
+only: read [what partners need to know](../../tunnel/README.md#tell-partners-first) first.
 
 | Machine | Node | Needs |
 |---|---|---|
@@ -13,7 +13,7 @@ from `examples/demo/`.
 
 ## Set up
 
-**1. Employer machine.** Leave this running:
+Step 1. Employer machine. Leave this running:
 
 ```bash
 ./bgv.py host
@@ -21,7 +21,7 @@ from `examples/demo/`.
 
 Wait for `Ready as EMPLOYER-NODE`.
 
-**2. Employer machine, second terminal:**
+Step 2. Employer machine, second terminal:
 
 ```bash
 ./bgv.py invite VERIFIER-A
@@ -29,13 +29,13 @@ Wait for `Ready as EMPLOYER-NODE`.
 
 It prints a `join` command. Send it privately: the first machine to use it owns that ID.
 
-**3. Verifier machine.** Run the printed command and leave it running:
+Step 3. Verifier machine. Run the printed command and leave it running:
 
 ```bash
 ./bgv.py join https://….trycloudflare.com/join/…
 ```
 
-**4.** Wait for `Ready to exchange` on both machines. A new tunnel address can take a few minutes to start working.
+4. Wait for `Ready to exchange` on both machines. A new tunnel address can take a few minutes to start working.
 `./bgv.py members` shows who is in the network.
 
 For another one, run `invite VERIFIER-B` and use its command on a third machine.
@@ -69,7 +69,7 @@ Docker or the machine:
 
 ## Tear down
 
-Press Ctrl+C in the `host` and `join` terminals, then on **each** machine:
+Press Ctrl+C in the `host` and `join` terminals, then on each machine:
 
 ```bash
 ./bgv.py reset

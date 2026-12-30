@@ -1,25 +1,25 @@
 # Registry and Profile Guide
 
-**For:** whoever sets up a node and decides what it trusts.
+For: whoever sets up a node and decides what it trusts.
 
-**You will learn:** what the registry and profile are, which settings point the node at them, and how to check that it works.
+You will learn: what the registry and profile are, which settings point the node at them, and how to check that it works.
 
 ## The idea
 
 Two files tell a node what to do.
 
-- The **registry** is a signed list of who is taking part. A node talks only to the nodes in it. There is no handshake, and you cannot add a partner by hand.
-- The **profile** lists the services each role offers, and who may call them. From the two files the node creates its service contracts by itself.
+- The registry is a signed list of who is taking part. A node talks only to the nodes in it. There is no handshake, and you cannot add a partner by hand.
+- The profile lists the services each role offers, and who may call them. From the two files the node creates its service contracts by itself.
 
 Why a signed list? Every node can check it for itself. Nobody has to trust the server that delivered it, only the key that signed it.
 
-This guide describes the **DPDP** pack. A demo node uses the same settings, with the differences under [Demo nodes](#demo-nodes).
+This guide describes the DPDP pack. A demo node uses the same settings, with the differences under [Demo nodes](#demo-nodes).
 
-A DPDP node has **one role**, chosen at setup: consent manager (**CM**), data fiduciary (**DF**) or data processor (**DP**).
+A DPDP node has one role, chosen at setup: consent manager (CM), data fiduciary (DF) or data processor (DP).
 
 ## Quick start: see a registry at work
 
-**Step 1: start two nodes and give them a registry.** Follow [Example scripts](../../examples/scripts/README.md#start-node-a-and-node-b), then:
+Step 1: start two nodes and give them a registry. Follow [Example scripts](../../examples/scripts/README.md#start-node-a-and-node-b), then:
 
 ```bash
 cd examples/scripts
@@ -28,9 +28,9 @@ cd examples/scripts
 
 Step 02 makes a key for each node, writes a test registry, trust root and profile to `.state/registry`, and waits until each node sees the other.
 
-**Step 2: look at it.** Open <http://localhost:8082>, sign in as `admin@example.org` with `Passw0rd!x`, and open **Registry**.
+Step 2: look at it. Open <http://localhost:8082>, sign in as `admin@example.org` with `Passw0rd!x`, and open Registry.
 
-*Checkpoint:* the snapshot is valid, and `NODE-B-NORTH` is listed as `Active`. The page is read-only.
+> Checkpoint: the snapshot is valid, and `NODE-B-NORTH` is listed as `Active`. The page is read-only.
 
 This test registry is for your machine only. It is not the registry used in conformance.
 
@@ -53,13 +53,13 @@ You may put the files in place after the node starts. It waits and tries again. 
 
 ## What the node does with the registry
 
-1. **Checks the whole snapshot.** Signature, validity of at most 24 hours, a sequence number higher than the last, the right environment, unique ids, role fields and references. If anything is wrong, it keeps the last good one until that expires.
-2. **Fails closed.** Once the snapshot expires with no good replacement, every call from and to another node is refused.
-3. **Updates the partner list.** A node listed as `ACTIVE` or `RETIRING` is `Active`. Any other, or one that is gone, is `Inactive`.
-4. **Updates contracts** from the profile.
-5. **Checks its own role.** If the registry gives a different role, or does not list this node, nothing is updated and calls stay refused.
+1. Checks the whole snapshot. Signature, validity of at most 24 hours, a sequence number higher than the last, the right environment, unique ids, role fields and references. If anything is wrong, it keeps the last good one until that expires.
+2. Fails closed. Once the snapshot expires with no good replacement, every call from and to another node is refused.
+3. Updates the partner list. A node listed as `ACTIVE` or `RETIRING` is `Active`. Any other, or one that is gone, is `Inactive`.
+4. Updates contracts from the profile.
+5. Checks its own role. If the registry gives a different role, or does not list this node, nothing is updated and calls stay refused.
 
-A node is refreshed at half the snapshot's validity. So a suspension takes effect for the next call after the next refresh. The **Registry** screen shows the snapshot, how long it is valid, why the last refresh was refused, and the partners. **Refresh now** (or `refresh_registry`) fetches at once.
+A node is refreshed at half the snapshot's validity. So a suspension takes effect for the next call after the next refresh. The Registry screen shows the snapshot, how long it is valid, why the last refresh was refused, and the partners. Refresh now (or `refresh_registry`) fetches at once.
 
 ## The profile
 
@@ -67,12 +67,12 @@ The specification's author writes the profile: one file for each role, for each 
 
 From its own role's file, a node creates:
 
-- its **own service contracts**, with every node that may call each service as a participant;
-- a **read-only copy** of each partner service it may call.
+- its own service contracts, with every node that may call each service as a participant;
+- a read-only copy of each partner service it may call.
 
 Both nodes work out the same contract ids, so they need not agree on them first. The terms are fixed. A new profile version makes new contracts, and a version the registry drops for the node retires its contracts. The node also has a built-in `DPDP-ARTEFACTS` contract for sending signed artefacts.
 
-In the console these contracts are labelled **Profile**. You cannot edit, invite to or suspend them.
+In the console these contracts are labelled Profile. You cannot edit, invite to or suspend them.
 
 ### Give each sync service a responder
 

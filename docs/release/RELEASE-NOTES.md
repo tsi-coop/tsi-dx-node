@@ -6,7 +6,7 @@ Contents: 1 build and run, 2 checks, 3 what is not covered, 4 manual console che
 
 ## 1. Build and run
 
-**Needs:** JDK 17, Maven, Docker with Compose v2, `curl`, `jq`, `openssl`, `base64`. The first `mvn test` downloads an embedded Postgres.
+Needs: JDK 17, Maven, Docker with Compose v2, `curl`, `jq`, `openssl`, `base64`. The first `mvn test` downloads an embedded Postgres.
 
 ```bash
 mvn test                                              # unit tests (271 tests, 1 skipped)
@@ -17,11 +17,11 @@ cd examples/scripts && ./stack.sh reset && ./stack.sh up && ./run-all.sh
 
 `run-all.sh` runs steps 01 to 11 on two nodes (A: data fiduciary on :8082, B: data processor on :8083) and ends with "All example steps passed". It takes about 15 minutes; step 07 stops and starts node B.
 
-**Database.** Postgres (the Compose image is `postgres:15-alpine`), one database per node, one node process per database. `db/01_init.sql` to `db/10_protocol.sql` run in order on a **fresh** volume (Compose mounts `db/` into `docker-entrypoint-initdb.d`). Scripts 01 to 09 are unchanged from 0.4; 10 stores the protocol. There is no upgrade from a 0.3 database: use a new volume. Moving an existing 0.4 node to 0.5 has not been tested.
+Database. Postgres (the Compose image is `postgres:15-alpine`), one database per node, one node process per database. `db/01_init.sql` to `db/10_protocol.sql` run in order on a fresh volume (Compose mounts `db/` into `docker-entrypoint-initdb.d`). Scripts 01 to 09 are unchanged from 0.4; 10 stores the protocol. There is no upgrade from a 0.3 database: use a new volume. Moving an existing 0.4 node to 0.5 has not been tested.
 
-**Protocol and role at init.** The protocol (`TSI_DX_NODE_PROTOCOL`) is stored at first setup and cannot be changed. First-time setup (`/init.html`, or `registeradmin` with `node_role`) takes the node role: on a DPDP node `DF`, `DP` or `CM`; a demo node has only `PARTNER`. It is stored in `node_config`, a database trigger refuses any later change or delete, and the registry must list the node with the same role or the node reconciles nothing. Setup is refused without `TSI_DX_NODE_BOOTSTRAP_TOKEN`.
+Protocol and role at init. The protocol (`TSI_DX_NODE_PROTOCOL`) is stored at first setup and cannot be changed. First-time setup (`/init.html`, or `registeradmin` with `node_role`) takes the node role: on a DPDP node `DF`, `DP` or `CM`; a demo node has only `PARTNER`. It is stored in `node_config`, a database trigger refuses any later change or delete, and the registry must list the node with the same role or the node reconciles nothing. Setup is refused without `TSI_DX_NODE_BOOTSTRAP_TOKEN`.
 
-**Settings** (all environment variables):
+Settings (all environment variables):
 
 | Variable | Meaning |
 |---|---|
@@ -33,16 +33,16 @@ cd examples/scripts && ./stack.sh reset && ./stack.sh up && ./run-all.sh
 | `TSI_DX_NODE_PROFILE_DIR` | Directory holding the profile (services, schemas, terms). |
 | `TSI_DX_NODE_REGISTRY_POLL_SECONDS` | Refresh interval; a snapshot is also refreshed at half its validity. |
 | `TSI_DX_NODE_BRAND_NAME` | Optional. Display name for the console, any length. Unset keeps "TSI DX Node". |
-| `TSI_DX_NODE_PEER_SCHEME` | `https` (default) or `http`. `http` is accepted **only** in test mode. |
+| `TSI_DX_NODE_PEER_SCHEME` | `https` (default) or `http`. `http` is accepted only in test mode. |
 | `TSI_DX_NODE_BOOTSTRAP_TOKEN`, `TSI_DX_NODE_JWT_SECRET` | Set both before exposing a node. |
 
 With the registry file, trust root and profile directory not all set, the node refuses every peer call (fail closed).
 
-**Test mode.** `TSI_DX_NODE_MODE=test` accepts only a snapshot with `environment: test`; its key ids must start `test-`, and a production snapshot may not use that prefix (D9). Every console page shows a test-mode banner. A production node refuses a test snapshot and the reverse.
+Test mode. `TSI_DX_NODE_MODE=test` accepts only a snapshot with `environment: test`; its key ids must start `test-`, and a production snapshot may not use that prefix (D9). Every console page shows a test-mode banner. A production node refuses a test snapshot and the reverse.
 
-**Scheme per environment.** Local example stack: `http`, test mode. Anything else: `https` (the default), production mode, real certificates. mTLS at the connector is Phase 4 (C13); until then place the node behind a TLS terminator.
+Scheme per environment. Local example stack: `http`, test mode. Anything else: `https` (the default), production mode, real certificates. mTLS at the connector is Phase 4 (C13); until then place the node behind a TLS terminator.
 
-**Local registry.** The example scripts make a test registry with `DevRegistryTool` (test sources, local use only). It is not a registry service and must not be used for production.
+Local registry. The example scripts make a test registry with `DevRegistryTool` (test sources, local use only). It is not a registry service and must not be used for production.
 
 ## 2. Checks
 
@@ -88,54 +88,54 @@ Also unproven or open:
 
 Run against the example stack (`./stack.sh up`, then steps 01 and 02) with node A on `http://localhost:8082`. Tick each line. The API behind every page is covered by the unit tests and the example scripts; this checks what they cannot see.
 
-**All pages**
+### All pages
 - [ ] A red test-mode banner is at the top (`web/banner.js`); it is absent when the node runs in production mode.
 - [ ] The sidebar has no Consent link; the Partnerships section leads only to the registry view.
 - [ ] Signed out, every page except login, init and password reset sends you to login.
 
-**Setup (`init.html`)** (fresh node)
+Setup (`init.html`) (fresh node)
 - [ ] The Node Role selector is required and says it is permanent.
 - [ ] Setup without the setup token is refused with a clear message.
 
-**Login and password reset**
+### Login and password reset
 - [ ] Login works; a wrong password is refused; password reset sends the user to the reset page.
 
-**Dashboard**
+### Dashboard
 - [ ] Shows the node role and the registry status (snapshot `seq`, environment, valid until).
 - [ ] With the registry file removed or expired, the status turns red and says the node fails closed.
 
-**Registry**
+### Registry
 - [ ] Lists nodes from the registry, read-only: no create, accept or terminate buttons.
 - [ ] Refresh Registry works and updates the snapshot `seq`.
 - [ ] A suspended or revoked entry shows as Inactive after a refresh, no restart.
 
-**Data Contracts**
+### Data Contracts
 - [ ] Profile contracts appear read-only with a Profile label and version; `Retired` shows as a status.
 - [ ] New Contract is hidden on a CM node and offered on DF and DP.
 - [ ] The sync wizard has a response-schema field; the inspector shows it.
 - [ ] A new sync contract shows the responder secret once; reopening shows `sync_responder_auth: true` and no secret.
 - [ ] Rotate responder secret shows the new secret once.
 
-**Data Transfers**
+### Data Transfers
 - [ ] A CM node does not show the send screen.
 - [ ] The Arrivals tab lists received transfers in order.
 - [ ] A failed transfer shows its attempt count and reason, and Resend puts it back to Pending.
 
-**API Keys**
+### API Keys
 - [ ] Setting a webhook URL shows its signing secret once; setting it again shows a new one.
 
-**Audit**
+### Audit
 - [ ] The log lists events and searches by text.
 - [ ] Entering a trace id and pressing Export downloads the trace file, and a `AUDIT_EXPORTED` event appears.
 - [ ] The export holds no payloads and carries the node mode.
 
-**Settings**
+### Settings
 - [ ] Node Keys: Generate transport key shows the public JWK; no private key is shown.
 - [ ] Artefact keys: Generate, Rotate and Retire work; a retired key stays listed as Retired.
 - [ ] In test mode, key ids default to `test-art-...`; a key id without `test-` is refused.
 - [ ] Export registry keys downloads the node's public keys.
 
-**Users**
+### Users
 - [ ] Add, change and remove a user; role-based access still applies.
 
 ## 5. Where the rest is
