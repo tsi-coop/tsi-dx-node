@@ -4,7 +4,7 @@ All notable changes to TSI DX Node are recorded here. The format follows [Keep a
 
 Releases before 0.2.1 were not formally versioned and are not itemised.
 
-## [0.5.0] - Unreleased
+## [0.5.0] - 2026-12-30
 
 The node splits into a protocol-neutral core with DPDP and demo packs, gains a partner demo that runs between machines, and fixes the defects found in 0.4. The wire format, registry format, settings, APIs and database scripts are those of 0.4, apart from what is listed under Added, Changed and Fixed. Moving an existing 0.4 node to 0.5 has not been tested.
 
@@ -40,7 +40,7 @@ The node splits into a protocol-neutral core with DPDP and demo packs, gains a p
 - Contract `pii` rules reached top-level fields only, so personal data inside a list or object travelled as it was.
 - Step 11 of the example scripts looked for a page that 0.4 had removed.
 
-## [0.4.0] - Unreleased
+## [0.4.0] - 2026-12-06
 
 The node becomes the reference runtime for an open DPDP interoperability specification. This is a clean break from 0.3: there is no upgrade path, no 0.3/0.4 interoperability, and a 0.3 database cannot be reused. Initialise new nodes on new databases.
 

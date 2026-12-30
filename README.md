@@ -104,7 +104,7 @@ The specification repository has a four-node demo in `reference/`: a CM pair, a 
 
 ## Quick Start
 
-You need Docker with Docker Compose v2, and a terminal. 0.5 has no published image yet, so you also need JDK 17 and Maven for a local build.
+You need Docker with Docker Compose v2, and a terminal. The example scripts use a local build, so you also need JDK 17 and Maven.
 
 1. Clone the repository:
    ```bash
