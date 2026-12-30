@@ -74,6 +74,7 @@ public class RuntimeStarter implements ServletContextListener {
                 RuntimeHolder.install(runtime, config.peerScheme);
             }
             runtime.tick();
+            if (config.mode == RegistryClient.Mode.PRODUCTION) org.tsicoop.dxnode.framework.PeerTls.publish();
             if (runtime.lastProblem() != null) System.err.println("[Runtime] " + runtime.lastProblem());
         } catch (Exception e) {
             System.err.println("[Runtime] tick failed: " + e.getMessage());

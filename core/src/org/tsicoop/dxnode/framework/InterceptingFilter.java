@@ -92,6 +92,17 @@ public class InterceptingFilter implements Filter {
                          }
                          // The header only routes the call; the peer is authenticated by its signature.
                          String reason = PeerAuth.verify(req, peerFunction(req), peerBody(req));
+                         // With no registry to judge by, answer 503: a sender retries that, but treats 401 and 403 as final.
+                        if (reason == null) {
+                            try {
+                                org.tsicoop.dxnode.runtime.Gates.ready();
+                            } catch (org.tsicoop.dxnode.registry.RegistryException notReady) {
+                                res.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, notReady.getMessage());
+                                return;
+                            }
+                        }
+                        // In production the signer must also be the one at the other end of the TLS connection.
+                         if (reason == null) reason = PeerTls.checkCaller(req, (String) req.getAttribute(PeerAuth.ATTR_PEER));
                          if (reason != null) {
                              res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized - " + reason);
                              return;

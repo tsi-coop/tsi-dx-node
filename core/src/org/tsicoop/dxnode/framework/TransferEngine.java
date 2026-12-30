@@ -246,7 +246,7 @@ public class TransferEngine implements ServletContextListener {
                 .header("X-DX-FUNCTION", "receive_transfer_stream")
                 .POST(HttpRequest.BodyPublishers.ofString(body)), body, receiverNodeId)
                 .build();
-        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        return PeerTls.clientFor(receiverNodeId, httpClient).send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     /** True for the answer a v0.4 node gives to an RFC 3339 timestamp (the message of {@link Timestamp#valueOf}). */

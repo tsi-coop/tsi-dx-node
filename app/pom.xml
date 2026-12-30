@@ -44,6 +44,19 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- Test scope only: the mutual TLS test runs the server side in a real Jetty -->
+        <dependency>
+            <groupId>org.tsicoop.dxnode</groupId>
+            <artifactId>dxnode-jetty-mtls</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.jetty</groupId>
+            <artifactId>jetty-server</artifactId>
+            <version>12.1.10</version>
+            <scope>test</scope>
+        </dependency>
         <!-- core's test helpers -->
         <dependency>
             <groupId>org.tsicoop.dxnode</groupId>

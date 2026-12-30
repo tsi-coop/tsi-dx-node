@@ -9,11 +9,11 @@ ENV JETTY_BASE=/var/lib/jetty
 ENV JETTY_HOME=/usr/local/jetty
 ENV JETTY_RUN=/tmp/jetty
 
-RUN java -jar "$JETTY_HOME/start.jar" --add-modules=http,ssl,https,jdbc,jndi,ee10-deploy
+RUN java -jar "$JETTY_HOME/start.jar" --add-modules=http,ssl,https,jdbc,jndi,ee10-deploy,ext
 
 # Generate a dev self-signed keystore for the HTTPS/P2P connector on port 8443.
 # Partners.java always uses https:// (see normalizeUrl), so Jetty must serve TLS.
-# This cert is transport-only. Peers are authenticated at the app layer by message signature; mTLS is planned (C13).
+# Test mode uses this certificate. In production mode the node presents its own identity certificate instead (mTLS).
 RUN mkdir -p ${JETTY_BASE}/etc && keytool -genkeypair -alias jetty \
     -keyalg RSA -keysize 2048 \
     -keystore ${JETTY_BASE}/etc/keystore.p12 \
@@ -35,7 +35,14 @@ RUN { \
     echo 'jetty.sslContext.keyStoreType=PKCS12'; \
     echo 'jetty.sslContext.keyStorePassword=dev-p2p-tsi'; \
     echo 'jetty.sslContext.keyManagerPassword=dev-p2p-tsi'; \
+    echo 'jetty.ssl.sniHostCheck=false'; \
     } >> ${JETTY_BASE}/start.d/ssl.ini
+
+# Mutual TLS between nodes in production mode: Jetty's TLS settings come from our class, which otherwise behaves as Jetty's own.
+COPY target/dxnode-jetty-mtls.jar ${JETTY_BASE}/lib/ext/
+RUN sed 's/org\.eclipse\.jetty\.util\.ssl\.SslContextFactory\$Server/org.tsicoop.dxnode.jetty.PeerSslContextFactory/' \
+    ${JETTY_HOME}/etc/jetty-ssl-context.xml > ${JETTY_BASE}/etc/jetty-ssl-context.xml \
+    && grep -q PeerSslContextFactory ${JETTY_BASE}/etc/jetty-ssl-context.xml
 
 # Switch to the 'jetty' user
 USER jetty
@@ -43,7 +50,7 @@ USER jetty
 # Copy your WAR file into Jetty's webapps directory
 COPY target/tsi_dx_node.war ${JETTY_BASE}/webapps/root.war
 
-# Expose HTTP (browser UI) and HTTPS (P2P; mTLS planned)
+# Expose HTTP (browser UI) and HTTPS (P2P)
 EXPOSE 8080
 EXPOSE 8443
 

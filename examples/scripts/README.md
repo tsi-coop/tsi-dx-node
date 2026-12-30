@@ -11,7 +11,7 @@ The scripts use only the nodes' public HTTP API, with the DPDP pack. Read a scri
 From the repository root:
 
 ```bash
-mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.5 .
+mvn -q clean package -DskipTests && docker build -t tsi-dx-node .
 cd examples/scripts
 ./stack.sh up
 ./run-all.sh
@@ -37,7 +37,7 @@ Node A is a data fiduciary (DF). Node B is its data processor (DP). Roles are fi
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-mvn -q package -DskipTests && docker build -t tsi-dx-node:v0.5 .
+mvn -q package -DskipTests && docker build -t tsi-dx-node .
 docker network create tsi-p2p-net      # once; ignore "already exists"
 
 cd examples/scripts
@@ -306,7 +306,7 @@ These need a container to be stopped or the node to be started with a different 
 
 ### Remaining limits (not asserted)
 
-- The Jetty connector does not require client certificates. Peers are authenticated by the message signature, which holds behind a TLS-terminating proxy; still keep the P2P port reachable only from partners.
+- The example nodes run in test mode, so they use no client certificates. Peers are authenticated by the message signature. Production mode adds [mutual TLS](../../docs/guides/security-hardening-guide.md#mutual-tls-in-production), and these scripts are not written for it.
 - Every peer call must be signed. There is no unsigned bootstrap and no partner handshake: an unsigned `probe` or partnership proposal is refused with `401`, and a node the registry does not list or lists as suspended is refused too.
 - Node identity private keys are stored in the node database as PEM text. Protect the database and its backups accordingly.
 - Sequence ordering, the circuit breaker and the replay cache are per node process; run one node process per database.
@@ -334,7 +334,7 @@ Level 3. Remove the rest.
 
 ```bash
 docker network rm tsi-p2p-net                       # shared peer network; only if no other stack uses it
-docker rmi tsi-dx-node:v0.5                         # the image you built
+docker rmi tsi-dx-node                         # the image you built
 docker compose -p tsi-dx-node down -v               # only if you once ran a plain `docker compose up`
 ```
 

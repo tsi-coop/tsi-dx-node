@@ -10,6 +10,7 @@ services:
   server:
     environment:
       TSI_DX_NODE_MODE: "test"
+      TSI_DX_NODE_PROTOCOL: "dpdp"   # the example scripts use DPDP roles
       TSI_DX_NODE_REGISTRY_FILE: "/etc/dx/registry/registry.jws"
       TSI_DX_NODE_REGISTRY_TRUST_ROOT: "/etc/dx/registry/trust-root.json"
       TSI_DX_NODE_PROFILE_DIR: "/etc/dx/registry/profile"

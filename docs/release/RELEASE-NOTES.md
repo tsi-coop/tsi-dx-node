@@ -9,8 +9,8 @@ Contents: 1 build and run, 2 checks, 3 what is not covered, 4 manual console che
 Needs: JDK 17, Maven, Docker with Compose v2, `curl`, `jq`, `openssl`, `base64`. The first `mvn test` downloads an embedded Postgres.
 
 ```bash
-mvn test                                              # unit tests (271 tests, 1 skipped)
-mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.5 .
+mvn test                                              # unit tests (278 tests, 1 skipped)
+mvn -q clean package -DskipTests && docker build -t tsi-dx-node .
 docker network create tsi-p2p-net                     # once
 cd examples/scripts && ./stack.sh reset && ./stack.sh up && ./run-all.sh
 ```
@@ -26,7 +26,7 @@ Settings (all environment variables):
 | Variable | Meaning |
 |---|---|
 | `TSI_DX_NODE_MODE` | Required. `test` or `production`. Must equal the registry snapshot's `environment`, in both directions. |
-| `TSI_DX_NODE_PROTOCOL` | `dpdp` (default) or `demo`. |
+| `TSI_DX_NODE_PROTOCOL` | `demo` (default) or `dpdp`. |
 | `TSI_DX_NODE_PROTOCOL_VERSION` | Optional; `1.0` only for both protocols. |
 | `TSI_DX_NODE_REGISTRY_FILE` | Path to the signed registry snapshot (JWS). |
 | `TSI_DX_NODE_REGISTRY_TRUST_ROOT` | Path to the JWKS file holding the registry signer's public key. Only this key is trusted. |
@@ -40,7 +40,7 @@ With the registry file, trust root and profile directory not all set, the node r
 
 Test mode. `TSI_DX_NODE_MODE=test` accepts only a snapshot with `environment: test`; its key ids must start `test-`, and a production snapshot may not use that prefix (D9). Every console page shows a test-mode banner. A production node refuses a test snapshot and the reverse.
 
-Scheme per environment. Local example stack: `http`, test mode. Anything else: `https` (the default), production mode, real certificates. mTLS at the connector is Phase 4 (C13); until then place the node behind a TLS terminator.
+Scheme per environment. Local example stack: `http`, test mode. Anything else: `https` (the default), production mode, real certificates. In production mode the two nodes also use mutual TLS, with the keys the registry lists. Nothing that ends TLS may sit between them.
 
 Local registry. The example scripts make a test registry with `DevRegistryTool` (test sources, local use only). It is not a registry service and must not be used for production.
 
@@ -63,6 +63,10 @@ Not checked on the final 0.5 code:
 
 Run on 30 December 2026, after the demo pack and protocol selection were added, on copies with their own names and ports: unit tests (271, 1 skipped); `run-all.sh` on DPDP nodes; `demo.py run`, the screens, `join_test.py` for loan, bgv and cyber, and `loopback_test.py` on demo nodes; a demo database started as `dpdp` is refused. The specification's four-node DPDP demo also passed on this code: the verifier passes, the tampered copy is refused (`RLY-002`, `SIG-002`), node checks 11 pass, 0 fail, 2 known gaps. Not run on this code: the demos over real Cloudflare tunnels.
 
+Run on 30 December 2026 after mutual TLS was added: unit tests (278, 0 failed, 1 skipped); example steps 01 to 10 on two nodes in production mode, with hand-made peer calls changed to send a client certificate and test key ids renamed (step 06: 108 passed, 0 failed); all 11 steps in test mode, where step 07 failed once on the restart timing below and then passed five times. The four-node demo and the partner demos were not run again.
+
+Run on 30 December 2026 after the default pack became `demo` and the restart answer became `503`: unit tests (278, 0 failed, 1 skipped); all 11 steps in test mode on DPDP nodes; 30 transfers sent while node B restarted, all delivered (4 had first been answered `503`). The four-node demo, the partner demos and production mode were not run again.
+
 ## 3. What is not covered
 
 Gate tests (1 of 87):
@@ -79,6 +83,7 @@ Also unproven or open:
 
 - The console has no UI tests and is not in the gate. Section 4 is a manual check, to be clicked through once before Phase 1 starts; the author accepts it for now.
 - Private keys (identity and artefact) are stored as plain PEM until C13.
+- Mutual TLS was tested between two nodes on one machine, in production mode. It has not been run between machines, or through a load balancer that passes TCP through.
 - The node does not compare its own registry entry with its local keys.
 - CSV data contracts are not checked for the basis and handle rules (the spec defines them for JSON only).
 - `ChainVerifier` checks signatures, the event and receipt chains, the state path and the PCA window. It does not do JSON Schema validation, relay coverage, or the rights, sharing and lifecycle packs.

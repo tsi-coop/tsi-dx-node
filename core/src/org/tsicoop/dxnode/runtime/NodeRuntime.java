@@ -96,6 +96,9 @@ public final class NodeRuntime {
         if (!me.roles.contains(configuredRole)) {
             throw new IllegalStateException("This node is initialised as " + configuredRole + " but the registry lists it as " + me.roleNames() + ".");
         }
+        if (client.mode() == RegistryClient.Mode.PRODUCTION && org.tsicoop.dxnode.framework.PeerTls.isQuickTunnel(me.fqdn)) {
+            throw new IllegalStateException("This node's registry address is a trycloudflare.com tunnel, which is refused in production.");
+        }
         ContractStore.apply(ProfileReconciler.plan(me, s, profiles));
         PartnerSync.apply(s, localNodeId);
         reconciledSeq = s.seq;

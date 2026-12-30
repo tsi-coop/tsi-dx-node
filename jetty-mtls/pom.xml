@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.tsicoop.dxnode</groupId>
+        <artifactId>tsi_dx_node_parent</artifactId>
+        <version>0.5.0</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>dxnode-jetty-mtls</artifactId>
+    <name>TSI DX Node mutual TLS for Jetty</name>
+
+    <dependencies>
+        <!-- The server has these; the version is the one in the jetty:jdk17 image. -->
+        <dependency>
+            <groupId>org.eclipse.jetty</groupId>
+            <artifactId>jetty-util</artifactId>
+            <version>12.1.10</version>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <sourceDirectory>src</sourceDirectory>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <!-- beside the WAR, where the Dockerfile picks it up -->
+                    <outputDirectory>${project.basedir}/../target</outputDirectory>
+                    <finalName>dxnode-jetty-mtls</finalName>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

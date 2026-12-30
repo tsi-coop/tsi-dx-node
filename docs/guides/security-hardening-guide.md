@@ -19,7 +19,7 @@ Work down this list.
 | `TSI_DX_NODE_MODE` | `production` for real use | Yes |
 | `TSI_DX_NODE_REGISTRY_TRUST_ROOT` | The registry signer's public key. Whoever controls this file controls whom you trust | Yes |
 | `TSI_DX_NODE_ENV` | `development`, `local` or `dev` drop the `Secure` cookie flag for plain-http testing. Leave it as `production` (default) | Recommended |
-| `TSI_DX_NODE_PROTOCOL` | `dpdp` (default). `demo` is for synthetic data only | No |
+| `TSI_DX_NODE_PROTOCOL` | `dpdp` for real use. Unset means `demo`, which is for synthetic data only | No |
 | `TSI_DX_NODE_PEER_SCHEME` | Leave unset (`https`). `http` works only in test mode | No |
 | `TSI_DX_NODE_MAINTENANCE_SECONDS` | How often old data is cleared. Default `3600` | No |
 
@@ -28,7 +28,40 @@ Then control the network and the data:
 - Only partner nodes should reach your node's peer port.
 - Only your node should reach a responder. The responder should also check `X-DX-Signature`. See [Responder authentication](../../README.md#responder-authentication).
 - Protect the database and its backups. Node keys are stored there as plain PEM text.
-- Put the node behind a TLS terminator.
+- In production, let partners reach port `8443` directly. See [Mutual TLS](#mutual-tls-in-production).
+- Port `8080` is plain HTTP. Put your own TLS proxy in front of it for the console and the Client API.
+
+## Mutual TLS in production
+
+Signatures prove who sent a message. Mutual TLS also proves who is at the other end of the connection, and hides the traffic from anyone in between.
+
+It is on when `TSI_DX_NODE_MODE` is `production`. There is nothing else to switch on. In `test` mode it is off.
+
+Both nodes show a certificate made from their transport key. Each accepts the other only if the registry lists that key. No certificate authority is involved. Names and expiry dates are not checked.
+
+Set it up like this.
+
+Step 1. Run the image built from this repository. It carries the Jetty part of mutual TLS.
+
+Step 2. Publish port `8443`, so partners can reach it.
+
+Step 3. Generate the transport key and put its public key in your registry entry.
+
+Step 4. Give your address in the registry as `host:8443`, using the port partners reach.
+
+Do not put anything that ends TLS between two nodes. A load balancer or gateway that passes TCP through is fine. A `trycloudflare.com` address is refused.
+
+What is refused:
+
+- A certificate whose key the registry does not list, or lists as suspended. The connection fails.
+- A peer call with no certificate, including any peer call on port `8080`. The node answers `401`.
+- A certificate that belongs to a different node than the one that signed the call. The node answers `401`.
+
+The console and the Client API need no client certificate.
+
+A node in production mode cannot exchange with a 0.4 node, which has no certificate to show.
+
+If you replace your transport key, partners refuse you until the registry lists the new one.
 
 Make each secret with:
 
@@ -123,7 +156,7 @@ The receiver answers `401` when:
 - the call was meant for another node;
 - the body names a different sender.
 
-Because the message itself is signed, this works behind a load balancer or TLS terminator. The node does not yet require client certificates.
+In test mode the signature alone proves the sender, so a TLS terminator may sit in front. In production mode the node also needs the sender's certificate. See [Mutual TLS](#mutual-tls-in-production).
 
 ### 6. The receiver checks again
 

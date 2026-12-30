@@ -34,10 +34,10 @@ class DemoPackTest {
     void restore() { Protocol.install(new DpdpPack()); }
 
     @Test
-    void unsetMeansDpdpAndUnknownValuesAreRefused() {
-        assertEquals("dpdp", Packs.select(Map.of()).id());
-        assertEquals("demo", Packs.select(Map.of("TSI_DX_NODE_PROTOCOL", "demo")).id());
-        assertEquals("dpdp", Packs.select(Map.of("TSI_DX_NODE_PROTOCOL_VERSION", "1.0")).id());
+    void unsetMeansDemoAndUnknownValuesAreRefused() {
+        assertEquals("demo", Packs.select(Map.of()).id());
+        assertEquals("dpdp", Packs.select(Map.of("TSI_DX_NODE_PROTOCOL", "dpdp")).id());
+        assertEquals("demo", Packs.select(Map.of("TSI_DX_NODE_PROTOCOL_VERSION", "1.0")).id());
         assertThrows(IllegalStateException.class, () -> Packs.select(Map.of("TSI_DX_NODE_PROTOCOL", "tprm")));
         assertThrows(IllegalStateException.class, () -> Packs.select(Map.of("TSI_DX_NODE_PROTOCOL_VERSION", "2.0")));
     }

@@ -6,18 +6,18 @@
 # $STATE_DIR/registry, which 02-identity-and-registry.sh writes.
 #
 # Usage:  ./stack.sh up | down | reset | status
-#   up      start both nodes (builds nothing: set DX_IMAGE, default tsi-dx-node:v0.5, build it first)
+#   up      start both nodes (builds nothing: set DX_IMAGE, default tsi-dx-node, build it first)
 #   down    stop both nodes, keep their data
 #   reset   stop both nodes and delete THEIR 0.4 volumes (dx_v04_*) and the script state; nothing else is touched
 #
 # Build the image first, from the repository root:
-#   mvn -q package -DskipTests && docker build -t tsi-dx-node:v0.5 .
+#   mvn -q package -DskipTests && docker build -t tsi-dx-node .
 # The Docker network must exist once:  docker network create tsi-p2p-net
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 command -v docker >/dev/null 2>&1 || die "docker not found"
 ROOT="$(cd "$EXAMPLES_DIR/../.." && pwd)"
-IMAGE="${DX_IMAGE:-tsi-dx-node:v0.5}"
+IMAGE="${DX_IMAGE:-tsi-dx-node}"
 mkdir -p "$STATE_DIR/registry"   # created here, as you, so the read-only bind mount is not root-owned
 
 compose() {   # a|b args...

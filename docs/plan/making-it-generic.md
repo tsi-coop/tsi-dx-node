@@ -289,7 +289,7 @@ The demo and example scripts do not cover every rule, and the specification's si
 
 **Progress (30 December 2026):** built. `pack/demo`, `TSI_DX_NODE_PROTOCOL` and its version setting, `db/10_protocol.sql`, console roles from the pack, and the demo kit on the demo protocol. A node is checked against its stored protocol at start; if the database cannot be reached then, the check runs before the runtime starts and peer calls are refused until it passes.
 
-- **NODE-020** `TSI_DX_NODE_PROTOCOL` names the pack. Unset means `dpdp`.
+- **NODE-020** `TSI_DX_NODE_PROTOCOL` names the pack. Unset means `demo` (changed 30 December 2026; it was `dpdp`).
 - **NODE-021** The choice is stored at first setup and MUST NOT change. The database enforces this, and the node refuses to start if the setting disagrees.
 - **NODE-022** `node_role` widens from `VARCHAR(2)` with a `CM/DF/DP` check to text validated by the pack. It is empty when a protocol takes roles from the registry.
 - **NODE-023** Withdrawn 29 December 2026: carrying over an existing 0.4 database is not needed.
@@ -349,11 +349,9 @@ v0.4 has none of it: Jetty does not require a client certificate, `P2PClient` pr
 
 Decided 30 December 2026: the certificate uses the registry's existing transport key. The registry format does not change. One key then both signs messages and secures the connection.
 
-MTLS-004 is already done; the other requirements are not built.
+Also decided 30 December 2026: there is no transition setting. A node in production mode cannot exchange with a v0.4 node, as 0.5 nodes start on a fresh database anyway.
 
-To decide before building:
-
-- How existing deployments move over, since a node that requires client certificates refuses every v0.4 peer.
+Built 30 December 2026: MTLS-001 to MTLS-007. One point differs from the acceptance test below. The HTTPS port also serves the console and client API (MTLS-006), so a peer with no certificate is refused at the request, not at connection time. A key the registry does not list, or a suspended entry, is refused at connection time.
 
 Acceptance: two nodes exchange on both lanes; a peer with no certificate, a key the registry does not list, or a suspended entry is refused at connection time.
 

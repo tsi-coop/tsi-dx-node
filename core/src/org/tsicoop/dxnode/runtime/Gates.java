@@ -15,6 +15,14 @@ public final class Gates {
 
     private Gates() {}
 
+    /**
+     * Whether this node has a registry to judge a caller by. It has none for a few seconds after a start, and none once
+     * the snapshot held has expired. That passes, so the caller is told to try again, not that it is refused.
+     */
+    public static void ready() throws RegistryException {
+        RuntimeHolder.require().client().snapshot();
+    }
+
     /** Enforcement point 3: before sending to {@code calleeNodeId}. */
     public static RegistryNode beforeSend(String calleeNodeId) throws RoleException, RegistryException {
         NodeRuntime r = RuntimeHolder.require();

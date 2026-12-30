@@ -144,7 +144,7 @@ public class SyncEngine {
         String nonce = UUID.randomUUID().toString();
         persistCallerNonce(nonce, contractId, idempotencyKey, timeoutMs);
 
-        // 5. Build and dispatch P2P request over pooled mTLS connection
+        // 5. Build and dispatch P2P request over a pooled TLS connection
         JSONObject p2pPayload = new JSONObject();
         p2pPayload.put("_func",            "receive_sync_request");
         p2pPayload.put("contract_id",      contractId.toString());
@@ -160,7 +160,7 @@ public class SyncEngine {
 
         String targetUrl = org.tsicoop.dxnode.runtime.RuntimeHolder.peerBaseUrl(partnerFqdn) + "/api/admin/transfers";
 
-        HttpClient client = P2PClient.buildPooled(partnerFqdn, Duration.ofMillis(timeoutMs));
+        HttpClient pooled = P2PClient.buildPooled(partnerFqdn, Duration.ofMillis(timeoutMs));
 
         JSONObject governedResponse = null;
         String logStatus  = "ERROR";
@@ -177,7 +177,7 @@ public class SyncEngine {
                     p2pPayload.toJSONString(), receiverNodeId)
                     .build();
 
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = PeerTls.clientFor(receiverNodeId, pooled).send(request, HttpResponse.BodyHandlers.ofString());
 
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
                 JSONObject responseBody = (JSONObject) new JSONParser().parse(response.body());

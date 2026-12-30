@@ -10,21 +10,25 @@ The node splits into a protocol-neutral core with DPDP and demo packs, gains a p
 
 ### Added
 
-- Choice of protocol. `TSI_DX_NODE_PROTOCOL` selects `dpdp` (default) or `demo`; `db/10_protocol.sql` stores it at first setup and refuses any change. `TSI_DX_NODE_PROTOCOL_VERSION` is checked against the versions the pack contains. The setup page offers the protocol's roles.
+- Mutual TLS between nodes in production mode. Each node presents its transport key's certificate and accepts only the key the registry lists. A peer call without it is refused, so nothing that ends TLS may sit between two nodes, and a production 0.5 node cannot exchange with a 0.4 node. A `trycloudflare.com` address is refused. Test mode is unchanged.
+- Choice of protocol. `TSI_DX_NODE_PROTOCOL` selects `demo` (default) or `dpdp`; `db/10_protocol.sql` stores it at first setup and refuses any change. `TSI_DX_NODE_PROTOCOL_VERSION` is checked against the versions the pack contains. The setup page offers the protocol's roles.
 - Demo protocol (`pack/demo`): one role, `PARTNER`; any active partner may call any other; no message rules beyond the contract's JSON Schema; its own registry type, so demo and DPDP nodes do not accept each other's registry.
 - Partner demo (`examples/demo`), on the demo protocol. Loan approvals, background verification and cyber assurance, on one machine or between machines over Cloudflare quick tunnels (`host`, `invite`, `join`, then `send`, `inbox`, `approve` or `reject`). Synthetic data only.
 - Core and pack modules. `core` knows no protocol; `pack/dpdp` holds the DPDP roles, registry fields and rules, call policy, message checks and error codes; `app` assembles them into the same `target/tsi_dx_node.war`. A node with no pack refuses every peer call. Java sources moved from `src/` to `core/src`, `pack/dpdp/src` and `app/src`; `core` has its own tests in `core/test`.
 
 ### Changed
 
+- The default protocol is `demo`. A DPDP node must set `TSI_DX_NODE_PROTOCOL=dpdp` before first setup.
 - Masking reaches nested fields. A `pii_anonymization` rule applies to every field of its name at any depth, inside objects and lists. A field that shares the name is anonymised too. A receiver refuses a nested field sent in the clear, so a 0.4 sender of such data is refused by a 0.5 receiver.
 - A rule of `NONE` leaves a JSON value as it is. It used to turn a number into text.
 - `message_timestamp` is sent as RFC 3339. A 0.4 peer's form is still accepted, and is sent to a 0.4 peer that refuses the new one.
 - Each transfer's file is stored in its own folder, `<storage path>/<transfer_id>/<file_name>`. Files stored earlier are still read.
-- The example stack builds and runs `tsi-dx-node:v0.5`.
+- `docker-compose.p2p.yml` maps the HTTPS port to `8443` by default. It pointed at the HTTP port.
+- The example stack builds and runs `tsi-dx-node`.
 
 ### Fixed
 
+- A node that has just started, or whose registry has expired, answers a signed peer call with `503`. It used to answer `403`, or `401` in production mode, which a sender takes as final, so a transfer sent during a restart was marked `Failed`.
 - Security: a suspended participant could make itself `Active` again with `confirm_invitation`.
 - Security: if TLS trust setup failed, the outbound client trusted any certificate. It now refuses the connection.
 - Peers with certificates from public authorities could not be reached; the client trusted only the image's development certificate.

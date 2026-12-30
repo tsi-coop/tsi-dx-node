@@ -27,7 +27,7 @@ import java.util.List;
  * LOCAL DEVELOPMENT AND EXAMPLE SCRIPTS ONLY. Never shipped; lives in test sources.
  *
  * Writes what a node needs to take part in a local two-node run, using {@link MockRegistry}:
- *   registry.jws       the signed registry snapshot (test environment, valid 24 hours)
+ *   registry.jws       the signed registry snapshot (valid 24 hours; test environment unless -Ddx.registry.environment=production)
  *   trust-root.json    the signer's public key as a JWKS (the node's pinned trust root)
  *   profile/1/*.json   the test profile (one file per role)
  *
@@ -70,7 +70,8 @@ public final class DevRegistryTool {
                 .dp(bId)
                 .transportKey(aId, publicKey(aKey))
                 .transportKey(bId, publicKey(bKey))
-                .validity(Duration.ofHours(24));
+                .validity(Duration.ofHours(24))
+                .environment(System.getProperty("dx.registry.environment", "test"));
         // Re-running must give running nodes a snapshot newer than the one they hold: sequence by wall-clock seconds.
         reg.fqdn(aId, aHost).fqdn(bId, bHost).nextSequence(Instant.now().getEpochSecond());
         reg.signer(signerKeyFile(out.resolveSibling(out.getFileName() + "-signer.key")));

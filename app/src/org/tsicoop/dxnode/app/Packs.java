@@ -12,13 +12,13 @@ public final class Packs {
     private Packs() {}
 
     /**
-     * {@code TSI_DX_NODE_PROTOCOL} names the pack; unset means {@code dpdp} (NODE-020).
+     * {@code TSI_DX_NODE_PROTOCOL} names the pack; unset means {@code demo} (NODE-020).
      * {@code TSI_DX_NODE_PROTOCOL_VERSION} states one version, or two during a migration; unset means the pack's default.
      *
      * @throws IllegalStateException for an unknown protocol or a version the pack does not contain (NODE-027)
      */
     public static ProtocolPack select(Map<String, String> env) {
-        String name = value(env, "TSI_DX_NODE_PROTOCOL", "dpdp");
+        String name = value(env, "TSI_DX_NODE_PROTOCOL", "demo");
         ProtocolPack pack;
         switch (name) {
             case "dpdp": pack = new DpdpPack(); break;

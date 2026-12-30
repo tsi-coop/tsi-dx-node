@@ -41,7 +41,7 @@ All are environment variables. The node needs the registry file, the trust root 
 | Variable | Meaning |
 |---|---|
 | `TSI_DX_NODE_MODE` | Required. `test` or `production`. A registry for the other one is refused |
-| `TSI_DX_NODE_PROTOCOL` | `dpdp` (default) or `demo`. Stored at first setup. It cannot be changed |
+| `TSI_DX_NODE_PROTOCOL` | `demo` (default) or `dpdp`. A DPDP node must set `dpdp`. Stored at first setup. It cannot be changed |
 | `TSI_DX_NODE_PROTOCOL_VERSION` | Optional. `1.0` only in this release |
 | `TSI_DX_NODE_REGISTRY_FILE` | The signed registry snapshot (a compact JWS). A file is the only source in this release |
 | `TSI_DX_NODE_REGISTRY_TRUST_ROOT` | A JWKS file with the signer's public key. Only this key is accepted, so get it by a route you trust |

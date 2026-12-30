@@ -60,7 +60,9 @@ Two kinds of certificate are involved. Do not mix them up.
 - The transport certificate is built into the image. It only encrypts the connection. It is self-signed, for development.
 - The identity key is yours (step 6). Your node signs every message with it. The other node checks the signature against the key the registry lists.
 
-So trust comes from the signature, not from the TLS certificate. Pinning the registry key at the connection is planned (C13).
+These local nodes run in test mode. So trust comes from the signature, not from the TLS certificate.
+
+In production mode each node shows its identity key at the connection too. See [Mutual TLS](security-hardening-guide.md#mutual-tls-in-production).
 
 ---
 
@@ -81,7 +83,7 @@ docker network create tsi-p2p-net      # "already exists" is fine
 From the repository root, build the image from your checkout, then start both nodes with their own databases, a mock responder and the registry settings:
 
 ```bash
-mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.5 .
+mvn -q clean package -DskipTests && docker build -t tsi-dx-node .
 cd examples/scripts
 ./stack.sh up          # Node A on :8082, Node B on :8083
 ```

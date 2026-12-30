@@ -103,7 +103,7 @@ The registry is a signed JWS snapshot (`EdDSA` or `ES256`; `typ` set by the pack
 | Rule | Behaviour |
 |---|---|
 | Verification | Signature, `typ`, validity window (`iat <= now <= valid_until`, at most 24 hours), strictly increasing `seq` and `environment` matching the node's mode. Also unique ids, role-specific fields and references that resolve. Every CM must match its `entries[]` item. A snapshot that fails any rule is refused as a whole and the previous good one stays in use until its own `valid_until` |
-| Fail closed | Past `valid_until` with no good replacement, every peer call is refused (`ERR_REGISTRY_EXPIRED`, mapped to `ERR_CM_NOT_REGISTERED`) |
+| Fail closed | Past `valid_until` with no good replacement, every peer call is refused (`ERR_REGISTRY_EXPIRED`, mapped to `ERR_CM_NOT_REGISTERED`). A node with no usable registry, including just after a start, answers `503` so that the sender retries |
 | At call time | Status is read from the cached snapshot on every call, so a `SUSPENDED` or `REVOKED` entry blocks the next call once a refresh has brought it in. No restart |
 | Refresh | At least once in half the validity, and on demand (`refresh_registry`). Source is a file in this release |
 | Role | The registry's role for a node is the only one trusted; a role a sender claims is never used, and a claim that disagrees is refused |
@@ -130,7 +130,9 @@ The receiving node refuses with `401` when:
 
 The header `X-DX-P2P-HANDSHAKE: DX-P2P-PROTOCOL-V1` is a fixed, public routing marker, not a credential: it only selects the peer-function allow-list below.
 
-This is message-level authentication, so it holds behind a TLS-terminating proxy. The Jetty connector does not require client certificates in this release.
+This is message-level authentication. In test mode it holds behind a TLS-terminating proxy.
+
+Production mode adds mutual TLS. Both ends present the certificate of their transport key, and accept only the key the registry lists for the other node. The HTTPS port asks for a client certificate but does not insist, because it also serves the console and the Client API. A listed key is checked during the handshake, and again on every peer request against the signer. The server side is a small Jetty class (`jetty-mtls`); the application hands it the key and the registry in memory.
 
 ### 3.4 The role lock (DPDP pack)
 
@@ -489,7 +491,7 @@ Compliance rationale. L1 and L2 apply to request and response alike. So real-tim
 
 | Area | Limit |
 |---|---|
-| Transport | The Jetty connector does not require client certificates; peers are authenticated by message signature and the registry key. Restrict the P2P port to partners anyway. The outbound client trusts Java's certificate authorities and the certificates in the node's transport keystore. If that setup fails, it refuses every TLS connection. Pinning to the registry's keys is planned (C13) |
+| Transport | Mutual TLS in production mode only; test mode relies on message signatures. Restrict the P2P port to partners anyway. A node that has just restarted answers `403` to peers until it has loaded the registry, and the sender treats that as final |
 | Registry source | A file only; no HTTP fetch. The snapshot sequence and refresh events are kept in memory (events are lost on restart) |
 | Artefacts | The artefact library (JCS, JWS with EdDSA or ES256, claim and replay checks) exists and is tested, and its keys are stored in the database, but the `jti` replay cache is in memory and the node does not sign artefacts through any API. Chain verification (DPDP) covers signatures, the event and receipt chains and the PCA window, not full schema validation |
 | Data-leg check (DPDP) | Applies to JSON data contracts only. CSV data contracts are not checked: nothing refuses them and nothing looks for `dpdp_ref` or a subject token, so the basis and handle rules are not enforced on CSV. The specification does not say how CSV carries the basis |
@@ -510,7 +512,6 @@ Compliance rationale. L1 and L2 apply to request and response alike. So real-tim
 
 | Item | Why |
 |---|---|
-| Client-certificate authentication at the connector | Defence in depth beside message signatures; needs per-deployment trust-store management |
 | Encrypt identity private keys at rest | Keys are stored as PEM text; use the KMS abstraction already in the codebase or an external KMS |
 | Shared state for scale-out | Required before running more than one node process per database |
 | Archive tier for retention | Retention deletes; the console's archive fields are not backed by a job |

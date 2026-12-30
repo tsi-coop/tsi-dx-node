@@ -1112,7 +1112,8 @@ public class DataContract implements Action {
                 .header("X-DX-P2P-HANDSHAKE", P2P_HANDSHAKE_TOKEN)
                 .POST(HttpRequest.BodyPublishers.ofString(payload.toJSONString())), payload.toJSONString(), null)
                 .build();
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = org.tsicoop.dxnode.framework.PeerTls.clientFor(calleeNodeId, httpClient)
+                .send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() >= 400)
             throw new Exception("Partner rejected P2P call [" + payload.get("_func") + "]: " + response.body());
     }

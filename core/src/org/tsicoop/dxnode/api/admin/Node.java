@@ -378,6 +378,7 @@ public class Node implements Action {
             pstmtUpdateFqdn.executeUpdate();
 
             conn.commit();
+            if (org.tsicoop.dxnode.framework.PeerTls.required()) org.tsicoop.dxnode.framework.PeerTls.reloadIdentity();
             System.err.println("[Node DEBUG] Identity activation successful for " + fqdnFromCert);
             return new JSONObject() {{ put("success", true); put("message", "Identity activated for: " + fqdnFromCert); }};
         } catch (SQLException e) {

@@ -17,6 +17,7 @@
         <module>core</module>
         <module>pack/dpdp</module>
         <module>pack/demo</module>
+        <module>jetty-mtls</module>
         <module>app</module>
     </modules>
 

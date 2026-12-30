@@ -4,7 +4,7 @@ An open-source node that lets organisations exchange data directly, under agreed
 
 Each organisation runs its own node. No central server holds the data: a signed registry only says who is taking part. The node handles trust, delivery and evidence, and a protocol pack adds the rules of a particular network.
 
-Two packs are built in. [The DPDP pack](#the-dpdp-pack) is for consent and data exchange under India's data protection law, and is the default. [The demo pack](#the-demo-pack) is a plain partner-to-partner protocol for demonstrations with synthetic data.
+Two packs are built in. [The demo pack](#the-demo-pack) is a plain partner-to-partner protocol for demonstrations with synthetic data, and is the default. [The DPDP pack](#the-dpdp-pack) is for consent and data exchange under India's data protection law; a node uses it when `TSI_DX_NODE_PROTOCOL=dpdp` is set before first setup.
 
 ## What problem does it solve?
 
@@ -113,7 +113,7 @@ You need Docker with Docker Compose v2, and a terminal. 0.5 has no published ima
    ```
 2. Build the image and start two nodes. This example uses the DPDP pack: Node A is a data fiduciary and Node B its processor. It takes them through setup, a data contract, an async transfer, a sync call and about a hundred negative checks:
    ```bash
-   mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.5 .
+   mvn -q clean package -DskipTests && docker build -t tsi-dx-node .
    docker network create tsi-p2p-net      # once; ignore "already exists"
    cd examples/scripts && ./stack.sh up
    ```
@@ -146,7 +146,7 @@ Enter the value in the Setup Token field of `/init.html`, or pass it as `setup_t
 | Variable | Meaning |
 |---|---|
 | `TSI_DX_NODE_MODE` | Required. `test` or `production`. Must equal the registry snapshot's `environment`. |
-| `TSI_DX_NODE_PROTOCOL` | `dpdp` (default) or `demo`. Stored at first setup and cannot be changed; a node set to another refuses to start. |
+| `TSI_DX_NODE_PROTOCOL` | `demo` (default) or `dpdp`. Stored at first setup and cannot be changed; a node set to another refuses to start. |
 | `TSI_DX_NODE_PROTOCOL_VERSION` | Optional. The protocol's wire version; both protocols have `1.0` only. |
 | `TSI_DX_NODE_REGISTRY_FILE` | Path to the signed registry snapshot (JWS). |
 | `TSI_DX_NODE_REGISTRY_TRUST_ROOT` | Path to the JWKS file with the registry signer's public key. Only this key is trusted. |
@@ -192,7 +192,8 @@ There is no length limit. The name is escaped, and a long one wraps and is set s
 - One node process per database. Nothing coordinates two processes on one database.
 - Per-process state. Transfer ordering, circuit-breaker state, the artefact replay cache and registry refresh events are kept in memory and start empty after a restart. Ordering is not guaranteed across retries.
 - No streaming. A message is sent and received whole. An async package is held in memory while it is processed, which bounds its size.
-- Keys are plain PEM in the database until C13 (encryption at rest, mTLS at the connector). Place the node behind a TLS terminator and protect the database.
+- Keys are plain PEM in the database until C13 (encryption at rest). Protect the database.
+- Production mode uses [mutual TLS](docs/guides/security-hardening-guide.md#mutual-tls-in-production) between nodes, so partners must reach port `8443` directly.
 - The registry source is a file. There is no refresh over HTTP yet.
 - No upgrade path. Use a new database. Migrations run only on a fresh volume, and moving a 0.4 node to 0.5 has not been tested.
 - Masking matches field names. A `pii` rule applies to every field of its name, personal or not. In CSV it applies to columns, and quoted values that hold a comma are not handled.
