@@ -69,6 +69,8 @@ Run on 30 December 2026 after the default pack became `demo` and the restart ans
 
 Run on 30 December 2026 after port `8443` was limited to node-to-node calls: unit tests (280, 0 failed, 1 skipped); all 11 steps in test mode on DPDP nodes, with peers on `8443`; direct requests to `8443` for the console, login and Client API were refused. The four-node demo, the partner demos and production mode were not run again.
 
+Run on 30 December 2026 after `production` mode began requiring a client certificate on port `8443`: unit tests (280, 0 failed, 1 skipped); example steps 01 to 10 on two nodes in production mode, with hand-made peer calls changed to send a client certificate and test key ids renamed (step 06: 108 passed, 0 failed); a caller with no certificate, or an unlisted one, could not connect. The four-node demo, the partner demos and test mode were not run again.
+
 ## 3. What is not covered
 
 Gate tests (1 of 87):
