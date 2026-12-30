@@ -28,7 +28,7 @@ Then control the network and the data:
 - Only partner nodes should reach your node's peer port.
 - Only your node should reach a responder. The responder should also check `X-DX-Signature`. See [Responder authentication](../../README.md#responder-authentication).
 - Protect the database and its backups. Node keys are stored there as plain PEM text.
-- In production, let partners reach port `8443` directly. See [Mutual TLS](#mutual-tls-in-production).
+- In production, nothing between you and a partner may end TLS. Port `8443` serves node-to-node calls only, so it is safe to publish to partners. See [Mutual TLS](#mutual-tls-in-production).
 - Port `8080` is plain HTTP. Put your own TLS proxy in front of it for the console and the Client API.
 
 ## Mutual TLS in production
@@ -54,7 +54,8 @@ Do not put anything that ends TLS between two nodes. A load balancer or gateway 
 What is refused:
 
 - A certificate whose key the registry does not list, or lists as suspended. The connection fails.
-- A peer call with no certificate, including any peer call on port `8080`. The node answers `401`.
+- A caller with no certificate on port `8443`. The connection fails.
+- A peer call on port `8080`, which carries no certificate. The node answers `401`.
 - A certificate that belongs to a different node than the one that signed the call. The node answers `401`.
 
 The console and the Client API need no client certificate.

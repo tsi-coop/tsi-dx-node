@@ -18,6 +18,7 @@ The node splits into a protocol-neutral core with DPDP and demo packs, gains a p
 
 ### Changed
 
+- The HTTPS port (`8443`) serves node-to-node calls only. The console and the Client API answer there with `404`; use port `8080` behind your own TLS proxy.
 - The default protocol is `demo`. A DPDP node must set `TSI_DX_NODE_PROTOCOL=dpdp` before first setup.
 - Masking reaches nested fields. A `pii_anonymization` rule applies to every field of its name at any depth, inside objects and lists. A field that shares the name is anonymised too. A receiver refuses a nested field sent in the clear, so a 0.4 sender of such data is refused by a 0.5 receiver.
 - A rule of `NONE` leaves a JSON value as it is. It used to turn a number into text.

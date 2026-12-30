@@ -351,7 +351,7 @@ Decided 30 December 2026: the certificate uses the registry's existing transport
 
 Also decided 30 December 2026: there is no transition setting. A node in production mode cannot exchange with a v0.4 node, as 0.5 nodes start on a fresh database anyway.
 
-Built 30 December 2026: MTLS-001 to MTLS-007. One point differs from the acceptance test below. The HTTPS port also serves the console and client API (MTLS-006), so a peer with no certificate is refused at the request, not at connection time. A key the registry does not list, or a suspended entry, is refused at connection time.
+Built 30 December 2026: MTLS-001 to MTLS-007. The HTTPS port serves node-to-node calls only and requires a client certificate, so the acceptance test below holds as written.
 
 Acceptance: two nodes exchange on both lanes; a peer with no certificate, a key the registry does not list, or a suspended entry is refused at connection time.
 

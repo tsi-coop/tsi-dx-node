@@ -193,7 +193,7 @@ There is no length limit. The name is escaped, and a long one wraps and is set s
 - Per-process state. Transfer ordering, circuit-breaker state, the artefact replay cache and registry refresh events are kept in memory and start empty after a restart. Ordering is not guaranteed across retries.
 - No streaming. A message is sent and received whole. An async package is held in memory while it is processed, which bounds its size.
 - Keys are plain PEM in the database until C13 (encryption at rest). Protect the database.
-- Production mode uses [mutual TLS](docs/guides/security-hardening-guide.md#mutual-tls-in-production) between nodes, so partners must reach port `8443` directly.
+- Production mode uses [mutual TLS](docs/guides/security-hardening-guide.md#mutual-tls-in-production) between nodes, so nothing between them may end TLS. A port forward or a TCP pass-through load balancer is fine. The HTTPS port serves node-to-node calls only.
 - The registry source is a file. There is no refresh over HTTP yet.
 - No upgrade path. Use a new database. Migrations run only on a fresh volume, and moving a 0.4 node to 0.5 has not been tested.
 - Masking matches field names. A `pii` rule applies to every field of its name, personal or not. In CSV it applies to columns, and quoted values that hold a comma are not handled.

@@ -96,9 +96,8 @@ class PeerTlsTest {
     }
 
     @Test
-    void noCertificate_mayConnect_butMayNotMakePeerCalls() throws Exception {
-        assertEquals(200, get(anyServer()), "the console and client API need no certificate");
-        assertNull(seen.get());
+    void noCertificate_isRefusedAtConnection() throws Exception {
+        assertThrows(java.io.IOException.class, () -> get(anyServer()));
         assertNotNull(PeerTls.checkCaller(request(null), "cm-b"));
     }
 

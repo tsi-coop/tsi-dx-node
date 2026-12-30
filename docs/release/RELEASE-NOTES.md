@@ -9,7 +9,7 @@ Contents: 1 build and run, 2 checks, 3 what is not covered, 4 manual console che
 Needs: JDK 17, Maven, Docker with Compose v2, `curl`, `jq`, `openssl`, `base64`. The first `mvn test` downloads an embedded Postgres.
 
 ```bash
-mvn test                                              # unit tests (278 tests, 1 skipped)
+mvn test                                              # unit tests (280 tests, 1 skipped)
 mvn -q clean package -DskipTests && docker build -t tsi-dx-node .
 docker network create tsi-p2p-net                     # once
 cd examples/scripts && ./stack.sh reset && ./stack.sh up && ./run-all.sh
@@ -66,6 +66,8 @@ Run on 30 December 2026, after the demo pack and protocol selection were added, 
 Run on 30 December 2026 after mutual TLS was added: unit tests (278, 0 failed, 1 skipped); example steps 01 to 10 on two nodes in production mode, with hand-made peer calls changed to send a client certificate and test key ids renamed (step 06: 108 passed, 0 failed); all 11 steps in test mode, where step 07 failed once on the restart timing below and then passed five times. The four-node demo and the partner demos were not run again.
 
 Run on 30 December 2026 after the default pack became `demo` and the restart answer became `503`: unit tests (278, 0 failed, 1 skipped); all 11 steps in test mode on DPDP nodes; 30 transfers sent while node B restarted, all delivered (4 had first been answered `503`). The four-node demo, the partner demos and production mode were not run again.
+
+Run on 30 December 2026 after port `8443` was limited to node-to-node calls: unit tests (280, 0 failed, 1 skipped); all 11 steps in test mode on DPDP nodes, with peers on `8443`; direct requests to `8443` for the console, login and Client API were refused. The four-node demo, the partner demos and production mode were not run again.
 
 ## 3. What is not covered
 

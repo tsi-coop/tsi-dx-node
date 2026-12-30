@@ -51,7 +51,7 @@ Each node listens on two ports inside its container.
 | Port | Protocol | Used by |
 |---|---|---|
 | 8080 | HTTP | You: the console and the Client API |
-| 8443 | HTTPS | The other node |
+| 8443 | HTTPS | The other node, and nothing else |
 
 Between containers, nodes always use `8443`. The `9443` on Node B is only so that both can be reached from your machine.
 
@@ -122,12 +122,12 @@ node-b-mock-responder-1
 Check that Node A can reach Node B. This checks the network only. Trust comes later, in step 7.
 
 ```bash
-docker exec node-a-server-1 curl -sk -o /dev/null -w '%{http_code}\n' https://node-b-server-1:8443/index.html
+docker exec node-a-server-1 curl -sk -o /dev/null -w '%{http_code}\n' https://node-b-server-1:8443/
 ```
 
 `-k` accepts the self-signed development certificate.
 
-> Checkpoint: it prints `200` or `302`.
+> Checkpoint: it prints `404`. Node B answered. Port `8443` serves node-to-node calls only, so it has no page to show.
 
 ---
 

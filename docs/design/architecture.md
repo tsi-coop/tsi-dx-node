@@ -81,7 +81,7 @@ Sections 3 to 13 describe the core unless they name the DPDP pack. §3.4 and §1
 |---|---|
 | Runtime | Java 17 servlet application (Jetty), one WAR, packaged as a container image |
 | Database | PostgreSQL; schema in `db/` (`01_init.sql` to `10_protocol.sql`), applied on first start |
-| Ports | HTTP `8080` (console and Client API), HTTPS `8443` (node-to-node) |
+| Ports | HTTP `8080` (console and Client API), HTTPS `8443` (node-to-node calls only; anything else gets `404`) |
 | Storage | `TSI_EXPORT_PATH` (active storage path) for staged and received payload files; use a persistent volume |
 | Entry points | `/api/client/dx` (applications), `/api/admin/*` (console and peer functions) |
 | Deployment unit | One node process per database. Ordering, the circuit breaker and the request-id cache are per process |
@@ -132,7 +132,7 @@ The header `X-DX-P2P-HANDSHAKE: DX-P2P-PROTOCOL-V1` is a fixed, public routing m
 
 This is message-level authentication. In test mode it holds behind a TLS-terminating proxy.
 
-Production mode adds mutual TLS. Both ends present the certificate of their transport key, and accept only the key the registry lists for the other node. The HTTPS port asks for a client certificate but does not insist, because it also serves the console and the Client API. A listed key is checked during the handshake, and again on every peer request against the signer. The server side is a small Jetty class (`jetty-mtls`); the application hands it the key and the registry in memory.
+Production mode adds mutual TLS. Both ends present the certificate of their transport key, and accept only the key the registry lists for the other node. The HTTPS port requires a client certificate, so a caller with none cannot connect. A listed key is checked during the handshake, and again on every peer request against the signer. The server side is a small Jetty class (`jetty-mtls`); the application hands it the key and the registry in memory.
 
 ### 3.4 The role lock (DPDP pack)
 

@@ -84,8 +84,7 @@ public class InterceptingFilter implements Filter {
                      // 1. P2P PROTOCOL BYPASS
                      // If the request comes from a trusted partner node using the handshake token,
                      // we bypass the requirement for an administrative user JWT.
-                     String p2pHeader = req.getHeader("X-DX-P2P-HANDSHAKE");
-                     if (P2P_HANDSHAKE_TOKEN.equals(p2pHeader) && isAllowedP2PCall(req, servletPath.trim())) {
+                     if (isPeerCall(req, servletPath.trim())) {
                          if (!org.tsicoop.dxnode.protocol.Protocol.installed()) {   // NODE-005
                              res.sendError(HttpServletResponse.SC_FORBIDDEN, "No protocol is installed on this node.");
                              return;
@@ -165,12 +164,13 @@ public class InterceptingFilter implements Filter {
     }
 
     /**
-     * True only if every function selector on the request (the X-DX-FUNCTION header,
+     * True only if the request carries the peer header and every function selector on the request (the X-DX-FUNCTION header,
      * which some actions prefer, and the body _func) names an inbound P2P function
      * allowed on this route. Both are checked because actions differ in which one
      * they honour, so a mismatch must not let an admin function ride a peer header.
      */
-    private boolean isAllowedP2PCall(HttpServletRequest req, String path) {
+    static boolean isPeerCall(HttpServletRequest req, String path) {
+        if (!P2P_HANDSHAKE_TOKEN.equals(req.getHeader("X-DX-P2P-HANDSHAKE"))) return false;
         Set<String> allowed = P2P_ALLOWED_FUNCS.get(path);
         if (allowed == null) return false;
 

@@ -21,9 +21,9 @@ import java.util.function.Supplier;
 /**
  * Jetty's TLS settings for a DX Node. Outside {@code production} mode it behaves exactly as Jetty's own.
  *
- * In production mode the HTTPS port asks for a client certificate and accepts one only if its key is listed in the
- * current registry, and presents the node's own identity certificate. A caller without a certificate still connects,
- * because the console and client API need none; the application refuses it any peer call.
+ * In production mode the HTTPS port requires a client certificate and accepts one only if its key is listed in the
+ * current registry, and presents the node's own identity certificate. The port serves node-to-node calls only, so a
+ * caller without a certificate has no business there and the handshake fails.
  *
  * The node's key is in the database and its registry is read by the web application, which the server cannot see.
  * The application hands both over as JDK types in {@link System#getProperties()}, so nothing private is written to disk.
@@ -46,7 +46,7 @@ public class PeerSslContextFactory extends SslContextFactory.Server {
 
     @Override
     protected void doStart() throws Exception {
-        if (production) setWantClientAuth(true);
+        if (production) setNeedClientAuth(true);
         super.doStart();
     }
 

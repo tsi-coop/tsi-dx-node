@@ -5,6 +5,19 @@
 		xsi:schemaLocation = "https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_5_0.xsd"
 		version = "5.0"
 		metadata-complete = "false">
+<!--
+  The HTTPS port (8443) serves node-to-node calls only. Keep this filter and its mapping first.
+-->
+<filter>
+	<filter-name>PEER_PORT_FILTER</filter-name>
+	<filter-class>org.tsicoop.dxnode.framework.PeerPortFilter</filter-class>
+</filter>
+<filter-mapping>
+	<filter-name>PEER_PORT_FILTER</filter-name>
+	<url-pattern>/*</url-pattern>
+	<dispatcher>REQUEST</dispatcher>
+</filter-mapping>
+
 <filter>
 	<filter-name>TSI_DX_Node</filter-name>
 	<filter-class>org.tsicoop.dxnode.framework.InterceptingFilter</filter-class>
