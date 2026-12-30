@@ -6,13 +6,13 @@ Each organisation runs its own node. No central server holds the data: a signed 
 
 Two packs are built in. [The demo pack](#the-demo-pack) is a plain partner-to-partner protocol for demonstrations with synthetic data, and is the default. [The DPDP pack](#the-dpdp-pack) is for consent and data exchange under India's data protection law; a node uses it when `TSI_DX_NODE_PROTOCOL=dpdp` is set before first setup.
 
-## What problem does it solve?
+## The problem
 
 Two organisations exchange data. It usually moves through a shared platform, a bespoke API or a file drop. Afterwards nobody can say what was sent, to whom, under what agreement, and whether it was allowed.
 
 Plain HTTPS and JSON define a message format. They leave every participant to build its own signature checks, replay protection, personal-data guards and audit. DX Node provides these in one place. An organisation can put it in front of an existing system.
 
-## What is a node?
+## The node
 
 A node sits between an organisation's application and the network. It does the shared work:
 
