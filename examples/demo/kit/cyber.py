@@ -1,5 +1,5 @@
-"""Cyber assurance (preview): a vendor reports its control results and incidents to a bank, and the bank can ask where
-one control stands. It is not tprm compatible."""
+"""Cyber assurance (preview): a vendor reports its control results and incidents to each of its client banks, and a bank
+can ask where one control stands. The vendor runs the first machine. It is not tprm compatible."""
 import datetime
 import random
 import secrets
@@ -7,9 +7,9 @@ import secrets
 from .node import DemoError
 
 FOLDER = "feeds/cyber-assurance"
-SIDES = {"DF": "bank", "DP": "vendor"}
-NODE, PEER = "BANK-NODE", "VENDOR-A"
-NEXT = {"DF": "inbox", "DP": "heartbeat"}
+SIDES = {"a": "vendor", "b": "bank"}
+NODE, PEER = "VENDOR-NODE", "BANK-A"
+NEXT = {"a": "heartbeat", "b": "inbox"}
 CONTROLS = ["backup.restore_verified", "encryption.at_rest", "access.mfa_enforced"]
 RESULTS = {"pass": "PASS", "partial": "PARTIAL", "fail": "FAIL", "na": "NOT_APPLICABLE"}
 SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
@@ -42,7 +42,7 @@ def control(session, args):
         raise DemoError("control NAME %s, where NAME is one of: %s" % ("|".join(RESULTS), ", ".join(CONTROLS)))
     session.seen.setdefault("controls", {})[args.argument] = RESULTS[args.value]
     session.save()
-    print("%s is now %s here. The bank sees it at the next 'heartbeat', or when it asks." % (args.argument, RESULTS[args.value]))
+    print("%s is now %s here. A bank sees it at the next 'heartbeat', or when it asks." % (args.argument, RESULTS[args.value]))
 
 
 def heartbeat(session, args):
@@ -68,8 +68,8 @@ def incident(session, args):
 
 
 def inbox(session, args):
-    if session.role != "DF":
-        raise DemoError("Nothing is sent to the vendor here. The bank's questions are answered by this node on its own.")
+    if session.side != "b":
+        raise DemoError("Nothing is sent to the vendor here. The banks' questions are answered by this node on its own.")
     latest, incidents = session.seen.setdefault("heartbeats", {}), session.seen.setdefault("incidents", [])
     session.arrivals("heartbeat", latest.__setitem__)
     session.arrivals("incident", lambda peer, record: incidents.append({"from": peer, "incident": record}))
@@ -104,5 +104,5 @@ def answers(seen):
                         "default": {"control_id": "unknown", "result": "NOT_APPLICABLE"}}}
 
 
-COMMANDS = {"inbox": (None, inbox), "ask": ("DF", ask), "control": ("DP", control), "heartbeat": ("DP", heartbeat),
-            "incident": ("DP", incident)}
+COMMANDS = {"inbox": (None, inbox), "ask": ("b", ask), "control": ("a", control), "heartbeat": ("a", heartbeat),
+            "incident": ("a", incident)}

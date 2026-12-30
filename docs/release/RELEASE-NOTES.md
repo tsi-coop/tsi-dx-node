@@ -9,7 +9,7 @@ Contents: 1 build and run, 2 checks, 3 what is not covered, 4 manual console che
 **Needs:** JDK 17, Maven, Docker with Compose v2, `curl`, `jq`, `openssl`, `base64`. The first `mvn test` downloads an embedded Postgres.
 
 ```bash
-mvn test                                              # unit tests (267 tests, 1 skipped)
+mvn test                                              # unit tests (271 tests, 1 skipped)
 mvn -q clean package -DskipTests && docker build -t tsi-dx-node:v0.5 .
 docker network create tsi-p2p-net                     # once
 cd examples/scripts && ./stack.sh reset && ./stack.sh up && ./run-all.sh
@@ -17,15 +17,17 @@ cd examples/scripts && ./stack.sh reset && ./stack.sh up && ./run-all.sh
 
 `run-all.sh` runs steps 01 to 11 on two nodes (A: data fiduciary on :8082, B: data processor on :8083) and ends with "All example steps passed". It takes about 15 minutes; step 07 stops and starts node B.
 
-**Database.** Postgres (the Compose image is `postgres:15-alpine`), one database per node, one node process per database. `db/01_init.sql` to `db/09_node_keys.sql` run in order on a **fresh** volume (Compose mounts `db/` into `docker-entrypoint-initdb.d`). The scripts are unchanged from 0.4. There is no upgrade from a 0.3 database: use a new volume. Moving an existing 0.4 node to 0.5 has not been tested.
+**Database.** Postgres (the Compose image is `postgres:15-alpine`), one database per node, one node process per database. `db/01_init.sql` to `db/10_protocol.sql` run in order on a **fresh** volume (Compose mounts `db/` into `docker-entrypoint-initdb.d`). Scripts 01 to 09 are unchanged from 0.4; 10 stores the protocol. There is no upgrade from a 0.3 database: use a new volume. Moving an existing 0.4 node to 0.5 has not been tested.
 
-**Role at init.** First-time setup (`/init.html`, or `registeradmin` with `node_role`) takes the node role `DF`, `DP` or `CM`. It is stored in `node_config`, a database trigger refuses any later change or delete, and the registry must list the node with the same role or the node reconciles nothing. Setup is refused without `TSI_DX_NODE_BOOTSTRAP_TOKEN`.
+**Protocol and role at init.** The protocol (`TSI_DX_NODE_PROTOCOL`) is stored at first setup and cannot be changed. First-time setup (`/init.html`, or `registeradmin` with `node_role`) takes the node role: on a DPDP node `DF`, `DP` or `CM`; a demo node has only `PARTNER`. It is stored in `node_config`, a database trigger refuses any later change or delete, and the registry must list the node with the same role or the node reconciles nothing. Setup is refused without `TSI_DX_NODE_BOOTSTRAP_TOKEN`.
 
 **Settings** (all environment variables):
 
 | Variable | Meaning |
 |---|---|
 | `TSI_DX_NODE_MODE` | Required. `test` or `production`. Must equal the registry snapshot's `environment`, in both directions. |
+| `TSI_DX_NODE_PROTOCOL` | `dpdp` (default) or `demo`. |
+| `TSI_DX_NODE_PROTOCOL_VERSION` | Optional; `1.0` only for both protocols. |
 | `TSI_DX_NODE_REGISTRY_FILE` | Path to the signed registry snapshot (JWS). |
 | `TSI_DX_NODE_REGISTRY_TRUST_ROOT` | Path to the JWKS file holding the registry signer's public key. Only this key is trusted. |
 | `TSI_DX_NODE_PROFILE_DIR` | Directory holding the profile (services, schemas, terms). |
@@ -58,6 +60,8 @@ Not checked on the final 0.5 code:
 
 - The partner demo. It passed its own tests before the module split and these fixes; the loan demo has been run between two machines, background verification and cyber assurance have not.
 - Moving an existing 0.4 node to 0.5.
+
+Run on 30 December 2026, after the demo pack and protocol selection were added, on copies with their own names and ports: unit tests (271, 1 skipped); `run-all.sh` on DPDP nodes; `demo.py run`, the screens, `join_test.py` for loan, bgv and cyber, and `loopback_test.py` on demo nodes; a demo database started as `dpdp` is refused. Not run on this code: the four-node DPDP demo, and the demos over real Cloudflare tunnels.
 
 ## 3. What is not covered
 

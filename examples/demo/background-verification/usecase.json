@@ -2,7 +2,6 @@
   "order": 2,
   "title": "Background verification",
   "description": "An employer asks a verifier to check a candidate, the verifier returns the result, and the employer later asks whether that result still stands.",
-  "purpose_code": "BACKGROUND_VERIFICATION",
   "parties": {"employer": "a", "verifier": "b"},
   "party_names": {"employer": "Employer", "verifier": "Verifier"},
   "labels": {

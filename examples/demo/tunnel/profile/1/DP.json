@@ -1,1 +1,0 @@
-{"profile_version":"1","role":"DP","services":[{"id":"proc.erasure.directive","caller_roles":["DF"],"relationship":"any registered DP","lane":"async","request_schema":{"type":"object","additionalProperties":false,"required":["purpose_code"],"properties":{"purpose_code":{"type":"string"}}},"ordering":"NONE","idempotency_key":"request_id"}]}

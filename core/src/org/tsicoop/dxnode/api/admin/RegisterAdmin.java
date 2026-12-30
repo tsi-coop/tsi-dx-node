@@ -2,6 +2,7 @@ package org.tsicoop.dxnode.api.admin;
 
 import org.tsicoop.dxnode.framework.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,9 +33,22 @@ public class RegisterAdmin implements Action {
     private static final Pattern EMAIL_PATTERN =
             Pattern.compile("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,6}$");
 
+    /** What the setup page offers: this node's protocol and its roles. Public, and says nothing about the node's state. */
     @Override
+    @SuppressWarnings("unchecked")
     public void get(HttpServletRequest req, HttpServletResponse res) {
-        OutputProcessor.errorResponse(res, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Method Not Allowed", "GET method not supported for admin registration.", req.getRequestURI());
+        org.tsicoop.dxnode.protocol.ProtocolPack pack = org.tsicoop.dxnode.protocol.Protocol.require();
+        JSONArray roles = new JSONArray();
+        for (String id : pack.roles()) {
+            JSONObject role = new JSONObject();
+            role.put("id", id);
+            role.put("label", pack.roleLabel(id));
+            roles.add(role);
+        }
+        JSONObject out = new JSONObject();
+        out.put("protocol", pack.id());
+        out.put("roles", roles);
+        OutputProcessor.send(res, HttpServletResponse.SC_OK, out);
     }
 
     @Override
@@ -220,8 +234,8 @@ public class RegisterAdmin implements Action {
         String activeStoragePath  = exportBase + "active/";
         String archiveStoragePath = exportBase + "archive/";
 
-        String configSql = "INSERT INTO node_config (config_id, node_id, fqdn, network_port, storage_active_path, storage_archive_path, logging_level, node_role) " +
-                          "VALUES (?, ?, ?, ?, ?, ?, 'INFO', ?)";
+        String configSql = "INSERT INTO node_config (config_id, node_id, fqdn, network_port, storage_active_path, storage_archive_path, logging_level, node_role, protocol) " +
+                          "VALUES (?, ?, ?, ?, ?, ?, 'INFO', ?, ?)";
 
         String userSql = "INSERT INTO users (username, email, password_hash, role_id, status) VALUES (?, ?, ?, ?, 'Active') RETURNING user_id";
 
@@ -250,6 +264,7 @@ public class RegisterAdmin implements Action {
             pstmtConfig.setString(5, activeStoragePath);
             pstmtConfig.setString(6, archiveStoragePath);
             pstmtConfig.setString(7, nodeRole);
+                pstmtConfig.setString(8, org.tsicoop.dxnode.protocol.Protocol.require().id());
             pstmtConfig.executeUpdate();
 
             // 2. Create Master Administrator (Sets the name/username in User table)

@@ -31,7 +31,7 @@ setup, the commands to run and tear down.
 |---|---|---|---|
 | [Loan approvals](../feeds/loan-approval/README.md) | `loan.py` | Bank | Fintechs |
 | [Background verification](../feeds/background-verification/README.md) | `bgv.py` | Employer | Verifiers |
-| [Cyber assurance](../feeds/cyber-assurance/README.md) (preview) | `cyber.py` | Bank | Vendors |
+| [Cyber assurance](../feeds/cyber-assurance/README.md) (preview) | `cyber.py` | Vendor | Client banks |
 
 Each has its own nodes, registry, containers and ports, so they can be set up and torn down separately.
 
@@ -50,24 +50,23 @@ Needs `python3` and `openssl`.
 ./registry.py init                          # once: the signing key and .state-registry/public/trust-root.json
 ./registry.py add BANK-NODE.card.json       # one card from each partner
 ./registry.py add LENDER-NODE.card.json
-./registry.py pair BANK-NODE LENDER-NODE    # fiduciary first, then its processor
 ./registry.py publish --every 900           # re-signs every 15 minutes, each snapshot valid for an hour
 ```
 
 - Give each partner `trust-root.json` once, by a route they trust. Whoever controls that file controls whom the node
   trusts.
 - Host `.state-registry/public/` on any web server. Never serve `private/`.
-- `add` prints a key fingerprint: confirm it with the partner by another route. A changed key or role is refused without
+- `add` prints a key fingerprint: confirm it with the partner by another route. A changed key is refused without
   `--replace`. A new address with the same key, as after a quick tunnel restarts, needs no flag.
 - `suspend ID` and `reinstate ID` take effect at the next `publish`.
+- Every listed, active partner may call any other. Who exchanges what is set by the contracts each side agrees to.
 
 ## Partner
 
 Needs Docker with Compose, `openssl`, `python3`, and a JDK and Maven to build the image (or set `DX_IMAGE`).
-One side takes the `fiduciary` role and the other `processor`.
 
 ```bash
-./partner.py init --node-id BANK-NODE --role fiduciary --trust-root trust-root.json
+./partner.py init --node-id BANK-NODE --trust-root trust-root.json
 ./partner.py up
 ./partner.py tunnel start
 ./partner.py card                                   # send the file it writes to the operator
@@ -82,7 +81,7 @@ Then, for each use case, naming your party and the other node's id:
 ./partner.py inbox     loan-files --as bank --peer LENDER-NODE    # what the other side sent you
 ```
 
-| Use case | `fiduciary` plays | `processor` plays |
+| Use case | One side plays | The other plays |
 |---|---|---|
 | `loan-files` | `bank` | `partner` |
 | `background-verification` | `employer` | `verifier` |

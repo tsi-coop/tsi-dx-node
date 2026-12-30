@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cyber assurance between a bank and its vendors, on two machines. Guide: feeds/cyber-assurance/README.md"""
+"""Cyber assurance between a vendor and its client banks, on two or more machines. Guide: feeds/cyber-assurance/README.md"""
 import os
 import pathlib
 import sys

@@ -16,6 +16,7 @@
     <modules>
         <module>core</module>
         <module>pack/dpdp</module>
+        <module>pack/demo</module>
         <module>app</module>
     </modules>
 

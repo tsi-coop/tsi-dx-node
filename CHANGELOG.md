@@ -6,11 +6,13 @@ Releases before 0.2.1 were not formally versioned and are not itemised.
 
 ## [0.5.0] - Unreleased
 
-The node splits into a protocol-neutral core and a DPDP pack, gains a partner demo that runs between machines, and fixes the defects found in 0.4. The wire format, registry format, settings, APIs and database scripts are those of 0.4, apart from what is listed under Changed and Fixed. Moving an existing 0.4 node to 0.5 has not been tested.
+The node splits into a protocol-neutral core with DPDP and demo packs, gains a partner demo that runs between machines, and fixes the defects found in 0.4. The wire format, registry format, settings, APIs and database scripts are those of 0.4, apart from what is listed under Added, Changed and Fixed. Moving an existing 0.4 node to 0.5 has not been tested.
 
 ### Added
 
-- **Partner demo** (`examples/demo`). Loan approvals, background verification and cyber assurance, on one machine or between machines over Cloudflare quick tunnels (`host`, `invite`, `join`, then `send`, `inbox`, `approve` or `reject`). Synthetic data only. Cyber assurance is a preview and is not tprm compatible.
+- **Choice of protocol.** `TSI_DX_NODE_PROTOCOL` selects `dpdp` (default) or `demo`; `db/10_protocol.sql` stores it at first setup and refuses any change. `TSI_DX_NODE_PROTOCOL_VERSION` is checked against the versions the pack contains. The setup page offers the protocol's roles.
+- **Demo protocol** (`pack/demo`): one role, `PARTNER`; any active partner may call any other; no message rules beyond the contract's JSON Schema; its own registry type, so demo and DPDP nodes do not accept each other's registry.
+- **Partner demo** (`examples/demo`), on the demo protocol. Loan approvals, background verification and cyber assurance, on one machine or between machines over Cloudflare quick tunnels (`host`, `invite`, `join`, then `send`, `inbox`, `approve` or `reject`). Synthetic data only. Cyber assurance is a preview and is not tprm compatible.
 - **Core and pack modules.** `core` knows no protocol; `pack/dpdp` holds the DPDP roles, registry fields and rules, call policy, message checks and error codes; `app` assembles them into the same `target/tsi_dx_node.war`. A node with no pack refuses every peer call. Java sources moved from `src/` to `core/src`, `pack/dpdp/src` and `app/src`; `core` has its own tests in `core/test`.
 
 ### Changed

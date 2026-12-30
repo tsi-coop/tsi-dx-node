@@ -66,6 +66,7 @@ public class RuntimeStarter implements ServletContextListener {
                 }
             }
             if (runtime == null) {
+                org.tsicoop.dxnode.protocol.StoredProtocol.verify();
                 String[] id = nodeIdAndRole();
                 if (id == null) return;                       // not initialised yet
                 RegistryClient client = new RegistryClient(trustRoot, new FileSnapshotSource(config.registryFile), config.mode);

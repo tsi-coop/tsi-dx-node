@@ -31,6 +31,7 @@ services:
       POSTGRES_PASSWD: ${DX_PARTNER_DB_PASSWORD:?}
       TSI_DX_NODE_ENV: production
       TSI_DX_NODE_MODE: test   # demo only, synthetic data (DEMO-002)
+      TSI_DX_NODE_PROTOCOL: demo
       TSI_DX_NODE_JWT_SECRET: ${DX_PARTNER_JWT:?}
       TSI_DX_NODE_BOOTSTRAP_TOKEN: ${DX_PARTNER_TOKEN:?}
       TSI_EXPORT_PATH: /var/lib/tsi/exports/

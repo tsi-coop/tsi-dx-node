@@ -199,6 +199,16 @@ public class InterceptingFilter implements Filter {
         SystemConfig.loadProcessors(filterConfig.getServletContext());
         SystemConfig.loadAppConfig(filterConfig.getServletContext());
         JSONSchemaValidator.createInstance(filterConfig.getServletContext());
+        if (org.tsicoop.dxnode.protocol.Protocol.installed()) {
+            try {
+                org.tsicoop.dxnode.protocol.StoredProtocol.verify();
+            } catch (IllegalStateException mismatch) {
+                throw new ServletException(mismatch.getMessage(), mismatch);   // the node does not start (NODE-021)
+            } catch (Exception unreachable) {
+                // checked again before the runtime starts; until then every peer call is refused
+                System.err.println("[Protocol] Could not check the stored protocol yet: " + unreachable.getMessage());
+            }
+        }
         System.out.println("TSI DX Node Intercepting Filter Initialized");
     }
 }

@@ -36,17 +36,8 @@ class UseCase:
     def load(self, path):
         return json.loads((self.dir / path).read_text())
 
-    # --- borrowed DPDP roles: the only place that knows the message wrapper (TEST-004) ------------
-    def wrap(self, record):
-        subject = hashlib.sha256(("%s:%s" % (self.name, json.dumps(record, sort_keys=True))).encode()).hexdigest()[:16]
-        return {"dpdp_ref": {"basis": {"type": "CONSENT", "artefact_id": "pca_demo_synthetic"},
-                             "subject_ref": {"scheme": "FID_ID", "id": "sub_" + subject},
-                             "purpose_code": self.spec["purpose_code"]},
-                "payload": record}
-
     def schema(self, path):
-        return {"$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "required": ["dpdp_ref", "payload"],
-                "properties": {"dpdp_ref": {"type": "object"}, "payload": self.load(path)}}
+        return {"$schema": "http://json-schema.org/draft-07/schema#", **self.load(path)}
 
     # --- contracts and applications -------------------------------------------------------------
     def set_up(self):
@@ -166,7 +157,7 @@ class UseCase:
                 status, payload = receiver.client(app, "view_forensic_payload", transfer_id=arrival["transfer_id"])
                 if status != 200:
                     raise DemoError("Cannot read what arrived: " + message(payload))
-                record = json.loads(payload["payload"])["payload"]
+                record = json.loads(payload["payload"])
                 step = steps.get(arrival["file_name"].rsplit("-", 1)[0])
                 if step:
                     if record != self.expected_arrival(c, self.load(step["data"])):
@@ -193,7 +184,7 @@ class UseCase:
         result = {"from": c["sender"], "to": c["receiver"], "sent": record}
         status, body = sender.client(send_key, "initiate_transfer", contract_id=self.ids[step["contract"]],
                                      file_name="%s-%s.json" % (step["id"], uuid.uuid4().hex[:8]),
-                                     file_data=base64.b64encode(json.dumps(self.wrap(record)).encode()).decode())
+                                     file_data=base64.b64encode(json.dumps(record).encode()).decode())
         if status >= 400:
             if "refused" in step:
                 return self._refused(step, message(body), result)
@@ -224,7 +215,7 @@ class UseCase:
         status, body = receiver.client(receive_key, "view_forensic_payload", transfer_id=transfer)
         if status != 200:
             raise DemoError("The receiver cannot read what arrived: " + message(body))
-        arrived = json.loads(body["payload"])["payload"]
+        arrived = json.loads(body["payload"])
         receiver.client(receive_key, "acknowledge", arrival_seqs=[seq])
         expected = self.expected_arrival(c, record)
         if arrived != expected:
@@ -238,7 +229,7 @@ class UseCase:
         result = {"from": c["sender"], "to": c["receiver"], "sent": record}
         key = "demo-" + uuid.uuid4().hex
         status, body = sender.client(send_key, "execute_sync_request", contract_id=self.ids[step["contract"]],
-                                     request_payload=self.wrap(record), idempotency_key=key)
+                                     request_payload=record, idempotency_key=key)
         if status != 200:
             if "refused" in step:
                 return self._refused(step, message(body), result)
@@ -255,7 +246,7 @@ class UseCase:
         if entry:
             seen = entry["request_payload"]
             seen = json.loads(seen) if isinstance(seen, str) else seen
-            result["arrived"] = seen.get("payload", seen)
+            result["arrived"] = seen
             result["trace_id"] = entry.get("trace_id")
         return {**result, "reply": reply}
 

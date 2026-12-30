@@ -46,8 +46,8 @@ def wait_until(check, what, seconds=60, every=1.0):
 class Node:
     local = True
 
-    def __init__(self, label, node_id, role, url, host, email, password):
-        self.label, self.node_id, self.role = label, node_id, role
+    def __init__(self, label, node_id, url, host, email, password):
+        self.label, self.node_id = label, node_id
         self.url, self.host = url, host
         self.email, self.password = email, password
         self._token = None

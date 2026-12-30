@@ -25,12 +25,7 @@
       "type": "string"
     },
     "node_role": {
-      "type": "string",
-      "enum": [
-        "CM",
-        "DF",
-        "DP"
-      ]
+      "type": "string"
     }
   },
   "required": [

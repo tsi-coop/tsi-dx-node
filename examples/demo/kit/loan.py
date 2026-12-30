@@ -5,9 +5,9 @@ import secrets
 from .node import DemoError
 
 FOLDER = "feeds/loan-approval"
-SIDES = {"DF": "bank", "DP": "fintech"}
+SIDES = {"a": "bank", "b": "fintech"}
 NODE, PEER = "BANK-NODE", "FINTECH-A"
-NEXT = {"DF": "inbox", "DP": "send"}
+NEXT = {"a": "inbox", "b": "send"}
 
 
 def send(session, args):
@@ -24,7 +24,7 @@ def send(session, args):
 
 
 def inbox(session, args):
-    bank = session.role == "DF"
+    bank = session.side == "a"
     applications = session.seen.setdefault("applications", {})
     part = "application" if bank else "decision"
     session.arrivals(part, lambda peer, record: applications.__setitem__(record["application_id"], {"from": peer, part: record}))
@@ -62,5 +62,5 @@ def decide(decision):
     return action
 
 
-COMMANDS = {"send": ("DP", send), "inbox": (None, inbox),
-            "approve": ("DF", decide("APPROVED")), "reject": ("DF", decide("REJECTED"))}
+COMMANDS = {"send": ("b", send), "inbox": (None, inbox),
+            "approve": ("a", decide("APPROVED")), "reject": ("a", decide("REJECTED"))}

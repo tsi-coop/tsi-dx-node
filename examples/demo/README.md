@@ -7,7 +7,7 @@ a signed registry only says who is taking part. All data here is **synthetic**.
 |---|---|---|
 | Loan approvals | A bank and its fintechs (on two machines); a bank and a lending partner (on one) | Loan applications and decisions; loan files and repayments |
 | Background verification | An employer and verifiers | Verification requests, results, "is it still current?" |
-| Cyber assurance (preview, not tprm compatible) | A bank and its vendors | Control heartbeats, incidents, "where does this control stand?" |
+| Cyber assurance (preview, not tprm compatible) | A vendor and its client banks | Control heartbeats, incidents, "where does this control stand?" |
 
 There are two ways to run them:
 
@@ -37,7 +37,7 @@ joins with one command. **The first machine needs Linux.**
 |---|---|---|---|---|
 | Loan approvals | `./loan.py` | `BANK-NODE` | `FINTECH-A`, `FINTECH-B`, ... | [loan](feeds/loan-approval/README.md) |
 | Background verification | `./bgv.py` | `EMPLOYER-NODE` | `VERIFIER-A`, ... | [bgv](feeds/background-verification/README.md) |
-| Cyber assurance | `./cyber.py` | `BANK-NODE` | `VENDOR-A`, ... | [cyber](feeds/cyber-assurance/README.md) |
+| Cyber assurance | `./cyber.py` | `VENDOR-NODE` | `BANK-A`, `BANK-B`, ... | [cyber](feeds/cyber-assurance/README.md) |
 
 Read [what partners need to know](tunnel/README.md#tell-partners-first) before inviting one: Cloudflare can read the
 traffic.
@@ -93,9 +93,9 @@ Use a second terminal on each machine. IDs such as `BGV-4821` are printed by `se
 **Cyber assurance**
 
 ```bash
-./cyber.py heartbeat --due 2                 # vendor: all controls; the next is promised within 2 minutes
+./cyber.py heartbeat --due 2                 # vendor: all controls, to every bank; the next within 2 minutes
 ./cyber.py inbox                             # bank: "on time"
-./cyber.py incident --severity critical      # vendor
+./cyber.py incident --severity critical      # vendor: --to BANK-A tells that bank only
 ./cyber.py control encryption.at_rest fail   # vendor: its own record; nothing is sent
 ./cyber.py ask encryption.at_rest            # bank: FAIL, answered by the vendor's node
 ./cyber.py inbox                             # bank, 2 minutes later: "OVERDUE", and the incident
@@ -194,9 +194,13 @@ All run on one machine with no outside service; none of them exercises a real tu
 
 ## What the demo is, and is not
 
-v0.4 speaks only DPDP, so one side of each pair takes the data fiduciary role and the other the data processor role, and
-each record is wrapped in a `dpdp_ref` block with made-up values. The registry is signed by a throw-away key. Masking
-matches a field by name wherever it is in the record, inside lists and objects too.
+The nodes run the **demo protocol** (`TSI_DX_NODE_PROTOCOL=demo`), not DPDP. It has one role, `PARTNER`; any listed,
+active partner may call any other; contracts are agreed by invitation with plain JSON Schema; and a message is the record
+itself. All signature, registry, contract and replay checks of the node apply. The registry is signed by a throw-away
+key, and a DPDP node does not accept it, nor a demo node a DPDP registry. Masking matches a field by name wherever it is
+in the record, inside lists and objects too.
+
+A node set up with an earlier version of the demo cannot be carried over: run `reset` on every machine first.
 
 ## Adding a use case
 
@@ -206,7 +210,7 @@ This covers the one-machine demo. A demo between machines also needs a folder un
 Create `examples/demo/<name>/` with a `usecase.json`, the schemas and data it names, a `responses.json` if it has a
 sync contract, and a README. `run` finds it by itself; no Java, database or other folder changes.
 
-`usecase.json` holds `order` (place in the list), `title`, `description`, `purpose_code`, the screens' `party_names` and `labels` (field to words), `parties` (name to node `a` or `b`; node A may call node B
+`usecase.json` holds `order` (place in the list), `title`, `description`, the screens' `party_names` and `labels` (field to words), `parties` (name to node `a` or `b`; node A may call node B
 and be called by it), `contracts` and `steps`. Schemas describe the business record only.
 
 | Contract field | Meaning |

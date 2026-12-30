@@ -64,7 +64,7 @@ A sync service is answered by an internal responder, which the node forwards the
 
 ## See it work
 
-The [partner demo](examples/demo/README.md) exchanges synthetic loan approvals and background verifications, on one machine or between two machines. It currently runs on the DPDP pack, borrowing its roles; a neutral demo pack is [planned](docs/plan/making-it-generic.md).
+The [partner demo](examples/demo/README.md) exchanges synthetic loan approvals and background verifications, on one machine or between two machines, and a cyber assurance preview. It runs on the demo pack, not on DPDP.
 
 ## The DPDP pack
 
@@ -127,6 +127,8 @@ Enter the value in the **Setup Token** field of `/init.html`, or pass it as `set
 | Variable | Meaning |
 |---|---|
 | `TSI_DX_NODE_MODE` | Required. `test` or `production`. Must equal the registry snapshot's `environment`. |
+| `TSI_DX_NODE_PROTOCOL` | `dpdp` (default) or `demo`. Stored at first setup and cannot be changed; a node set to another refuses to start. |
+| `TSI_DX_NODE_PROTOCOL_VERSION` | Optional. The protocol's wire version; both protocols have `1.0` only. |
 | `TSI_DX_NODE_REGISTRY_FILE` | Path to the signed registry snapshot (JWS). |
 | `TSI_DX_NODE_REGISTRY_TRUST_ROOT` | Path to the JWKS file with the registry signer's public key. Only this key is trusted. |
 | `TSI_DX_NODE_PROFILE_DIR` | Directory holding the profile. |
@@ -153,7 +155,7 @@ With the registry file, trust root and profile directory not all set, the node r
 
 ## Source layout
 
-`core/` is the protocol-neutral node, `pack/dpdp/` the DPDP rules, and `app/` assembles them into `target/tsi_dx_node.war`. Tests that need the pack are in `test/`; the core's own are in `core/test/`.
+`core/` is the protocol-neutral node, `pack/dpdp/` the DPDP rules, `pack/demo/` the demo protocol, and `app/` assembles them into `target/tsi_dx_node.war`. Tests that need the pack are in `test/`; the core's own are in `core/test/`.
 
 ## White-label name
 
@@ -174,7 +176,7 @@ There is no length limit. The name is escaped, and a long one wraps and is set s
 - **The registry source is a file.** There is no refresh over HTTP yet.
 - **No upgrade path.** Use a new database. Migrations run only on a fresh volume, and moving a 0.4 node to 0.5 has not been tested.
 - **Masking matches field names.** A `pii` rule applies to every field of its name, personal or not. In CSV it applies to columns, and quoted values that hold a comma are not handled.
-- **DPDP is the only protocol pack.** The protocol cannot yet be chosen at deployment.
+- **Two protocols: `dpdp` and `demo`.** The demo protocol is for demonstrations with synthetic data.
 - **The console has no UI tests.** A manual checklist is in the [release notes](docs/release/RELEASE-NOTES.md).
 
 In the DPDP pack:

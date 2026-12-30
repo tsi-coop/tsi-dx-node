@@ -442,6 +442,8 @@ public class Node implements Action {
                 config.put("storage_archive_path",   rs.getString("storage_archive_path"));
                 config.put("logging_level",          rs.getString("logging_level"));
                 config.put("node_role",              rs.getString("node_role"));
+                config.put("no_data_contracts_note",
+                        org.tsicoop.dxnode.protocol.Protocol.require().noDataContractsNote(rs.getString("node_role")));
             }
         } finally { pool.cleanup(rs, pstmt, conn); }
         return new JSONObject() {{ put("success", true); put("data", config); }};
@@ -450,8 +452,8 @@ public class Node implements Action {
     private JSONObject upsertNodeConfig(String nodeId, String fqdn, int networkPort,
                                         String activePath, String archivePath, String logLevel, String nodeRole) throws SQLException {
         Connection conn = null; PreparedStatement pstmt = null; PoolDB pool = new PoolDB();
-        String sql = "INSERT INTO node_config (config_id, node_id, fqdn, network_port, storage_active_path, storage_archive_path, logging_level, node_role) "
-                   + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+        String sql = "INSERT INTO node_config (config_id, node_id, fqdn, network_port, storage_active_path, storage_archive_path, logging_level, node_role, protocol) "
+                   + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
                    + "ON CONFLICT (config_id) DO UPDATE SET "
                    + "node_id = EXCLUDED.node_id, fqdn = EXCLUDED.fqdn, network_port = EXCLUDED.network_port, "
                    + "storage_active_path = EXCLUDED.storage_active_path, storage_archive_path = EXCLUDED.storage_archive_path, "
@@ -463,6 +465,7 @@ public class Node implements Action {
             pstmt.setString(2, nodeId);   pstmt.setString(3, fqdn);        pstmt.setInt(4, networkPort);
             pstmt.setString(5, activePath); pstmt.setString(6, archivePath); pstmt.setString(7, logLevel);
             pstmt.setString(8, nodeRole);   // not in the UPDATE list below: the role never changes, and the database trigger enforces it
+            pstmt.setString(9, org.tsicoop.dxnode.protocol.Protocol.require().id());   // nor the protocol
             pstmt.executeUpdate();
         } finally { pool.cleanup(null, pstmt, conn); }
         return new JSONObject() {{ put("success", true); put("message", "Node configuration synchronized."); }};

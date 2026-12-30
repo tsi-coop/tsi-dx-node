@@ -7,7 +7,7 @@ Status: proposed. Written from reading the code. The node was not built or run; 
 
 ## 1. Goal and scope
 
-Let one `tsi-dx-node` codebase carry more than one protocol: DPDP today, a simple demo protocol next, and third-party risk management (tprm) later.
+Let one `tsi-dx-node` codebase carry more than one protocol: DPDP today, a simple demo protocol next, and possibly third-party risk management (tprm) later.
 
 **One node runs exactly one protocol.** An organisation that needs two runs two nodes.
 
@@ -16,7 +16,7 @@ Let one `tsi-dx-node` codebase carry more than one protocol: DPDP today, a simpl
 | **0** | Partner demo (loan files first) on v0.4 behind Cloudflare tunnels, to socialise direct exchange | **First** (section 2) |
 | **1** | Split the code into `core` and `pack/dpdp`, with no change in behaviour | **Build next** (sections 3 to 9) |
 | 2 | Select the protocol and its version at deployment; add `pack/demo` | After phase 1 (section 10) |
-| 3 | Add `pack/tprm` | After phase 2 (section 11) |
+| 3 | Add `pack/tprm` | Not planned now; only if a need arises (section 11) |
 | mTLS | Mutual TLS between nodes, for real deployments | Separate work item; before any real data is exchanged (section 12) |
 
 **Not in phase 1:** new settings, database changes, API or console changes, demo or tprm code, mTLS, and fixes to the defects in section 13.
@@ -287,6 +287,8 @@ The demo and example scripts do not cover every rule, and the specification's si
 
 ## 10. Phase 2: protocol selection and the demo pack
 
+**Progress (30 December 2026):** built. `pack/demo`, `TSI_DX_NODE_PROTOCOL` and its version setting, `db/10_protocol.sql`, console roles from the pack, and the demo kit on the demo protocol. A node is checked against its stored protocol at start; if the database cannot be reached then, the check runs before the runtime starts and peer calls are refused until it passes.
+
 - **NODE-020** `TSI_DX_NODE_PROTOCOL` names the pack. Unset means `dpdp`.
 - **NODE-021** The choice is stored at first setup and MUST NOT change. The database enforces this, and the node refuses to start if the setting disagrees.
 - **NODE-022** `node_role` widens from `VARCHAR(2)` with a `CM/DF/DP` check to text validated by the pack. It is empty when a protocol takes roles from the registry.
@@ -313,11 +315,11 @@ The demo pack is the second pack that proves the split works, and it replaces th
 - **DEMO-010** The demo pack keeps every core signature, registry, contract and replay check.
 - **DEMO-011** A demo node and a DPDP node MUST NOT accept each other's registry.
 
-Decided 29 December 2026: the demo keeps loan approvals and background verification only. Both move to `pack/demo`, and neither uses the DPDP pack. The cyber assurance demo is removed; tprm gets its own demo with `pack/tprm`.
+Decided 30 December 2026: loan approvals, background verification and cyber assurance all move to `pack/demo`, and none uses the DPDP pack. This replaces the 29 December decision to remove cyber assurance. It stays a preview (DEMO-004). `pack/tprm` is not built now; a dedicated tprm pack may follow if there is a need.
 
 Exit test: the scripts of section 2.5 pass on demo nodes, and the DPDP demo still passes.
 
-## 11. Phase 3: the tprm pack (later, do not build yet)
+## 11. Phase 3: the tprm pack (not planned now, do not build)
 
 A 0.2 draft of the specification is in `tprm-protocol`. It states that the draft differs from the node in envelope signature, replay rules, acknowledgement, transport security, audit chain and auditor access. Agree those before building.
 

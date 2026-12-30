@@ -120,9 +120,6 @@
                     <select id="nodeRole" required
                         class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl outline-none transition-all text-sm font-bold input-focus">
                         <option value="" disabled selected>Choose the role of this node</option>
-                        <option value="CM">CM: Consent Manager (carries consent, never data)</option>
-                        <option value="DF">DF: Data Fiduciary</option>
-                        <option value="DP">DP: Data Processor</option>
                     </select>
                     <p class="text-[10px] text-slate-400 mt-1 px-1">Permanent. The role cannot be changed after setup, and the registry must list this node with the same role.</p>
                 </div>
@@ -193,6 +190,13 @@
         const messageArea = document.getElementById('setup-message');
         const setupBtn = document.getElementById('setup-btn');
         const successContainer = document.getElementById('success-container');
+
+        // The roles are those of the protocol this node runs. A protocol with one role leaves nothing to choose.
+        fetch(API_SETUP_URL).then(r => r.json()).then(protocol => {
+            const select = document.getElementById('nodeRole');
+            protocol.roles.forEach(role => select.add(new Option(role.label, role.id)));
+            if (protocol.roles.length === 1) select.value = protocol.roles[0].id;
+        }).catch(() => showMessage("Could not read this node's roles. Reload the page.", "bg-red-50 text-red-600 border border-red-100"));
 
         form.addEventListener('submit', async function(e) {
             e.preventDefault();

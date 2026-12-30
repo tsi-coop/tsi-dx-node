@@ -2,7 +2,6 @@
   "order": 3,
   "title": "Cyber assurance (preview)",
   "description": "A vendor reports its control results and incidents to a bank, and the bank asks where one control stands. A preview of third-party risk exchange: it is not tprm compatible.",
-  "purpose_code": "CYBER_ASSURANCE",
   "parties": {"bank": "a", "vendor": "b"},
   "party_names": {"bank": "Bank", "vendor": "Vendor"},
   "labels": {

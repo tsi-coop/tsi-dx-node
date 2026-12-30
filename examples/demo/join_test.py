@@ -25,7 +25,7 @@ URL = "http://127.0.0.1:%d" % PORT
 KIND = next((a for a in sys.argv[1:] if not a.startswith("-")), "loan")
 FIRST, SECOND, THIRD = {"loan": ("BANK-NODE", "FINTECH-A", "FINTECH-B"),
                         "bgv": ("EMPLOYER-NODE", "VERIFIER-A", "VERIFIER-B"),
-                        "cyber": ("BANK-NODE", "VENDOR-A", "VENDOR-B")}[KIND]
+                        "cyber": ("VENDOR-NODE", "BANK-A", "BANK-B")}[KIND]
 SCRIPT = KIND + ".py"
 NODES = {"a": (FIRST, 28192, 28452), "b": (SECOND, 28193, 28453), "c": (THIRD, 28194, 28454)}
 running, failures = {}, []
@@ -78,8 +78,8 @@ def stop(side):
     process.wait(timeout=60)
 
 
-def invite(node_id, role):
-    code, out = partner("a", "invite", node_id, "--role", role)
+def invite(node_id):
+    code, out = partner("a", "invite", node_id)
     link = re.search(r"\.py join (\S+)", out)
     check("invitation for %s" % node_id, code == 0 and bool(link), out)
     return link.group(1)
@@ -158,20 +158,26 @@ def bgv():
 
 
 def cyber():
-    command("%s sends a heartbeat" % SECOND, "b", "heartbeat", "--due", "60")
-    command("%s marks a control failed" % THIRD, "c", "control", "encryption.at_rest", "fail")
-    command("and sends a heartbeat due in a minute", "c", "heartbeat", "--due", "1")
-    command("%s reports an incident" % SECOND, "b", "incident", "--severity", "critical")
-    command("a vendor cannot ask the bank", "b", "ask", "encryption.at_rest", expect=1)
+    """One vendor, the first machine, serving two banks."""
+    command("the vendor marks a control failed", "a", "control", "encryption.at_rest", "fail")
+    out = command("and sends every bank a heartbeat due in a minute", "a", "heartbeat", "--due", "1")
+    check("both banks are sent it", all("Heartbeat sent to %s" % NODES[s][0] in out for s in "bc"), out)
+    command("the vendor reports an incident to one bank", "a", "incident", "--severity", "critical", "--to", SECOND)
+    command("a bank cannot send a heartbeat", "b", "heartbeat", expect=1)
+    command("and the vendor cannot ask a bank", "a", "ask", "encryption.at_rest", expect=1)
+    listings = {s: command("%s reads what arrived" % NODES[s][0], s, "inbox") for s in "bc"}
+    check("each shows the failed control, on time",
+          all(re.search(r"%s  last .*on time" % FIRST, o) and re.search(r"encryption.at_rest +FAIL", o)
+              for o in listings.values()), str(listings))
+    check("the incident reaches that bank only, with the phone masked",
+          re.search(r"from %s  CRITICAL .*contact \*{4}" % FIRST, listings["b"]) and "INC-" not in listings["c"],
+          str(listings))
+    for s in "bc":
+        out = command("%s asks where a control stands" % NODES[s][0], s, "ask", "encryption.at_rest")
+        check("the vendor's node answers", "%s answers: encryption.at_rest is FAIL" % FIRST in out, out)
     time.sleep(65)
-    out = command("the bank reads them", "a", "inbox")
-    check("one vendor on time, the other overdue",
-          re.search(r"%s  last .*on time" % SECOND, out) and re.search(r"%s  last .*OVERDUE" % THIRD, out), out)
-    check("the failed control is shown", re.search(r"encryption.at_rest +FAIL", out), out)
-    check("the incident arrives with the phone masked", re.search(r"from %s  CRITICAL .*contact \*{4}" % SECOND, out), out)
-    out = command("the bank asks both where a control stands", "a", "ask", "encryption.at_rest")
-    check("each answers for itself", "%s answers: encryption.at_rest is PASS" % SECOND in out
-          and "%s answers: encryption.at_rest is FAIL" % THIRD in out, out)
+    out = command("a bank reads again after the minute", "c", "inbox")
+    check("the next heartbeat is overdue", re.search(r"%s  last .*OVERDUE" % FIRST, out), out)
 
 
 def main():
@@ -187,7 +193,7 @@ def main():
         start("a", "host", "--no-build")
         wait_for("a", "the first machine is ready", "Ready as " + FIRST)
 
-        link = invite(SECOND, "processor")
+        link = invite(SECOND)
         start("b", "join", link, "--no-build")
         wait_for("b", "%s joins and connects" % SECOND, ready % FIRST)
         wait_for("a", "and %s to it" % FIRST, ready % SECOND)
@@ -195,9 +201,9 @@ def main():
         check("the registry service serves no private file",
               all(status(p) == 404 for p in ("/", "/private/signer.key", "/../private/signer.key", "/join/" + "0" * 32)))
         check("a used invitation refuses another key",
-              status(link[len(URL):], ('{"node_id":"%s","role":"DP"}' % SECOND).encode()) == 403)
+              status(link[len(URL):], ('{"node_id":"%s"}' % SECOND).encode()) == 403)
 
-        second = invite(THIRD, "processor")
+        second = invite(THIRD)
         start("c", "join", second, "--no-build")
         wait_for("c", "%s joins" % THIRD, ready % FIRST)
         wait_for("a", "and %s connects to it" % FIRST, ready % THIRD)
@@ -209,7 +215,7 @@ def main():
         stop("b")
         start("b", "join", link, "--no-build")
         wait_for("b", "a restarted node rejoins with the same link", "Joined at", 2)
-        command("and can use the connection again", "b", *{"loan": ["send"], "bgv": ["inbox"], "cyber": ["heartbeat"]}[KIND])
+        command("and can use the connection again", "b", *{"loan": ["send"], "bgv": ["inbox"], "cyber": ["inbox"]}[KIND])
     finally:
         if "--keep" not in sys.argv:
             tear_down()

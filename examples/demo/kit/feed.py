@@ -3,8 +3,8 @@
 The running "host" or "join" sets up the agreements and writes links.json (contract ids and application keys). The
 commands in kit/loan.py, kit/bgv.py and kit/cyber.py read that, and keep what they have seen in feed.json.
 
-Each of those modules names: FOLDER (its contracts), SIDES (what each role is called), NODE and PEER (the node ids
-used in the guides), NEXT (the command to suggest once connected), COMMANDS (name to the role allowed and the
+Each of those modules names: FOLDER (its contracts), SIDES (what the first machine "a" and the invited "b" are called), NODE and PEER (the node ids
+used in the guides), NEXT (the command to suggest once connected), COMMANDS (name to the side allowed and the
 function) and, if it answers questions, answers(seen).
 """
 import base64
@@ -15,11 +15,20 @@ import uuid
 from partner import HOME, KIND, SCRIPT, PartnerStack
 
 from .node import DemoError, message, wait_until
-from .usecase import UseCase
 
 
 def demo():
     return importlib.import_module("kit." + KIND)
+
+
+def first_node():
+    """The node this machine joined, or None on the first machine (which "join" never ran on)."""
+    path = HOME / "first-node"
+    return path.read_text() if path.exists() else None
+
+
+def side():
+    return "b" if first_node() else "a"
 
 
 def read(path, default):
@@ -46,7 +55,8 @@ class Session:
 
     def __init__(self):
         self.stack = PartnerStack()
-        self.role, self.node_id = self.stack.node.role, self.stack.node.node_id
+        self.stack.check_protocol("%s reset" % SCRIPT)
+        self.side, self.node_id = side(), self.stack.node.node_id
         self.links = read(HOME / "links.json", {})
         self.seen = read(HOME / "feed.json", {})
 
@@ -62,13 +72,10 @@ class Session:
             raise DemoError("Not connected to %s. Connected to: %s" % (only, ", ".join(self.links)))
         return {only: self.links[only]} if only else self.links
 
-    def _case(self):
-        return UseCase(self.stack, demo().FOLDER, {"me": self.stack.node})   # for the message wrapper only
-
     def send(self, peer, contract, record):
         """Sends one record on one agreement and waits until it is delivered or refused."""
         link = self.connected(peer)[peer][contract]
-        data = base64.b64encode(json.dumps(self._case().wrap(record)).encode()).decode()
+        data = base64.b64encode(json.dumps(record).encode()).decode()
         status, body = self.stack.node.client(link["key"], "initiate_transfer", contract_id=link["id"],
                                               file_name="record-%s.json" % uuid.uuid4().hex[:8], file_data=data)
         if status >= 400:
@@ -86,7 +93,7 @@ class Session:
         """Asks one question and returns the answer the other side gave while this one waited."""
         link = self.connected(peer)[peer][contract]
         status, body = self.stack.node.client(link["key"], "execute_sync_request", contract_id=link["id"],
-                                              request_payload=self._case().wrap(record),
+                                              request_payload=record,
                                               idempotency_key="demo-" + uuid.uuid4().hex)
         if status != 200:
             raise DemoError("No answer: " + message(body))
@@ -101,7 +108,7 @@ class Session:
                 status, payload = self.stack.node.client(key, "view_forensic_payload", transfer_id=arrival["transfer_id"])
                 if status != 200:
                     raise DemoError("Cannot read what arrived: " + message(payload))
-                keep(peer, json.loads(payload["payload"])["payload"])
+                keep(peer, json.loads(payload["payload"]))
                 self.save()
                 self.stack.node.client(key, "acknowledge", arrival_seqs=[arrival["arrival_seq"]])
 
@@ -112,8 +119,8 @@ def command(args):
     name = args.command
     if name not in this.COMMANDS:
         raise DemoError("This demo has no '%s'. It has: %s" % (name, ", ".join(sorted(this.COMMANDS))))
-    role, action = this.COMMANDS[name]
-    if role and session.role != role:
-        raise DemoError("'%s %s' is for the %s" % (SCRIPT, name, this.SIDES[role]))
+    allowed, action = this.COMMANDS[name]
+    if allowed and session.side != allowed:
+        raise DemoError("'%s %s' is for the %s" % (SCRIPT, name, this.SIDES[allowed]))
     session.connected()
     action(session, args)

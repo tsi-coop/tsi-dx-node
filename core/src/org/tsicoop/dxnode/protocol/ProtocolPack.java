@@ -21,6 +21,9 @@ public interface ProtocolPack {
     /** The protocol's id, for example {@code "dpdp"}. */
     String id();
 
+    /** The wire versions this pack contains, the default first (NODE-025). */
+    List<String> versions();
+
     // --- who may call whom ----------------------------------------------------------------------
 
     void requireMayCall(RegistryNode caller, RegistryNode callee, boolean liveShare) throws RoleException;
@@ -69,9 +72,15 @@ public interface ProtocolPack {
     /** The protocol's role names, in a fixed order. */
     List<String> roles();
 
-    /** A role given at initialisation or held in the database.
-     *  @throws IllegalArgumentException when it is missing or not one of the roles */
+    /** A role given at initialisation or held in the database. A pack with one role may accept a missing value.
+     *  @throws IllegalArgumentException when it is not one of the roles */
     String parseRole(String value);
+
+    /** The words the console shows for a role. */
+    String roleLabel(String role);
+
+    /** Why a node in this role has no data contracts, for the console, or null when it may have them. */
+    default String noDataContractsNote(String role) { return null; }
 
     /** The rule a profile names by this text. */
     RelationshipRule relationship(String text) throws ProfileException;

@@ -31,6 +31,11 @@
             <artifactId>dxnode-pack-dpdp</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>org.tsicoop.dxnode</groupId>
+            <artifactId>dxnode-pack-demo</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- "provided" is not inherited through core, and the tests use it -->
         <dependency>
             <groupId>jakarta.servlet</groupId>

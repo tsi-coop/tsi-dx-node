@@ -13,6 +13,7 @@ x-env: &env
   POSTGRES_PASSWD: ${DX_DEMO_DB_PASSWORD:?}
   TSI_DX_NODE_ENV: development
   TSI_DX_NODE_MODE: test
+  TSI_DX_NODE_PROTOCOL: demo
   TSI_EXPORT_PATH: /var/lib/tsi/exports/
   TSI_DX_NODE_REGISTRY_FILE: /etc/dx/registry/registry.jws
   TSI_DX_NODE_REGISTRY_TRUST_ROOT: /etc/dx/registry/trust-root.json

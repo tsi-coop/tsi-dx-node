@@ -11,7 +11,7 @@ Each has its own guide under feeds/. All three share:
   down | reset            stop and keep the data, or delete this demo from this machine
 
 One step at a time:
-  partner.py init --node-id ID --role fiduciary|processor --trust-root FILE
+  partner.py init --node-id ID --trust-root FILE
   partner.py up                          start the node (not reachable from outside)
   partner.py tunnel start|stop           make the peer addresses reachable from the internet, or stop
   partner.py card [--url https://host]   write the file to send to the registry operator
@@ -35,7 +35,7 @@ import urllib.request
 
 from demo import describe
 from kit.node import DemoError, Node, wait_until
-from kit.stack import DEMO_DIR, EMAIL, Stack, run
+from kit.stack import DEMO_DIR, EMAIL, PROTOCOL, Stack, run
 from kit.usecase import Remote, UseCase, discover
 
 KIND = os.environ.get("DX_DEMO_KIND", "loan")          # set by loan.py, bgv.py and cyber.py
@@ -43,7 +43,6 @@ SCRIPT = os.environ.get("DX_DEMO_SCRIPT", "./partner.py")
 # What kit/loan.py, kit/bgv.py and kit/cyber.py offer besides "inbox".
 FEED = ["send", "approve", "reject", "verify", "discrepancy", "unable", "withdraw", "ask", "heartbeat", "incident", "control"]
 HOME = pathlib.Path(os.environ.get("DX_PARTNER_HOME", DEMO_DIR / ".state-partner")).resolve()
-ROLES = {"fiduciary": "DF", "processor": "DP"}
 NODE_ID = re.compile(r"^[A-Z0-9][A-Z0-9-]{2,40}$")
 
 
@@ -62,7 +61,7 @@ class PartnerStack(Stack):
             raise DemoError("Run 'partner.py init' first")
         self.data = self._load()
         self.port = int(os.environ.get("DX_PARTNER_PORT", 28182))
-        self.node = Node("me", self.data["node_id"], self.data["role"], "http://localhost:%d" % self.port,
+        self.node = Node("me", self.data["node_id"], "http://localhost:%d" % self.port,
                          self.data["node_id"].lower(), EMAIL, self.data["admin_password"])
 
     def compose(self, *args):
@@ -78,6 +77,7 @@ class PartnerStack(Stack):
         return run(["docker", "compose", *(x for f in files for x in ("-f", f)), *args], env=env)
 
     def up(self, log, build=True):
+        self.check_protocol("%s reset" % SCRIPT)
         if build and "DX_IMAGE" not in os.environ:
             log("Building %s from this checkout" % self.image())
             self.build()
@@ -98,7 +98,7 @@ class PartnerStack(Stack):
         if not match:
             raise DemoError("--url must be https://host, with no path")
         path = HOME / ("%s.card.json" % self.node.node_id)
-        path.write_text(json.dumps({"node_id": self.node.node_id, "role": self.node.role, "fqdn": match.group(1),
+        path.write_text(json.dumps({"node_id": self.node.node_id, "fqdn": match.group(1),
                                     "certificate": (HOME / "node_me.pem").read_text()}, indent=2))
         return path, url
 
@@ -135,18 +135,17 @@ def init(args):
         raise DemoError("Already initialised in %s. 'partner.py reset' starts over." % HOME)
     if not NODE_ID.match(args.node_id or ""):
         raise DemoError("--node-id: 3 to 41 capital letters, digits and hyphens")
-    if args.role not in ROLES or not args.trust_root:
-        raise DemoError("init needs --role fiduciary|processor and --trust-root FILE (from the registry operator)")
+    if not args.trust_root:
+        raise DemoError("init needs --trust-root FILE (from the registry operator)")
     (HOME / "registry" / "profile").mkdir(parents=True)
     HOME.chmod(0o755)
-    shutil.copytree(DEMO_DIR / "tunnel" / "profile", HOME / "registry" / "profile", dirs_exist_ok=True)
     shutil.copyfile(args.trust_root, HOME / "registry" / "trust-root.json")
     for path in (HOME / "registry").rglob("*"):
         path.chmod(0o755 if path.is_dir() else 0o644)
     path = HOME / "state.json"
     path.touch(mode=0o600)
     path.write_text(json.dumps({
-        "node_id": args.node_id, "role": ROLES[args.role], "admin_password": "Aa1!" + secrets.token_hex(12),
+        "node_id": args.node_id, "protocol": PROTOCOL, "admin_password": "Aa1!" + secrets.token_hex(12),
         "db_password": secrets.token_hex(16), "jwt": secrets.token_hex(32), "token_me": secrets.token_hex(32), "keys": {}}))
 
 
@@ -173,9 +172,6 @@ def use_case(stack, args):
     spec = json.loads((DEMO_DIR / args.argument / "usecase.json").read_text())
     if args.party not in spec["parties"] or not NODE_ID.match(args.peer or ""):
         raise DemoError("Needs --as %s and --peer NODE-ID" % "|".join(spec["parties"]))
-    role = {"a": "DF", "b": "DP"}[spec["parties"][args.party]]
-    if role != stack.node.role:
-        raise DemoError("The %s in this use case needs a %s node; this node is %s" % (args.party, role, stack.node.role))
     parties = {p: stack.node if p == args.party else Remote(args.peer) for p in spec["parties"]}
     case = UseCase(stack, args.argument, parties)
     waiting = case.set_up()
@@ -219,14 +215,12 @@ def main():
     parser.add_argument("--severity")
     parser.add_argument("--due", type=int)
     parser.add_argument("--node-id")
-    parser.add_argument("--role")
     parser.add_argument("--trust-root")
     parser.add_argument("--url")
     parser.add_argument("--every", type=int)
     parser.add_argument("--as", dest="party")
     parser.add_argument("--peer")
     parser.add_argument("--no-build", action="store_true")
-    parser.add_argument("--with", dest="with_", action="append")
     parser.add_argument("--amount", type=int)
     parser.add_argument("--name")
     parser.add_argument("--reason")

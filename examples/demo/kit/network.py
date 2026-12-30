@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 
 import registry
-from partner import HOME, KIND, NODE_ID, ROLES, SCRIPT, PartnerStack, close_registry_tunnel, init, log, registry_tunnel
+from partner import HOME, KIND, NODE_ID, SCRIPT, PartnerStack, close_registry_tunnel, init, log, registry_tunnel
 
 from . import feed
 from .node import DemoError, wait_until
@@ -82,31 +82,35 @@ def own_card(stack):
     return json.loads(wait_until(read, "the tunnel's address", seconds=90, every=3).read_text())
 
 
-def initialise(node_id, role, trust_root_file):
+def initialise(node_id, trust_root_file):
     if not (HOME / "state.json").exists():
-        init(type("Args", (), {"node_id": node_id, "role": role, "trust_root": str(trust_root_file)}))
+        init(type("Args", (), {"node_id": node_id, "trust_root": str(trust_root_file)}))
         return
     held = json.loads((HOME / "state.json").read_text())
     trusted = json.loads((HOME / "registry" / "trust-root.json").read_text())
-    if held["node_id"] != node_id or held["role"] != ROLES[role] or trusted != json.loads(trust_root_file.read_text()):
+    if held["node_id"] != node_id or trusted != json.loads(trust_root_file.read_text()):
         raise DemoError("%s already holds another node (%s) or another registry. '%s reset' deletes it."
                         % (HOME, held["node_id"], SCRIPT))
 
 
 # --- the exchange -------------------------------------------------------------------------------------------------
 
-def peers(node):
-    """The active nodes this one is paired with, from the registry it holds."""
+def listed_nodes():
+    """The nodes in the registry this machine holds."""
     path = HOME / "registry" / "registry.jws"
     if not path.exists():
         return []
     payload = path.read_text().split(".")[1]
-    nodes = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["nodes"]
-    mine = next((n for n in nodes if n["node_id"] == node.node_id and n["status"] == "ACTIVE"), None)
-    if not mine:
+    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["nodes"]
+
+
+def peers(node):
+    """The active nodes this one exchanges with: the first machine with everyone, the others with the first only."""
+    active = [n["node_id"] for n in listed_nodes() if n["status"] == "ACTIVE"]
+    if node.node_id not in active:
         return []
-    return [n["node_id"] for n in nodes if n["status"] == "ACTIVE" and (
-        n["node_id"] in mine.get("declared_processors", []) or node.node_id in n.get("declared_processors", []))]
+    first = feed.first_node()
+    return [n for n in active if n != node.node_id and first in (None, n)]
 
 
 class Agreements:
@@ -140,7 +144,7 @@ class Agreements:
             links[peer] = link
             feed.write(HOME / "links.json", links)
             log("Ready to exchange with %s. In another terminal: %s %s"
-                % (peer, SCRIPT, feed.demo().NEXT[self.stack.node.role]))
+                % (peer, SCRIPT, feed.demo().NEXT[feed.side()]))
 
     def wait_for(self, peer):
         """A tunnel address that was just made is not reachable at once: say so, instead of showing it as an error."""
@@ -151,9 +155,9 @@ class Agreements:
                            "'join' command again." % (peer, SCRIPT))
 
     def connect(self, peer):
-        sides, mine = feed.demo().SIDES, self.stack.node.role
+        sides, mine = feed.demo().SIDES, feed.side()
         case = UseCase(self.stack, feed.demo().FOLDER,
-                       {sides[mine]: self.stack.node, sides["DP" if mine == "DF" else "DF"]: Remote(peer)})
+                       {sides[mine]: self.stack.node, sides["b" if mine == "a" else "a"]: Remote(peer)})
         waiting = case.set_up()
         self.stack.save()
         if waiting:
@@ -185,7 +189,7 @@ class Service(http.server.BaseHTTPRequestHandler):
         if not invite:
             return self.answer(404, b"Not found")
         trust_root = json.loads((registry.PUBLIC / "trust-root.json").read_text())
-        self.answer(200, json.dumps({"node_id": invite["node_id"], "role": invite["role"], "trust_root": trust_root,
+        self.answer(200, json.dumps({"node_id": invite["node_id"], "first": invite["first"], "trust_root": trust_root,
                                     "demo": KIND}).encode())
 
     def do_POST(self):
@@ -207,10 +211,10 @@ class Service(http.server.BaseHTTPRequestHandler):
 
 
 def accept(code, card):
-    """Lists the node that used an invitation, pairs it and publishes. The first key to arrive owns the invitation."""
+    """Lists the node that used an invitation and publishes. The first key to arrive owns the invitation."""
     data = registry.load()
     invite = data["invites"][code]
-    if card.get("node_id") != invite["node_id"] or card.get("role") != ROLES[invite["role"]]:
+    if card.get("node_id") != invite["node_id"]:
         raise registry.Refused("The card does not match the invitation")
     key = registry.ec_jwk(str(card.get("certificate")))
     if invite.get("key") not in (None, key):
@@ -218,8 +222,6 @@ def accept(code, card):
     old = data["members"].get(invite["node_id"])
     first = invite.get("key") is None
     registry.add_card(card, replace=first)
-    for other in invite["with"]:
-        registry.pair(*((invite["node_id"], other) if invite["role"] == "fiduciary" else (other, invite["node_id"])))
     data = registry.load()
     data["invites"][code]["key"] = key
     registry.save(data)
@@ -255,7 +257,9 @@ def host(args):
         registry.init()
     held = (HOME / "state.json").exists()
     node_id = args.node_id or (json.loads((HOME / "state.json").read_text())["node_id"] if held else feed.demo().NODE)
-    initialise(node_id, "fiduciary", registry.PUBLIC / "trust-root.json")
+    if (HOME / "first-node").exists():
+        raise DemoError("This machine joined another one. Use its 'join' command again, or '%s reset'." % SCRIPT)
+    initialise(node_id, registry.PUBLIC / "trust-root.json")
     feed.prepare()
     stack = start_node(args)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Service)
@@ -288,26 +292,22 @@ def host(args):
 
 
 def invite(args):
-    node_id, role = args.argument, args.role or "processor"
-    if not NODE_ID.match(node_id or "") or role not in ROLES:
+    node_id = args.argument
+    if not NODE_ID.match(node_id or ""):
         raise DemoError("invite NODE-ID, for example: invite %s" % feed.demo().PEER)
     if not (registry.PRIVATE / "url").exists():
         raise DemoError("Run '%s host' first, and leave it running" % SCRIPT)
     own = json.loads((HOME / "state.json").read_text())["node_id"]
+    if node_id == own:
+        raise DemoError("%s is this node" % node_id)
     with registry.locked():
         data = registry.load()
-        other_role = {"processor": "DF", "fiduciary": "DP"}[role]
-        others = args.with_ or ([own] if role == "processor" else
-                                sorted(i for i, m in data["members"].items() if m["role"] == other_role))
-        unknown = [i for i in others if data["members"].get(i, {}).get("role") != other_role]
-        if unknown or node_id == own:
-            raise DemoError("Cannot pair %s with %s" % (node_id, ", ".join(unknown) or "itself"))
         data["invites"] = {c: i for c, i in data.get("invites", {}).items() if i["node_id"] != node_id}
         code = secrets.token_hex(16)
-        data["invites"][code] = {"node_id": node_id, "role": role, "with": others}
+        data["invites"][code] = {"node_id": node_id, "first": own}
         registry.save(data)
     root = json.loads((registry.PUBLIC / "trust-root.json").read_text())
-    log("%s will exchange with: %s" % (node_id, ", ".join(others) or "nobody yet (no processor has joined)"))
+    log("%s will exchange with: %s" % (node_id, own))
     log("Registry key fingerprint: %s" % fingerprint(root))
     log("Send this privately. On the new machine, in examples/demo:")
     print("\n  %s join %s/join/%s\n" % (SCRIPT, (registry.PRIVATE / "url").read_text(), code))
@@ -322,18 +322,20 @@ def join(args):
     if not match:
         raise DemoError("join needs the link that '%s invite' printed" % SCRIPT)
     invitation = json.loads(request(link))
-    node_id, role = str(invitation["node_id"]), invitation["role"]
-    if not NODE_ID.match(node_id) or role not in ROLES:
+    node_id, first = str(invitation.get("node_id")), str(invitation.get("first"))
+    if not NODE_ID.match(node_id) or not NODE_ID.match(first) or node_id == first:
         raise DemoError("The invitation is not usable")
     if invitation.get("demo", "loan") != KIND:
         raise DemoError("This link is for another demo: run the command exactly as 'invite' printed it")
     offered = HOME.parent / (HOME.name + ".trust-root.json")
     offered.write_text(json.dumps(invitation["trust_root"]))
     try:
-        initialise(node_id, role, offered)
+        initialise(node_id, offered)
     finally:
         offered.unlink()
-    log("Joining as %s (%s). Registry key fingerprint: %s" % (node_id, role, fingerprint(invitation["trust_root"])))
+    (HOME / "first-node").write_text(first)
+    log("Joining as %s, to exchange with %s. Registry key fingerprint: %s"
+        % (node_id, first, fingerprint(invitation["trust_root"])))
     feed.prepare()
     stack = start_node(args)
     agreements, sent = Agreements(stack), None
@@ -354,11 +356,10 @@ def join(args):
 
 def members(args):
     """Who is in the network, from the registry this node holds."""
-    path = HOME / "registry" / "registry.jws"
-    if not path.exists():
+    listed = listed_nodes()
+    if not listed:
         raise DemoError("No registry here yet: start with 'host' or 'join'")
-    payload = path.read_text().split(".")[1]
-    listed = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["nodes"]
+    first = feed.first_node() or json.loads((HOME / "state.json").read_text())["node_id"]
     for n in listed:
-        if n["role"] != "CM":   # the registry format needs a consent manager; the demo never runs one
-            print("%-20s %-9s %-10s %s" % (n["node_id"], feed.demo().SIDES[n["role"]], n["status"], n["fqdn"]))
+        print("%-20s %-9s %-10s %s" % (n["node_id"], feed.demo().SIDES["a" if n["node_id"] == first else "b"],
+                                       n["status"], n["fqdn"]))

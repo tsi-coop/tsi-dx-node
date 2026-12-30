@@ -5,17 +5,18 @@ import pathlib
 import secrets
 import shutil
 import subprocess
+import sys
 import time
 
 from .node import DemoError, Node, message, post, wait_until
 
 DEMO_DIR = pathlib.Path(__file__).resolve().parent.parent
 REPO = DEMO_DIR.parent.parent
-STATE = DEMO_DIR / ".state"
+STATE = DEMO_DIR / ".state"   # generated secrets, keys and the signed registry
 P2P_PORT = 8443
 EMAIL = "admin@example.org"
-# The demo borrows DPDP roles on v0.4: node a is the fiduciary, node b its declared processor.
-NODES = {"a": ("DEMO-NODE-A", "DF"), "b": ("DEMO-NODE-B", "DP")}
+PROTOCOL, ROLE = "demo", "PARTNER"   # the demo pack has one role
+NODES = {"a": "DEMO-NODE-A", "b": "DEMO-NODE-B"}
 
 
 def run(args, **kwargs):
@@ -35,8 +36,8 @@ class Stack:
         (STATE / "registry").mkdir(parents=True, exist_ok=True)   # made here so the bind mount is not root-owned
         self.data = self._load()
         self.ports = {n: int(os.environ.get("DX_DEMO_PORT_" + n.upper(), d)) for n, d in (("a", 28082), ("b", 28083))}
-        self.nodes = {n: Node(n, node_id, role, "http://localhost:%d" % self.ports[n], "node-%s-server-1" % n,
-                              EMAIL, self.data["admin_password"]) for n, (node_id, role) in NODES.items()}
+        self.nodes = {n: Node(n, node_id, "http://localhost:%d" % self.ports[n], "node-%s-server-1" % n,
+                              EMAIL, self.data["admin_password"]) for n, node_id in NODES.items()}
 
     # --- state: generated secrets and API keys, never committed ---------------------------------
     def _load(self):
@@ -45,7 +46,7 @@ class Stack:
             return json.loads(path.read_text())
         data = {"admin_password": "Aa1!" + secrets.token_hex(12), "db_password": secrets.token_hex(16),
                 "jwt_a": secrets.token_hex(32), "jwt_b": secrets.token_hex(32),
-                "token_a": secrets.token_hex(32), "token_b": secrets.token_hex(32), "keys": {}}
+                "token_a": secrets.token_hex(32), "token_b": secrets.token_hex(32), "keys": {}, "protocol": PROTOCOL}
         self.data = data
         self.save()
         return data
@@ -72,7 +73,14 @@ class Stack:
         run(["mvn", "-q", "package", "-DskipTests"], cwd=REPO)
         run(["docker", "build", "-q", "-t", self.image(), "."], cwd=REPO)
 
+    def check_protocol(self, how):
+        """A node set up before the demo pack holds a DPDP database, which cannot be carried over."""
+        if self.data.get("protocol") != PROTOCOL:
+            raise DemoError("%s holds a node set up for an earlier version of the demo. '%s' deletes it; then start again."
+                            % (self.state, how))
+
     def up(self, log, build=True):
+        self.check_protocol("./demo.py reset")
         if build and "DX_IMAGE" not in os.environ:
             log("Building %s from this checkout" % self.image())
             self.build()
@@ -101,7 +109,7 @@ class Stack:
 
     def _initialise(self, name, node):
         status, body = post(node.url + "/api/admin/registeradmin", {
-            "node_id": node.node_id, "node_role": node.role, "fqdn": node.host, "network_port": P2P_PORT,
+            "node_id": node.node_id, "node_role": ROLE, "fqdn": node.host, "network_port": P2P_PORT,
             "username": "admin", "email": node.email, "password": node.password, "confirm": node.password,
             "setup_token": self.data["token_" + name]})
         if status not in (201, 409):
@@ -119,20 +127,29 @@ class Stack:
     # --- registry -------------------------------------------------------------------------------
     def publish_registry(self, suspended=None):
         """Signs a new registry snapshot (optionally with one node SUSPENDED) and waits until both nodes hold it."""
-        a, b = self.nodes["a"], self.nodes["b"]
-        time.sleep(1.1)   # the sequence number is the time in seconds and must increase
-        args = [str(STATE / "registry"), a.node_id, "%s:%d" % (a.host, P2P_PORT), str(STATE / "node_a.pem"),
-                b.node_id, "%s:%d" % (b.host, P2P_PORT), str(STATE / "node_b.pem")]
-        if suspended:
-            args.append(self.nodes[suspended].node_id)
-        run(["mvn", "-q", "test-compile", "org.codehaus.mojo:exec-maven-plugin:3.2.0:java", "-Dexec.classpathScope=test",
-             "-Dexec.mainClass=org.tsicoop.dxnode.devtools.DevRegistryTool", "-Dexec.args=" + " ".join(
-                 '"%s"' % x for x in args)], cwd=REPO)
-        for path in [STATE / "registry", *(STATE / "registry").rglob("*")]:
-            path.chmod(0o755 if path.is_dir() else 0o644)
-        issued = (STATE / "registry" / "registry.jws").read_text()
+        operator = self.state / "operator"   # the registry's signing key; the nodes see only what it publishes
+
+        def registry(*args):
+            run([sys.executable, str(DEMO_DIR / "registry.py"), *args], env=dict(os.environ, DX_REGISTRY_HOME=str(operator)))
+
+        if not (operator / "private" / "signer.key").exists():
+            registry("init")
+        for name, node in self.nodes.items():
+            card = self.state / ("node_%s.card.json" % name)
+            card.write_text(json.dumps({"node_id": node.node_id, "fqdn": "%s:%d" % (node.host, P2P_PORT),
+                                        "certificate": (self.state / ("node_%s.pem" % name)).read_text()}))
+            registry("add", str(card), "--replace")
+            registry("suspend" if name == suspended else "reinstate", node.node_id)
+        registry("publish", "--valid", "86400")
+        for name in ("registry.jws", "trust-root.json"):
+            temporary = self.state / "registry" / (name + ".tmp")
+            shutil.copyfile(operator / "public" / name, temporary)
+            temporary.chmod(0o644)
+            temporary.replace(self.state / "registry" / name)
+        (self.state / "registry" / "profile").mkdir(mode=0o755, exist_ok=True)   # the demo pack has no service profiles
+        issued = (self.state / "registry" / "registry.jws").read_text()
         seq = json.loads(_b64url(issued.split(".")[1]))["seq"]
-        for node in (a, b):
+        for node in self.nodes.values():
             wait_until(lambda: self._holds(node, seq), "node %s to load registry #%s" % (node.label, seq), seconds=90)
 
     @staticmethod

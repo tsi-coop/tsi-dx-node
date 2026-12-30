@@ -6,9 +6,9 @@ import random
 from .node import DemoError
 
 FOLDER = "feeds/background-verification"
-SIDES = {"DF": "employer", "DP": "verifier"}
+SIDES = {"a": "employer", "b": "verifier"}
 NODE, PEER = "EMPLOYER-NODE", "VERIFIER-A"
-NEXT = {"DF": "send", "DP": "inbox"}
+NEXT = {"a": "send", "b": "inbox"}
 
 
 def requests(session):
@@ -32,7 +32,7 @@ def send(session, args):
 
 def inbox(session, args):
     known = requests(session)
-    if session.role == "DF":
+    if session.side == "a":
         session.arrivals("result", lambda peer, r: known.setdefault(r["request_id"], {"with": peer}).update(result=r))
     else:
         session.arrivals("request", lambda peer, r: known.__setitem__(r["request_id"], {"with": peer, "request": r}))
@@ -42,7 +42,7 @@ def inbox(session, args):
         result = item.get("result")
         outcome = "PENDING" if not result else "%s, valid until %s%s" % (
             result["outcome"], result["valid_until"], ": " + result["remarks"] if result.get("remarks") else "")
-        if session.role == "DF":
+        if session.side == "a":
             print("%s  to %s  %s  -> %s" % (key, item["with"], item.get("candidate", ""), outcome))
         else:
             r = item["request"]
@@ -101,6 +101,6 @@ def answers(seen):
     return {"status": {"key": "request_id", "answers": current, "default": {"request_id": "unknown", "current": False}}}
 
 
-COMMANDS = {"send": ("DF", send), "inbox": (None, inbox), "ask": ("DF", ask), "withdraw": ("DP", withdraw),
-            "verify": ("DP", answer("VERIFIED")), "discrepancy": ("DP", answer("DISCREPANCY")),
-            "unable": ("DP", answer("UNABLE_TO_VERIFY"))}
+COMMANDS = {"send": ("a", send), "inbox": (None, inbox), "ask": ("a", ask), "withdraw": ("b", withdraw),
+            "verify": ("b", answer("VERIFIED")), "discrepancy": ("b", answer("DISCREPANCY")),
+            "unable": ("b", answer("UNABLE_TO_VERIFY"))}

@@ -21,8 +21,8 @@ from kit.stack import DEMO_DIR, run
 from kit.usecase import discover
 
 WORK = DEMO_DIR / ".state-loopback"
-SIDES = {"a": {"id": "TEST-FIDUCIARY", "role": "fiduciary", "port": 28182, "sim": 28443},
-         "b": {"id": "TEST-PROCESSOR", "role": "processor", "port": 28183, "sim": 28444}}
+SIDES = {"a": {"id": "TEST-PARTNER-A", "port": 28182, "sim": 28443},
+         "b": {"id": "TEST-PARTNER-B", "port": 28183, "sim": 28444}}
 failures = []
 
 
@@ -138,12 +138,11 @@ def main():
         print("==> Registry and two partner nodes")
         registry("init")
         for side, s in SIDES.items():
-            partner(side, "init", "--node-id", s["id"], "--role", s["role"],
+            partner(side, "init", "--node-id", s["id"],
                     "--trust-root", str(WORK / "registry" / "public" / "trust-root.json"))
             partner(side, "up", "--no-build", what="node %s starts" % side)
             partner(side, "card", "--url", "https://node-%s-server-1" % side)
             registry("add", str(WORK / side / ("%s.card.json" % s["id"])))
-        registry("pair", SIDES["a"]["id"], SIDES["b"]["id"])
         fetch_over_http()
         if failures:
             return 1

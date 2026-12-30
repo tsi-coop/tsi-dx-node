@@ -2,13 +2,12 @@
 """The demo registry publisher, run by the registry operator (TSICOOP). Needs python3 and openssl only.
 
   registry.py init                      make the demo signing key and its trust-root.json
-  registry.py add CARD                  take a partner's card (--replace for a new key or role)
-  registry.py pair FIDUCIARY PROCESSOR  let the two exchange
+  registry.py add CARD                  take a partner's card (--replace for a new key)
   registry.py suspend|reinstate ID
   registry.py list
   registry.py publish [--valid S] [--every S]   sign a snapshot into public/registry.jws
 
-The signing key is for the demo and MUST NOT be used for anything else (DEMO-003). The snapshot says "test", so a node
+It is the demo protocol's registry: any listed, active partner may call any other. The signing key is for the demo and MUST NOT be used for anything else (DEMO-003). The snapshot says "test", so a node
 in production mode refuses it. Host the public/ folder anywhere partners can fetch it; keep private/ to yourself.
 """
 import argparse
@@ -27,7 +26,6 @@ import time
 
 HOME = pathlib.Path(os.environ.get("DX_REGISTRY_HOME", pathlib.Path(__file__).resolve().parent / ".state-registry")).resolve()
 PRIVATE, PUBLIC = HOME / "private", HOME / "public"
-CM_ID = "IN-DPB-CM-0014"   # a placeholder consent manager: every fiduciary must name one, and it need not run
 KID = "registry-demo-1"
 
 
@@ -67,16 +65,12 @@ def new_ed25519(path):
     openssl("genpkey", "-algorithm", "ED25519", "-out", str(path))
 
 
-def throwaway_public(kind, kid):
-    """A public key nobody holds the private half of, for registry fields the demo never uses."""
+def throwaway_public(kid):
+    """A public key nobody holds the private half of, for a registry field the demo never uses."""
     with tempfile.TemporaryDirectory() as folder:
         key = pathlib.Path(folder) / "key"
-        if kind == "ed25519":
-            new_ed25519(key)
-            return ed25519_public(key, kid)
-        cert = openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
-                       "-keyout", str(key), "-subj", "/CN=placeholder", "-days", "1")
-        return ec_jwk(cert.decode())
+        new_ed25519(key)
+        return ed25519_public(key, kid)
 
 
 def load():
@@ -105,8 +99,7 @@ def init():
     PUBLIC.mkdir()
     new_ed25519(PRIVATE / "signer.key")
     (PUBLIC / "trust-root.json").write_text(json.dumps({"keys": [ed25519_public(PRIVATE / "signer.key", KID)]}))
-    save({"cm": {"transport": throwaway_public("ec", None), "artefact": throwaway_public("ed25519", "test-cm")},
-          "members": {}})
+    save({"members": {}})
 
 
 def add(card_file, replace):
@@ -115,49 +108,28 @@ def add(card_file, replace):
 
 def add_card(card, replace):
     data = load()
-    node_id, role, fqdn = str(card.get("node_id")), card.get("role"), str(card.get("fqdn"))
-    if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{2,40}", node_id) or node_id == "CM-DEMO":
+    node_id, fqdn = str(card.get("node_id")), str(card.get("fqdn"))
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{2,40}", node_id):
         raise Refused("Unusable node_id")
-    if role not in ("DF", "DP"):
-        raise Refused("role must be DF or DP")
     if not re.fullmatch(r"[A-Za-z0-9.-]+(:[0-9]{1,5})?", fqdn):
         raise Refused("fqdn must be a host, with an optional port")
     key = ec_jwk(str(card.get("certificate")))
     old = data["members"].get(node_id)
-    if old and (old["transport"] != key or old["role"] != role) and not replace:
-        raise Refused("%s is already listed with another key or role. Confirm with the partner, then use --replace." % node_id)
-    member = old or {"processors": [], "status": "ACTIVE",
-                     "artefact": throwaway_public("ed25519", "test-" + node_id.lower())}
-    if old and old["role"] != role:
-        member["processors"] = []
-        for other in data["members"].values():
-            other["processors"] = [p for p in other["processors"] if p != node_id]
-    member.update(role=role, fqdn=fqdn, transport=key)
+    if old and old["transport"] != key and not replace:
+        raise Refused("%s is already listed with another key. Confirm with the partner, then use --replace." % node_id)
+    member = old or {"status": "ACTIVE", "artefact": throwaway_public("test-" + node_id.lower())}
+    member.update(fqdn=fqdn, transport=key)
     data["members"][node_id] = member
     save(data)
     fingerprint = hashlib.sha256(compact(key)).hexdigest()[:16]
-    print("%s %s at %s, key %s. Check the key with the partner by another route." % (role, node_id, fqdn, fingerprint))
-
-
-def member(data, node_id, role=None):
-    found = data["members"].get(node_id)
-    if not found or (role and found["role"] != role):
-        raise Refused("No %s called %s" % (role or "member", node_id))
-    return found
-
-
-def pair(fiduciary, processor):
-    data = load()
-    processors = member(data, fiduciary, "DF")["processors"]
-    member(data, processor, "DP")
-    if processor not in processors:
-        processors.append(processor)
-    save(data)
+    print("%s at %s, key %s. Check the key with the partner by another route." % (node_id, fqdn, fingerprint))
 
 
 def set_status(node_id, status):
     data = load()
-    member(data, node_id)["status"] = status
+    if node_id not in data["members"]:
+        raise Refused("No member called %s" % node_id)
+    data["members"][node_id]["status"] = status
     save(data)
 
 
@@ -167,20 +139,12 @@ def publish(valid):
     data = load()
     now = int(time.time())
     seq = max(now, data.get("seq", 0) + 1)
-    cm = data["cm"]
-    nodes = [{"node_id": "CM-DEMO", "role": "CM", "fqdn": "cm.example.invalid", "status": "ACTIVE",
-              "transport_public_key": cm["transport"], "artefact_jwks": {"keys": [cm["artefact"]]},
-              "profile_versions": ["1"], "cm_id": CM_ID, "domain": "cm.example.invalid"}]
-    for node_id, m in sorted(data["members"].items()):
-        node = {"node_id": node_id, "role": m["role"], "fqdn": m["fqdn"], "status": m["status"],
-                "transport_public_key": m["transport"], "artefact_jwks": {"keys": [m["artefact"]]}, "profile_versions": ["1"]}
-        if m["role"] == "DF":
-            node.update(intermediary_cm_id=CM_ID, declared_processors=m["processors"])
-        nodes.append(node)
+    nodes = [{"node_id": node_id, "fqdn": m["fqdn"], "status": m["status"], "transport_public_key": m["transport"],
+              "artefact_jwks": {"keys": [m["artefact"]]}, "profile_versions": ["1"]}
+             for node_id, m in sorted(data["members"].items())]
     payload = {"iss": "https://registry.demo.invalid", "iat": now, "valid_until": now + valid, "seq": seq,
-               "environment": "test", "entries": [{"cm_id": CM_ID, "domain": "cm.example.invalid", "status": "ACTIVE"}],
-               "nodes": nodes}
-    signed = b64(compact({"alg": "EdDSA", "kid": KID, "typ": "dpdp-registry+jwt"})) + "." + b64(compact(payload))
+               "environment": "test", "nodes": nodes}
+    signed = b64(compact({"alg": "EdDSA", "kid": KID, "typ": "demo-registry+jwt"})) + "." + b64(compact(payload))
     with tempfile.NamedTemporaryFile() as message:
         message.write(signed.encode())
         message.flush()
@@ -196,13 +160,13 @@ def publish(valid):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["init", "add", "pair", "suspend", "reinstate", "list", "publish"])
+    parser.add_argument("command", choices=["init", "add", "suspend", "reinstate", "list", "publish"])
     parser.add_argument("arguments", nargs="*")
     parser.add_argument("--replace", action="store_true")
     parser.add_argument("--valid", type=int, default=3600)
     parser.add_argument("--every", type=int)
     args = parser.parse_args()
-    wanted = {"add": 1, "pair": 2, "suspend": 1, "reinstate": 1}.get(args.command, 0)
+    wanted = {"add": 1, "suspend": 1, "reinstate": 1}.get(args.command, 0)
     if len(args.arguments) != wanted:
         parser.error("%s takes %d argument(s)" % (args.command, wanted))
     try:
@@ -231,14 +195,12 @@ def main():
 def run_command(args):
     if args.command == "add":
         add(args.arguments[0], args.replace)
-    elif args.command == "pair":
-        pair(*args.arguments)
     elif args.command in ("suspend", "reinstate"):
         set_status(args.arguments[0], "SUSPENDED" if args.command == "suspend" else "ACTIVE")
         print("Publish to make it take effect.")
     else:
         for node_id, m in sorted(load()["members"].items()):
-            print(node_id, m["role"], m["status"], m["fqdn"], "processors: " + ",".join(m["processors"]) if m["processors"] else "")
+            print(node_id, m["status"], m["fqdn"])
 
 
 if __name__ == "__main__":

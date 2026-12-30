@@ -30,6 +30,23 @@ public final class DpdpPack implements ProtocolPack {
 
     @Override public String id() { return "dpdp"; }
 
+    /** The version of the specification's draft v0.1. */
+    @Override public List<String> versions() { return List.of("1.0"); }
+
+    @Override public String roleLabel(String role) {
+        switch (Role.valueOf(role)) {
+            case CM: return "CM: Consent Manager (carries consent, never data)";
+            case DF: return "DF: Data Fiduciary";
+            default: return "DP: Data Processor";
+        }
+    }
+
+    @Override public String noDataContractsNote(String role) {
+        return Role.CM.name().equals(role)
+                ? "A consent manager carries consent, never data, so it has no data contracts. Its service contracts come from the profile."
+                : null;
+    }
+
     @Override public void requireMayCall(RegistryNode caller, RegistryNode callee, boolean liveShare) throws RoleException {
         RolePolicy.requireMayCall(caller, callee, liveShare);
     }

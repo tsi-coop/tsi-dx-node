@@ -356,19 +356,18 @@
             setInterval(() => fetchContracts(true), 15000);
         });
 
-        // A CM never holds a data contract (the node refuses it), so the screen does not offer to create one.
+        // Some roles never hold a data contract (the node refuses it), so the screen does not offer to create one.
         // Contracts the node creates itself from the profile are shown read-only, labelled with their profile version.
-        let nodeRole = null;
         async function loadNodeRole() {
             const cfg = await callApi('/api/admin/node', { _func: 'get_node_config' });
             const data = cfg && (cfg.data || cfg);
-            nodeRole = data && data.node_role ? data.node_role : null;
+            const why = data && data.no_data_contracts_note ? data.no_data_contracts_note : null;
             const btn = document.getElementById('newContractBtn');
-            if (btn && nodeRole === 'CM') {
+            if (btn && why) {
                 btn.classList.add('hidden');
                 const note = document.createElement('span');
                 note.className = 'text-[10px] text-slate-400 italic max-w-xs text-right';
-                note.innerText = 'A consent manager carries consent, never data, so it has no data contracts. Its service contracts come from the profile.';
+                note.innerText = why;
                 btn.parentNode.insertBefore(note, btn);
             }
         }

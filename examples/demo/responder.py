@@ -25,7 +25,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             folder = LIVE if parts[0] == "live" else ROOT / parts[0]
             rule = json.loads((folder / "responses.json").read_text())[parts[1]]
             request = json.loads(body)
-            request = request.get("payload", request)
             self.reply(200, rule["answers"].get(str(request.get(rule["key"])), rule["default"]))
         except (OSError, KeyError, ValueError) as e:
             self.reply(404, {"error": "no sample response: %s" % e})
