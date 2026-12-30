@@ -1,6 +1,6 @@
-# Cyber assurance (preview): a vendor and its client banks
+# Cyber assurance: a vendor and its client banks
 
-A vendor reports its control results and incidents to each of its client banks, and a bank asks where one control stands. A preview of third-party risk exchange: it is not tprm compatible. Each side runs its own node on its own machine, and the data goes directly between them. Synthetic data
+A vendor reports its control results and incidents to each of its client banks, and a bank asks where one control stands. Each side runs its own node on its own machine, and the data goes directly between them. Synthetic data
 only: read [what partners need to know](../../tunnel/README.md#tell-partners-first) first.
 
 | Machine | Node | Needs |

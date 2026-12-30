@@ -7,7 +7,7 @@ a signed registry only says who is taking part. All data here is synthetic.
 |---|---|---|
 | Loan approvals | A bank and its fintechs (on two machines); a bank and a lending partner (on one) | Loan applications and decisions; loan files and repayments |
 | Background verification | An employer and verifiers | Verification requests, results, "is it still current?" |
-| Cyber assurance (preview, not tprm compatible) | A vendor and its client banks | Control heartbeats, incidents, "where does this control stand?" |
+| Cyber assurance | A vendor and its client banks | Control heartbeats, incidents, "where does this control stand?" |
 
 There are two ways to run them:
 
@@ -168,7 +168,7 @@ console ports 28082 and 28083 (`DX_DEMO_PORT_A`, `DX_DEMO_PORT_B`), screens on 2
 |---|---|
 | [`loan-files`](loan-files/README.md) | Bank and lending partner |
 | [`background-verification`](background-verification/README.md) | Employer and verifier |
-| [`cyber-assurance`](cyber-assurance/README.md) (preview) | Bank and vendor |
+| [`cyber-assurance`](cyber-assurance/README.md) | Bank and vendor |
 
 ### The screens
 

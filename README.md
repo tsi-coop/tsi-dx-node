@@ -81,7 +81,7 @@ The [partner demo](examples/demo/README.md) has three examples:
 |---|---|
 | [Loan approvals](examples/demo/feeds/loan-approval/README.md) | A bank and its fintechs |
 | [Background verification](examples/demo/feeds/background-verification/README.md) | An employer and verifiers |
-| [Cyber assurance](examples/demo/feeds/cyber-assurance/README.md) (preview, not tprm compatible) | A vendor and its client banks |
+| [Cyber assurance](examples/demo/feeds/cyber-assurance/README.md) | A vendor and its client banks |
 
 It is for demonstrations with synthetic data, not for real use.
 

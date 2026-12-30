@@ -1,5 +1,5 @@
-"""Cyber assurance (preview): a vendor reports its control results and incidents to each of its client banks, and a bank
-can ask where one control stands. The vendor runs the first machine. It is not tprm compatible."""
+"""Cyber assurance: a vendor reports its control results and incidents to each of its client banks, and a bank
+can ask where one control stands. The vendor runs the first machine."""
 import datetime
 import random
 import secrets

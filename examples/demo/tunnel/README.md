@@ -1,8 +1,9 @@
 # Demo between machines
 
 Each partner runs one node on its own machine and exchanges synthetic data directly with another. The registry operator
-(TSICOOP) publishes only the list of participants. This is the kit of plan section 2.3. It has been tested on one
-machine with a stand-in for the tunnel; it has not yet been run through Cloudflare or between two machines.
+(TSICOOP) publishes only the list of participants. This is the kit of plan section 2.3. It is tested on one machine
+with a stand-in for the tunnel. An earlier version of the loan demo has been run between two machines. Background
+verification and cyber assurance have not been run that way yet.
 
 ## Tell partners first
 
@@ -31,7 +32,7 @@ setup, the commands to run and tear down.
 |---|---|---|---|
 | [Loan approvals](../feeds/loan-approval/README.md) | `loan.py` | Bank | Fintechs |
 | [Background verification](../feeds/background-verification/README.md) | `bgv.py` | Employer | Verifiers |
-| [Cyber assurance](../feeds/cyber-assurance/README.md) (preview) | `cyber.py` | Vendor | Client banks |
+| [Cyber assurance](../feeds/cyber-assurance/README.md) | `cyber.py` | Vendor | Client banks |
 
 Each has its own nodes, registry, containers and ports, so they can be set up and torn down separately.
 

@@ -1,6 +1,6 @@
-# Cyber assurance (preview)
+# Cyber assurance
 
-A vendor and a bank exchange a small subset of the `tprm-protocol` 0.2 draft.
+A vendor and a bank exchange control results and incidents.
 
 1. The vendor sends posture heartbeats with control results. Each says when the next is due.
 2. The bank's application flags that the next heartbeat is overdue. The node does not.
@@ -13,10 +13,6 @@ All data is synthetic.
 Run it from `examples/demo/` with `./demo.py run cyber-assurance`.
 
 Between machines, one vendor reports to several banks: see the [feed guide](../feeds/cyber-assurance/README.md).
-
-This is a preview and MUST NOT be called tprm compatible (plan DEMO-004). It has no tprm envelope, no signed
-assurance records and no status rules; the control results are plain fields. The draft puts the phone at
-`contact.phone`; here it is the top-level field `contact_phone`.
 
 The heartbeats are sent by the walkthrough with fixed dates. No timer runs, and the overdue check is made "as of"
 28 December 2026.

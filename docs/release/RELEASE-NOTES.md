@@ -61,7 +61,7 @@ Not checked on the final 0.5 code:
 - The partner demo. It passed its own tests before the module split and these fixes; the loan demo has been run between two machines, background verification and cyber assurance have not.
 - Moving an existing 0.4 node to 0.5.
 
-Run on 30 December 2026, after the demo pack and protocol selection were added, on copies with their own names and ports: unit tests (271, 1 skipped); `run-all.sh` on DPDP nodes; `demo.py run`, the screens, `join_test.py` for loan, bgv and cyber, and `loopback_test.py` on demo nodes; a demo database started as `dpdp` is refused. Not run on this code: the four-node DPDP demo, and the demos over real Cloudflare tunnels.
+Run on 30 December 2026, after the demo pack and protocol selection were added, on copies with their own names and ports: unit tests (271, 1 skipped); `run-all.sh` on DPDP nodes; `demo.py run`, the screens, `join_test.py` for loan, bgv and cyber, and `loopback_test.py` on demo nodes; a demo database started as `dpdp` is refused. The specification's four-node DPDP demo also passed on this code: the verifier passes, the tampered copy is refused (`RLY-002`, `SIG-002`), node checks 11 pass, 0 fail, 2 known gaps. Not run on this code: the demos over real Cloudflare tunnels.
 
 ## 3. What is not covered
 

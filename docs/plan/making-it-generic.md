@@ -88,7 +88,7 @@ The sample app compares the two sets of records and reports mismatches. The node
 | 2 | Verifier returns the result | async |
 | 3 | Employer asks whether that result is still current | sync |
 
-**Continuous cyber assurance**, a preview of tprm using a small subset of the `tprm-protocol` 0.2 draft.
+**Continuous cyber assurance**, using a small subset of the `tprm-protocol` 0.2 draft.
 
 | Step | Exchange | Lane |
 |---|---|---|
@@ -100,7 +100,7 @@ The sample app sends the schedule and flags an overdue heartbeat. The node does 
 
 Every use case MUST also show a bad record being refused. At least one MUST show a partner marked `SUSPENDED` being cut off.
 
-- **DEMO-004** The cyber assurance use case MUST be described as a preview. It does not implement the tprm envelope, signed records or status rules, and MUST NOT be called tprm compatible.
+- **DEMO-004** Changed 30 December 2026: the guides and screens describe cyber assurance on its own terms, with no preview or tprm compatibility note. It does not implement the tprm envelope, signed records or status rules, so it is not to be presented as tprm.
 
 **Adding a use case**
 
@@ -315,7 +315,7 @@ The demo pack is the second pack that proves the split works, and it replaces th
 - **DEMO-010** The demo pack keeps every core signature, registry, contract and replay check.
 - **DEMO-011** A demo node and a DPDP node MUST NOT accept each other's registry.
 
-Decided 30 December 2026: loan approvals, background verification and cyber assurance all move to `pack/demo`, and none uses the DPDP pack. This replaces the 29 December decision to remove cyber assurance. It stays a preview (DEMO-004). `pack/tprm` is not built now; a dedicated tprm pack may follow if there is a need.
+Decided 30 December 2026: loan approvals, background verification and cyber assurance all move to `pack/demo`, and none uses the DPDP pack. This replaces the 29 December decision to remove cyber assurance. See DEMO-004. `pack/tprm` is not built now; a dedicated tprm pack may follow if there is a need.
 
 Exit test: the scripts of section 2.5 pass on demo nodes, and the DPDP demo still passes.
 
@@ -347,9 +347,12 @@ v0.4 has none of it: Jetty does not require a client certificate, `P2PClient` pr
 - **MTLS-006** The console and client API MUST NOT require a client certificate.
 - **MTLS-007** A node in `production` mode MUST refuse a `trycloudflare.com` address.
 
+Decided 30 December 2026: the certificate uses the registry's existing transport key. The registry format does not change. One key then both signs messages and secures the connection.
+
+MTLS-004 is already done; the other requirements are not built.
+
 To decide before building:
 
-- Whether the certificate uses the registry's existing transport key, or a separate key that the registry also lists. A separate key changes the registry format.
 - How existing deployments move over, since a node that requires client certificates refuses every v0.4 peer.
 
 Acceptance: two nodes exchange on both lanes; a peer with no certificate, a key the registry does not list, or a suspended entry is refused at connection time.
