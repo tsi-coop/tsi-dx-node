@@ -187,28 +187,20 @@ TSI_DX_NODE_BRAND_NAME="Acme Consent and Data Exchange Services" docker compose 
 
 There is no length limit. The name is escaped, and a long one wraps and is set smaller in the sidebar. A control character stops the node at start. Only the displayed name changes. The node id, the registry entry and the certificate organisation are not affected.
 
-## Known Limits (0.5)
+## Known Limits 0.5
 
 - One node process per database. Nothing coordinates two processes on one database.
-- Per-process state. Transfer ordering, circuit-breaker state, the artefact replay cache and registry refresh events are kept in memory and start empty after a restart. Ordering is not guaranteed across retries.
 - No streaming. A message is sent and received whole. An async package is held in memory while it is processed, which bounds its size.
 - Keys are plain PEM in the database until C13 (encryption at rest). Protect the database.
-- Production mode uses [mutual TLS](docs/guides/security-hardening-guide.md#mutual-tls-in-production) between nodes, so nothing between them may end TLS. A port forward or a TCP pass-through load balancer is fine. The HTTPS port serves node-to-node calls only.
 - The registry source is a file. There is no refresh over HTTP yet.
 - No upgrade path. Use a new database. Migrations run only on a fresh volume, and moving a 0.4 node to 0.5 has not been tested.
-- Masking matches field names. A `pii` rule applies to every field of its name, personal or not. In CSV it applies to columns, and quoted values that hold a comma are not handled.
-- Two protocols: `dpdp` and `demo`. The demo protocol is for demonstrations with synthetic data.
-- The console has no UI tests. A manual checklist is in the [release notes](docs/release/RELEASE-NOTES.md).
+- Masking matches field names. A `pii` rule applies to every field of its name, personal or not.
 
-In the DPDP pack:
-
-- The extension packs are not built. Share artefacts are not implemented. `ChainVerifier` covers signatures, the event and receipt chains and the PCA window, not full schema validation.
-- Nodes do not sign artefacts. The application holds the key the registry lists. The node has no signing API.
-- Audit export is provisional (`0.4-provisional`) until the specification's trace schema is supplied. It carries no payloads.
-- CSV data contracts are not checked for the basis reference and handle rules. The specification defines them for JSON only.
-- Not built yet: auto-accept of approved templates, routing of a retired node to its successor (decision D8), and a registry refresh on an unknown artefact `kid`.
+In the DPDP pack, the extension packs are not built and nodes do not sign artefacts. The [release notes](docs/release/RELEASE-NOTES.md#3-what-is-not-covered) list the other gaps and what has not been tested.
 
 ## Security
+
+Production mode uses [mutual TLS](docs/guides/security-hardening-guide.md#mutual-tls-in-production) between nodes, so nothing between them may end TLS. A port forward or a TCP pass-through load balancer is fine. The HTTPS port serves node-to-node calls only.
 
 ### Responder authentication
 

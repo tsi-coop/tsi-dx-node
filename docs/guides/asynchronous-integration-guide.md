@@ -93,7 +93,7 @@ The three rules that hide personal data:
 - `HASH` replaces the value with its SHA-256, in hex.
 - `TOKENIZE` replaces it with a token. The same value gives the same token.
 
-A rule applies to every field of that name, at any depth, inside objects and lists. A CSV file's header row must match the schema's field list exactly.
+A rule applies to every field of that name, at any depth, inside objects and lists. A CSV file's header row must match the schema's field list exactly. Put a value that holds a comma, a quote or a line break in double quotes, and write a quote inside it twice. Every row must have as many values as the header. A file that breaks these rules is refused.
 
 The receiver can change the name and retention later with Edit. The schema and masking rules can change only while the contract is a Draft and nobody has been invited.
 

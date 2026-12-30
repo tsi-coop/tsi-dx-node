@@ -29,6 +29,7 @@ The node splits into a protocol-neutral core with DPDP and demo packs, gains a p
 
 ### Fixed
 
+- Security: CSV anonymisation could send a value in the clear. A quoted value holding a comma shifted the columns, so a rule was applied to the wrong one. CSV is now read as RFC 4180 defines it, on both sides. A file with bad quoting, a row with the wrong number of values, or a header that is not the contract's fields in order is refused.
 - A node that has just started, or whose registry has expired, answers a signed peer call with `503`. It used to answer `403`, or `401` in production mode, which a sender takes as final, so a transfer sent during a restart was marked `Failed`.
 - Security: a suspended participant could make itself `Active` again with `confirm_invitation`.
 - Security: if TLS trust setup failed, the outbound client trusted any certificate. It now refuses the connection.

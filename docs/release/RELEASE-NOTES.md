@@ -9,7 +9,7 @@ Contents: 1 build and run, 2 checks, 3 what is not covered, 4 manual console che
 Needs: JDK 17, Maven, Docker with Compose v2, `curl`, `jq`, `openssl`, `base64`. The first `mvn test` downloads an embedded Postgres.
 
 ```bash
-mvn test                                              # unit tests (280 tests, 1 skipped)
+mvn test                                              # unit tests (285 tests, 1 skipped)
 mvn -q clean package -DskipTests && docker build -t tsi-dx-node .
 docker network create tsi-p2p-net                     # once
 cd examples/scripts && ./stack.sh reset && ./stack.sh up && ./run-all.sh
@@ -71,6 +71,8 @@ Run on 30 December 2026 after port `8443` was limited to node-to-node calls: uni
 
 Run on 30 December 2026 after `production` mode began requiring a client certificate on port `8443`: unit tests (280, 0 failed, 1 skipped); example steps 01 to 10 on two nodes in production mode, with hand-made peer calls changed to send a client certificate and test key ids renamed (step 06: 108 passed, 0 failed); a caller with no certificate, or an unlisted one, could not connect. The four-node demo, the partner demos and test mode were not run again.
 
+Run on 30 December 2026 after CSV reading was fixed: unit tests (285, 0 failed, 1 skipped), with the CSV cases going through the node's send and receive checks. No two-node run was made with CSV.
+
 ## 3. What is not covered
 
 Gate tests (1 of 87):
@@ -89,6 +91,10 @@ Also unproven or open:
 - Private keys (identity and artefact) are stored as plain PEM until C13.
 - Mutual TLS was tested between two nodes on one machine, in production mode. It has not been run between machines, or through a load balancer that passes TCP through.
 - The node does not compare its own registry entry with its local keys.
+- Transfer ordering, circuit-breaker state, the artefact replay cache and registry refresh events are kept in memory and start empty after a restart. Ordering is not guaranteed across retries.
+- In the DPDP pack, the extension packs are not built and share artefacts are not implemented.
+- Nodes do not sign artefacts. The application holds the key the registry lists, and the node has no signing API.
+- Not built yet: auto-accept of approved templates, routing of a retired node to its successor (decision D8), and a registry refresh on an unknown artefact `kid`.
 - CSV data contracts are not checked for the basis and handle rules (the spec defines them for JSON only).
 - `ChainVerifier` checks signatures, the event and receipt chains, the state path and the PCA window. It does not do JSON Schema validation, relay coverage, or the rights, sharing and lifecycle packs.
 - Open with the specification: successor routing (decision D8), the REST status for each error code, and whether `ERR_DEADLINE_EXCEEDED` stays node-only.

@@ -650,24 +650,26 @@ public class TransferEngine implements ServletContextListener {
     }
 
     private void validateInboundCsv(byte[] data, JSONObject schema, JSONObject anonRules) {
-        List<String> lines = Arrays.asList(new String(data, StandardCharsets.UTF_8).split("\\r?\\n"));
-        if (lines.isEmpty() || lines.get(0).isBlank()) throw new IllegalArgumentException("Contract Violation: empty CSV payload.");
-        String[] headers = lines.get(0).split(",");
-        JSONArray fields = (JSONArray) schema.get("fields");
-        List<String> expected = new ArrayList<>();
-        if (fields != null) for (Object f : fields) expected.add(((JSONObject) f).get("name").toString());
-        if (!Arrays.asList(headers).equals(expected)) {
-            throw new IllegalArgumentException("Contract Violation: CSV header does not match the contract fields.");
-        }
+        List<List<String>> rows = Csv.parse(new String(data, StandardCharsets.UTF_8));
+        List<String> headers = requireContractHeader(rows.get(0), schema);
         if (anonRules == null) return;
-        for (int i = 1; i < lines.size(); i++) {
-            if (lines.get(i).isBlank()) continue;
-            String[] values = lines.get(i).split(",");
-            for (int j = 0; j < headers.length && j < values.length; j++) {
-                Object rule = anonRules.get(headers[j]);
-                if (rule != null) requireAnonymised(headers[j], values[j], rule);
+        for (List<String> row : rows.subList(1, rows.size())) {
+            for (int j = 0; j < headers.size(); j++) {
+                Object rule = anonRules.get(headers.get(j));
+                if (rule != null) requireAnonymised(headers.get(j), row.get(j), rule);
             }
         }
+    }
+
+    /** The rules are matched to columns by name, so the header must be the contract's fields, in order. */
+    private static List<String> requireContractHeader(List<String> header, JSONObject schema) {
+        List<String> expected = new ArrayList<>();
+        JSONArray fields = (JSONArray) schema.get("fields");
+        if (fields != null) for (Object f : fields) expected.add(((JSONObject) f).get("name").toString());
+        if (!header.equals(expected)) {
+            throw new IllegalArgumentException("Contract Violation: CSV header does not match the contract fields.");
+        }
+        return header;
     }
 
     private static JSONObject anonymisationRules(JSONObject metadata) {
@@ -746,29 +748,18 @@ public class TransferEngine implements ServletContextListener {
     }
 
     private byte[] processCsvGovernance(byte[] data, JSONObject schema, JSONObject metadata) throws Exception {
-        String csvStr = new String(data, StandardCharsets.UTF_8);
-        List<String> lines = Arrays.asList(csvStr.split("\\r?\\n"));
-        if (lines.isEmpty()) throw new IllegalArgumentException("Empty CSV payload.");
+        List<List<String>> rows = Csv.parse(new String(data, StandardCharsets.UTF_8));
+        List<String> headers = requireContractHeader(rows.get(0), schema);
+        JSONObject anonRules = anonymisationRules(metadata);
+        StringBuilder processedCsv = new StringBuilder(Csv.line(headers)).append("\n");
 
-        String[] headers = lines.get(0).split(",");
-        JSONArray fields = (JSONArray) schema.get("fields");
-        List<String> expectedHeaders = (List<String>) fields.stream().map(f -> ((JSONObject)f).get("name").toString()).collect(Collectors.toList());
-
-        if (headers.length != expectedHeaders.size()) throw new IllegalArgumentException("CSV Header mismatch.");
-
-        JSONObject governanceRules = (JSONObject) metadata.get("governance_rules");
-        JSONObject anonRules = governanceRules != null ? (JSONObject) governanceRules.get("pii_anonymization") : null;
-        StringBuilder processedCsv = new StringBuilder(lines.get(0)).append("\n");
-
-        for (int i = 1; i < lines.size(); i++) {
-            String[] values = lines.get(i).split(",");
-            String[] processedValues = new String[headers.length];
-            for (int j = 0; j < headers.length; j++) {
-                String val = (j < values.length) ? values[j] : "";
-                String rule = anonRules != null ? (String) anonRules.get(headers[j]) : "NONE";
-                processedValues[j] = (rule != null && !"NONE".equals(rule)) ? transformValue(val, rule) : val;
+        for (List<String> row : rows.subList(1, rows.size())) {
+            List<String> values = new ArrayList<>(row);
+            for (int j = 0; j < headers.size(); j++) {
+                String rule = anonRules != null ? (String) anonRules.get(headers.get(j)) : null;
+                if (rule != null && !"NONE".equals(rule)) values.set(j, transformValue(values.get(j), rule));
             }
-            processedCsv.append(String.join(",", processedValues)).append("\n");
+            processedCsv.append(Csv.line(values)).append("\n");
         }
         return processedCsv.toString().getBytes(StandardCharsets.UTF_8);
     }
