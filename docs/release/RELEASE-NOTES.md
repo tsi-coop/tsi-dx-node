@@ -73,6 +73,8 @@ Run on 30 December 2026 after `production` mode began requiring a client certifi
 
 Run on 30 December 2026 after CSV reading was fixed: unit tests (285, 0 failed, 1 skipped), with the CSV cases going through the node's send and receive checks. No two-node run was made with CSV.
 
+Run on 30 December 2026 on the code to be merged, on a copy with its own names and ports: the partner demos on demo nodes (`demo.py run` for all three use cases, `loopback_test.py`, and `join_test.py` for loan, bgv and cyber). All passed. No public tunnel was opened.
+
 ## 3. What is not covered
 
 Gate tests (1 of 87):
