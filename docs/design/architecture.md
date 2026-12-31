@@ -24,6 +24,25 @@ How TSI DX Node is built and why. This is the single design reference; how-to ma
 
 ## 1. Purpose and principles
 
+### The problem
+
+Two organisations exchange data. It usually moves through a shared platform, a bespoke API or a file drop. Afterwards nobody can say what was sent, to whom, under what agreement, and whether it was allowed.
+
+Plain HTTPS and JSON define a message format. They leave every participant to build its own signature checks, replay protection, personal-data guards and audit. DX Node provides these in one place. An organisation can put it in front of an existing system.
+
+### The node
+
+A node sits between an organisation's application and the network. It does the shared work:
+
+- It checks who a message is from, and that the sender is allowed to send it.
+- It validates the message against its contract and masks personal data before it leaves.
+- It signs what goes out and verifies what comes in.
+- It retries delivery, ignores duplicates and keeps an audit record.
+
+The application still makes every business decision. The node does not judge whether the data should be shared or how it is used.
+
+### Principles
+
 TSI DX Node is an open-source node for peer-to-peer, governed data exchange between independent organisations. Each organisation runs its own node. Nodes exchange data directly, with no central intermediary, under a data contract that both sides can inspect and that the node enforces.
 
 Principles the rest of the design follows:
@@ -43,7 +62,20 @@ Principles the rest of the design follows:
 
 The node is a protocol-neutral core and a protocol pack that adds the rules of one network. Packs are compiled into the image; a node chooses one with `TSI_DX_NODE_PROTOCOL` at first setup, stores it, and refuses to start if set to another (`db/10_protocol.sql`). The core asks the pack through one interface (`protocol/ProtocolPack`). Nothing the pack answers is consulted by the signature, registry or replay checks, so a pack cannot switch them off.
 
-| | `dpdp` (default) | `demo` |
+What the core does and what a pack adds:
+
+| | Core | Protocol pack |
+|---|---|---|
+| Trust | Signed registry, pinned signer, expiry, status on every call | Registry type, extra fields and their rules |
+| Who may call whom | Enforces the answer on contract, invitation, send and receive | Roles and the call policy |
+| Contracts | Receiver-authored schemas, masking, invitations | Which roles may create or accept them |
+| Messages | Signatures, replay protection, delivery, audit | Message shapes, extra checks and error codes |
+
+A node with no pack refuses every call from another node.
+
+The two built-in packs:
+
+| | `dpdp` | `demo` (default) |
 |---|---|---|
 | Roles | CM, DF, DP | `PARTNER` only |
 | Who may call whom | The role policy (§3.4) | Any listed, active partner |
@@ -393,6 +425,19 @@ On a profile contract the reply is an envelope like the request (§15.2) and car
 
 ## 8. Choosing a lane
 
+Every exchange runs under a contract, with the same signed-message transport, structural validation (L1), PII anonymisation (L2) and audit. The delivery lane differs.
+
+| | Async lane | Sync lane |
+|---|---|---|
+| Contract `interaction_type` | `async` | `sync` |
+| Pattern | Push a governed package, track it by transfer id | Request in, governed reply out, on one held connection |
+| Replay protection | Sequence number and message timestamp | Single-use nonce |
+| Evidence | Transfer log and forensic mirror on both nodes | Per-call sync audit log on both nodes |
+| Use for | Decisions that wait on a person, bulk data, receipts | A caller that needs an answer now |
+
+A sync service is answered by an internal responder, which the node forwards the call to. The node that hosts the service holds the responder's address; it is never sent to partners. See the [Synchronous Integration Guide](../guides/synchronous-integration-guide.md) and the [Asynchronous Integration Guide](../guides/asynchronous-integration-guide.md).
+
+
 | | Asynchronous | Synchronous |
 |---|---|---|
 | Caller waits | No: tracked by `transfer_id` | Yes: response in the same call |
@@ -508,6 +553,18 @@ Compliance rationale. L1 and L2 apply to request and response alike. So real-tim
 | JSON bytes | Governance parses and re-writes JSON, so key order and whitespace do not survive a hop. A signed artefact is a string value and passes unchanged; nothing may sign or hash the message's JSON text |
 | Webhook | At least once, signed, retried with backoff and marked Failed after 8 attempts; a hint only, the arrival is always held for `collect` |
 
+### Known limits 0.5
+
+- One node process per database. Nothing coordinates two processes on one database.
+- No streaming. A message is sent and received whole. An async package is held in memory while it is processed, which bounds its size.
+- Keys are plain PEM in the database until C13 (encryption at rest). Protect the database.
+- The registry source is a file. There is no refresh over HTTP yet.
+- No upgrade path. Use a new database. Migrations run only on a fresh volume, and moving a 0.4 node to 0.5 has not been tested.
+- Masking matches field names. A `pii` rule applies to every field of its name, personal or not.
+- Sync request and reply contents are kept in both nodes' databases with no retention limit. The retention purge covers async files only.
+
+In the DPDP pack, the extension packs are not built and nodes do not sign artefacts. The [release notes](../release/RELEASE-NOTES.md#3-what-is-not-covered) list the other gaps and what has not been tested.
+
 ### Planned work
 
 | Item | Why |
@@ -519,6 +576,9 @@ Compliance rationale. L1 and L2 apply to request and response alike. So real-tim
 | OpenAPI description of the Client API | None published |
 
 ## 14. Code map
+
+`core/` is the protocol-neutral node, `pack/dpdp/` the DPDP rules, `pack/demo/` the demo protocol, and `app/` assembles them into `target/tsi_dx_node.war`. Tests that need the pack are in `test/`; the core's own are in `core/test/`.
+
 
 Paths are relative to `core/src/org/tsicoop/dxnode/` unless a module is named.
 

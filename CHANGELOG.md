@@ -18,6 +18,8 @@ Demo and documentation changes only. No change to the node's code, wire format, 
 
 - The cyber assurance heartbeat may carry `AUDITED` as a source, and `failing_since`, `fix_due` and `note` on a control. Its contract in the one-machine demo is now named `Dashboard heartbeat`.
 - `demo.py` no longer needs Maven when `DX_IMAGE` is set.
+- The README leads with trying the demo. DPDP material is in `docs/guides/dpdp-guide.md`; settings, responder authentication, lanes, known limits and the source layout moved into the guides and the architecture document.
+- Feature descriptions in the README corrected (contracts, registry refresh, circuit breaker, trace and time budget, test mode). Sync payload retention added to the known limits.
 
 ## [0.5.0] - 2026-12-30
 

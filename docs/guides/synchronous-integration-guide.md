@@ -90,7 +90,16 @@ If it replies with another status, the caller gets `502`. If it is too slow, the
 
 ### Check the signature
 
-`create_contract` returns a responder secret, once. Your node signs every call with it, in `X-DX-Signature`. Verify it and answer `401` if it is wrong. The steps are under [Responder authentication](../../README.md#responder-authentication) in the README. Keep the responder reachable only from your node as well.
+`create_contract` returns a responder secret, once. Your node signs every call with it, in `X-DX-Signature`. Verify it and answer `401` if it is wrong. The steps are under [Responder authentication](#responder-authentication). Keep the responder reachable only from your node as well.
+
+### Responder authentication
+
+The receiving node calls a sync contract's `sync_responder_url`. So that anything else that can reach that URL is refused, the node signs every forwarded call with a per-contract shared secret.
+
+- The secret. The node generates it (32 random bytes, hex) and returns it once: in the `create_contract` reply, or, for a service from the profile, in the first `set_profile_responder` reply. It stays on the receiving node and is never sent to participants. `rotate_responder_secret` replaces it and returns the new one once. A responder still on the old secret refuses the calls, so update it at once.
+- The headers. Each call carries `X-DX-Contract-Id`, `X-DX-Timestamp` (milliseconds since the epoch) and `X-DX-Signature: v1=<hex>`. The signature is `HMAC-SHA256(secret, "v1\n" + contract_id + "\n" + timestamp + "\n" + hex(SHA-256(body)))` over the exact bytes of the request body. The call also carries `X-DX-Caller-Node-Id`, the verified partner that made it, and `X-DX-Trace-Id` and `X-DX-Deadline-Ms`. These three are not covered by the signature.
+- What the responder does. Recompute the signature and compare it in constant time. Check the contract id is the one it serves. Refuse with `401` if the signature is missing or wrong, or the timestamp is more than five minutes from its own clock. A captured call cannot be altered or reused for another contract. An exact replay inside the window is possible, so a responder that must prevent it should remember recent signatures.
+- Reference code. `test/mock_responder.py` (`/secure?secret=...`) and `examples/scripts/09-responder-auth.sh`. Network placement still applies as a second layer.
 
 ### Headers your node adds
 

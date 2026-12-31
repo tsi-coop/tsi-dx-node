@@ -26,10 +26,27 @@ Work down this list.
 Then control the network and the data:
 
 - Only partner nodes should reach your node's peer port.
-- Only your node should reach a responder. The responder should also check `X-DX-Signature`. See [Responder authentication](../../README.md#responder-authentication).
+- Only your node should reach a responder. The responder should also check `X-DX-Signature`. See [Responder authentication](synchronous-integration-guide.md#responder-authentication).
 - Protect the database and its backups. Node keys are stored there as plain PEM text.
 - In production, nothing between you and a partner may end TLS. Port `8443` serves node-to-node calls only, so it is safe to publish to partners. See [Mutual TLS](#mutual-tls-in-production).
 - Port `8080` is plain HTTP. Put your own TLS proxy in front of it for the console and the Client API.
+
+## All settings
+
+| Variable | Meaning |
+|---|---|
+| `TSI_DX_NODE_MODE` | Required. `test` or `production`. Must equal the registry snapshot's `environment`. |
+| `TSI_DX_NODE_PROTOCOL` | `demo` (default) or `dpdp`. Stored at first setup and cannot be changed; a node set to another refuses to start. |
+| `TSI_DX_NODE_PROTOCOL_VERSION` | Optional. The protocol's wire version; both protocols have `1.0` only. |
+| `TSI_DX_NODE_REGISTRY_FILE` | Path to the signed registry snapshot (JWS). |
+| `TSI_DX_NODE_REGISTRY_TRUST_ROOT` | Path to the JWKS file with the registry signer's public key. Only this key is trusted. |
+| `TSI_DX_NODE_PROFILE_DIR` | Directory holding the profile. |
+| `TSI_DX_NODE_REGISTRY_POLL_SECONDS` | How often to check whether a refresh is due. |
+| `TSI_DX_NODE_PEER_SCHEME` | `https` (default) or `http`. `http` is accepted only in test mode. |
+| `TSI_DX_NODE_BOOTSTRAP_TOKEN`, `TSI_DX_NODE_JWT_SECRET` | Set both before exposing a node. |
+| `TSI_DX_NODE_BRAND_NAME` | Optional display name for the console. |
+
+With the registry file, trust root and profile directory not all set, the node refuses every peer call. The [release notes](../release/RELEASE-NOTES.md) has the full list and the gate state.
 
 ## Mutual TLS in production
 
