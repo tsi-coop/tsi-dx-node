@@ -30,7 +30,7 @@ class Stack:
     state = STATE
 
     def __init__(self):
-        for tool in ("docker", "openssl", "mvn"):
+        for tool in ("docker", "openssl") + (() if "DX_IMAGE" in os.environ else ("mvn",)):
             if not shutil.which(tool):
                 raise DemoError("Required tool not found: " + tool)
         (STATE / "registry").mkdir(parents=True, exist_ok=True)   # made here so the bind mount is not root-owned

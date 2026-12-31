@@ -12,6 +12,7 @@ import argparse
 import json
 import sys
 
+from kit import board
 from kit.node import DemoError
 from kit.screens import serve
 from kit.stack import Stack
@@ -24,6 +25,8 @@ def log(text):
 
 def describe(result):
     """A step's result as lines of text."""
+    if "board" in result:
+        return board.lines(result["board"])
     if "refused" in result:
         return ["Refused: " + result["refused"]["reason"]]
     if result["action"] == "send":

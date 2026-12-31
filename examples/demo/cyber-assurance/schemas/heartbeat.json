@@ -16,9 +16,12 @@
         "properties": {
           "control_id": {"type": "string"},
           "result": {"type": "string", "enum": ["PASS", "PARTIAL", "FAIL", "NOT_APPLICABLE"]},
-          "source": {"type": "string", "enum": ["SELF_DECLARED", "TOOL_MEASURED"]},
+          "source": {"type": "string", "enum": ["SELF_DECLARED", "TOOL_MEASURED", "AUDITED"]},
           "observed_at": {"type": "string"},
-          "valid_until": {"type": "string"}
+          "valid_until": {"type": "string"},
+          "failing_since": {"type": "string"},
+          "fix_due": {"type": "string"},
+          "note": {"type": "string", "maxLength": 200}
         }
       }
     }

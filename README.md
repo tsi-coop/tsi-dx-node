@@ -79,11 +79,14 @@ The [partner demo](examples/demo/README.md) has three examples:
 
 | Demo | Who takes part |
 |---|---|
-| [Loan approvals](examples/demo/feeds/loan-approval/README.md) | A bank and its fintechs |
-| [Background verification](examples/demo/feeds/background-verification/README.md) | An employer and verifiers |
-| [Cyber assurance](examples/demo/feeds/cyber-assurance/README.md) | A vendor and its client banks |
+| [Loan approvals](examples/demo/loan-files/README.md) | A bank and its fintechs |
+| [Background verification](examples/demo/background-verification/README.md) | An employer and verifiers |
+| [Cyber assurance](examples/demo/cyber-assurance/README.md) | A vendor and its client banks |
 
 It is for demonstrations with synthetic data, not for real use.
+
+A general-purpose **common pack** is planned, to help you take a project that started on the demo pack live. It is not
+available yet.
 
 ## The DPDP pack
 

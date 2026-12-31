@@ -4,6 +4,21 @@ All notable changes to TSI DX Node are recorded here. The format follows [Keep a
 
 Releases before 0.2.1 were not formally versioned and are not itemised.
 
+## [0.5.1] - Unreleased
+
+Demo and documentation changes only. No change to the node's code, wire format, registry format, settings, APIs or database scripts.
+
+### Added
+
+- Cyber assurance demo: a dashboard for the receiving bank, worked out from a heartbeat of 27 controls. It shows what is failing, what is not checked and when no heartbeat has arrived.
+- A page for each demo: cyber assurance, loans and background verification. The guides under `examples/demo/feeds/` point to them.
+- How to add your own use case on the demo protocol. A general-purpose common pack is noted as planned; it is not available.
+
+### Changed
+
+- The cyber assurance heartbeat may carry `AUDITED` as a source, and `failing_since`, `fix_due` and `note` on a control. Its contract in the one-machine demo is now named `Dashboard heartbeat`.
+- `demo.py` no longer needs Maven when `DX_IMAGE` is set.
+
 ## [0.5.0] - 2026-12-30
 
 The node splits into a protocol-neutral core with DPDP and demo packs, gains a partner demo that runs between machines, and fixes the defects found in 0.4. The wire format, registry format, settings, APIs and database scripts are those of 0.4, apart from what is listed under Added, Changed and Fixed. Moving an existing 0.4 node to 0.5 has not been tested.

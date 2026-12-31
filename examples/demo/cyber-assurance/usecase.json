@@ -1,10 +1,11 @@
 {
   "order": 3,
   "title": "Cyber assurance",
-  "description": "A vendor reports its control results and incidents to a bank, and the bank asks where one control stands.",
+  "description": "A vendor sends its bank a heartbeat for 27 controls. The bank sees at a glance what is working and what is not.",
   "parties": {"bank": "a", "vendor": "b"},
   "party_names": {"bank": "Bank", "vendor": "Vendor"},
   "labels": {
+    "failing_since": "Failing since", "fix_due": "Fix due", "note": "Note",
     "reporting_period_start": "Period from", "reporting_period_end": "Period to", "next_due_at": "Next report due",
     "records": "Control results", "control_id": "Control", "result": "Result", "source": "How known",
     "observed_at": "Checked at", "valid_until": "Valid until", "incident_id": "Incident number",
@@ -12,7 +13,7 @@
     "personal_data_impacted": "Personal data affected", "containment_status": "Containment", "contact_phone": "Contact phone"
   },
   "contracts": [
-    {"id": "heartbeat", "name": "Posture heartbeat", "sender": "vendor", "receiver": "bank", "lane": "async",
+    {"id": "heartbeat", "name": "Dashboard heartbeat", "sender": "vendor", "receiver": "bank", "lane": "async",
      "schema": "schemas/heartbeat.json"},
     {"id": "incident", "name": "Incident signal", "sender": "vendor", "receiver": "bank", "lane": "async",
      "schema": "schemas/incident.json", "pii": {"contact_phone": "MASK"}},
@@ -20,13 +21,14 @@
      "schema": "schemas/control-request.json", "response_schema": "schemas/control-reply.json"}
   ],
   "steps": [
-    {"id": "heartbeat-1", "action": "send", "by": "vendor", "label": "Send the heartbeat for 24 December", "contract": "heartbeat", "data": "data/heartbeat-1.json", "note": "Each heartbeat says when the next one is due. Here the agreed interval is one day."},
-    {"id": "heartbeat-2", "action": "send", "by": "vendor", "label": "Send the heartbeat for 25 December", "contract": "heartbeat", "data": "data/heartbeat-2.json"},
-    {"id": "overdue", "action": "overdue", "by": "bank", "label": "Check for an overdue heartbeat", "received_in": ["heartbeat-1", "heartbeat-2"], "at": "reporting_period_end", "due": "next_due_at", "as_of": "2026-12-28T00:00:00Z", "outcomes": ["next one on time", "overdue"], "note": "No third heartbeat came. The bank's application notices; the node does not."},
+    {"id": "heartbeat-1", "action": "send", "by": "vendor", "label": "Send the 03:00 heartbeat", "contract": "heartbeat", "data": "data/heartbeat-1.json", "board": "controls.json", "expect": {"overall": "ALL WORKING", "failing": 0, "not_checked": 0, "working": 27}, "note": "All is well. A heartbeat is due every six hours."},
+    {"id": "heartbeat-2", "action": "send", "by": "vendor", "label": "A restore test fails: send a heartbeat at once", "contract": "heartbeat", "data": "data/heartbeat-2.json", "board": "controls.json", "expect": {"overall": "ATTENTION NEEDED", "failing": 1, "not_checked": 0, "working": 26}, "note": "The vendor does not wait for 09:00."},
+    {"id": "heartbeat-3", "action": "send", "by": "vendor", "label": "Send the 09:00 heartbeat", "contract": "heartbeat", "data": "data/heartbeat-3.json", "board": "controls.json", "expect": {"overall": "ATTENTION NEEDED", "failing": 1, "not_checked": 1, "working": 25}, "note": "The patch check has passed its time limit, so it no longer counts as OK."},
     {"id": "bad-heartbeat", "action": "send", "by": "vendor", "label": "Send a heartbeat with a result nobody agreed", "contract": "heartbeat", "data": "data/heartbeat-bad.json", "refused": "result"},
     {"id": "incident", "action": "send", "by": "vendor", "label": "Send an incident signal", "contract": "incident", "data": "data/incident.json", "note": "The contact phone is masked before it leaves the vendor."},
     {"id": "bad-incident", "action": "send", "by": "vendor", "label": "Send an incident signal without a severity", "contract": "incident", "data": "data/incident-bad.json", "refused": "severity"},
-    {"id": "ask-control", "action": "ask", "by": "bank", "label": "Ask whether backup restores are verified", "contract": "control", "data": "data/control-request.json", "reply": {"control_id": "backup.restore_verified", "result": "PASS"}},
-    {"id": "bad-control", "action": "ask", "by": "bank", "label": "Ask without naming a control", "contract": "control", "data": "data/control-request-bad.json", "refused": "control_id"}
+    {"id": "ask-control", "action": "ask", "by": "bank", "label": "Ask whether backup restores are verified", "contract": "control", "data": "data/control-request.json", "reply": {"control_id": "backup.restore_verified", "result": "FAIL"}},
+    {"id": "bad-control", "action": "ask", "by": "bank", "label": "Ask without naming a control", "contract": "control", "data": "data/control-request-bad.json", "refused": "control_id"},
+    {"id": "silence", "action": "board", "by": "bank", "label": "16:00: no heartbeat has arrived", "received_in": "heartbeat-3", "board": "controls.json", "as_of": "2027-01-12T16:00:00Z", "expect": {"overall": "NO HEARTBEAT", "failing": 1, "not_checked": 1, "working": 25}, "note": "It was due at 15:00. The bank's application notices; the node does not. Call the vendor."}
   ]
 }

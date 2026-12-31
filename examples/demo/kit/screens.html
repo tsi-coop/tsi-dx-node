@@ -6,10 +6,10 @@
 <title>Partner demo</title>
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --ink:#1c2430; --soft:#5d6878; --line:#dde2e9; --accent:#1f5fbf;
-          --ok:#1d7a45; --okbg:#e8f5ee; --bad:#b3261e; --badbg:#fdecea; --mark:#fff0c2; }
+          --ok:#1d7a45; --okbg:#e8f5ee; --bad:#b3261e; --badbg:#fdecea; --mark:#fff0c2; --warn:#855700; }
   @media (prefers-color-scheme: dark) {
     :root { --bg:#14171c; --card:#1d2229; --ink:#e7eaf0; --soft:#9aa5b5; --line:#2e3540; --accent:#7fb0ff;
-            --ok:#6fd39b; --okbg:#16301f; --bad:#ff9a92; --badbg:#3a1d1b; --mark:#54461a; } }
+            --ok:#6fd39b; --okbg:#16301f; --bad:#ff9a92; --badbg:#3a1d1b; --mark:#54461a; --warn:#f2c265; } }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,sans-serif; }
   header, main { max-width:1100px; margin:0 auto; padding:16px 20px; }
@@ -38,6 +38,18 @@
   tr.differs td { background:var(--mark); }
   details { margin-top:8px; font-size:13px; } pre { white-space:pre-wrap; word-break:break-word; margin:4px 0; }
   .foot { font-size:13px; margin-top:8px; }
+  .board { margin-top:12px; }
+  .overall { border:2px solid currentColor; border-radius:10px; padding:12px 16px; margin-bottom:8px; }
+  .overall strong { font-size:22px; display:block; }
+  .area { border-bottom:1px solid var(--line); margin:0; font-size:15px; }
+  .area summary { display:grid; grid-template-columns:1fr 70px 140px; gap:8px; padding:8px 0; cursor:pointer; }
+  .area table { margin:0 0 10px; table-layout:fixed; }
+  .area th:nth-child(1) { width:38%; } .area th:nth-child(2) { width:18%; } .area th:nth-child(3) { width:26%; }
+  .s-ok { color:var(--ok); } .s-failing, .s-no-heartbeat { color:var(--bad); }
+  .s-not-checked, .s-partial, .s-attention-needed { color:var(--warn); } .s-all-working { color:var(--ok); }
+  .s-not-applicable { color:var(--soft); }
+  .status { font-weight:700; }
+  .stale .area { opacity:.55; }
 </style>
 </head>
 <body>
@@ -169,6 +181,31 @@ function overdue(c, r) {
          [row.at, row.due, row.outcome].map(t => el("td", {}, value(c, t))))))));
 }
 
+const cls = s => "s-" + s.toLowerCase().replaceAll(" ", "-");
+
+// The receiver's dashboard. Areas that need attention are open; the rest open on a click.
+function dashboard(c, b) {
+  const silent = b.overall === "NO HEARTBEAT", n = b.counts;
+  const when = t => t ? value(c, t) : "never";
+  const rows = area => el("table", {},
+    el("tr", {}, ["Control", "Status", "Checked", "How we know"].map(t => el("th", {}, t))),
+    area.controls.map(x => [
+      el("tr", {}, el("td", {}, x.name), el("td", { class: "status " + cls(x.status) }, x.status),
+         el("td", {}, when(x.checked)), el("td", {}, x.how)),
+      (x.note || x.failing_since || x.fix_due) && el("tr", {}, el("td", { colspan: "4", class: "soft" },
+        x.failing_since && ["Failing since ", when(x.failing_since), ". "], x.note && x.note + " ",
+        x.fix_due && ["Fix due ", when(x.fix_due), "."]))]));
+  return el("div", { class: "board" + (silent ? " stale" : "") },
+    el("p", { class: "soft" }, `${b.vendor} · ${b.service} · sent `, when(b.sent), " · next due ", when(b.next_due)),
+    el("div", { class: "overall " + cls(b.overall), role: "status" }, el("strong", {}, b.overall),
+       silent ? ["Due ", when(b.next_due), ". Nothing received. The results below are the last known ones."]
+              : `${n.failing} failing · ${n.not_checked} not checked · ${n.partial ? n.partial + " partial · " : ""}${n.working} working`),
+    b.areas.map(area => el("details", { class: "area", open: area.status !== "OK" && !silent },
+      el("summary", {}, el("strong", {}, area.name), el("span", { class: "soft" }, `${area.ok} of ${area.total}`),
+         el("span", { class: "status " + cls(area.status) }, area.status)),
+      rows(area))));
+}
+
 function card(c, step, index) {
   const r = c.results[index], next = index === c.results.length;
   const tag = r && el("span", { class: "tag " + (r.refused ? "bad" : "ok") }, r.refused ? "Refused, as it should be" : "Done");
@@ -181,7 +218,7 @@ function card(c, step, index) {
        el("div", {}, el("p", { class: "soft" }, `Step ${index + 1} · ${who}`), el("h2", {}, step.label),
           step.note && el("p", { class: "soft" }, step.note)),
        tag || run),
-    r && (r.sent ? exchange(c, r) : r.action === "reconcile" ? reconcile(c, step, r)
+    r && (r.board ? dashboard(c, r.board) : r.sent ? exchange(c, r) : r.action === "reconcile" ? reconcile(c, step, r)
           : r.action === "overdue" ? overdue(c, r) : el("p", {}, r.note)));
 }
 

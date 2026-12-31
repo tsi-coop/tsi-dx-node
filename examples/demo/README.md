@@ -3,11 +3,13 @@
 Organisations exchange data directly, node to node, under agreed contracts. There is no central server holding the data:
 a signed registry only says who is taking part. All data here is synthetic.
 
-| Demo | Who takes part | What is exchanged |
-|---|---|---|
-| Loan approvals | A bank and its fintechs (on two machines); a bank and a lending partner (on one) | Loan applications and decisions; loan files and repayments |
-| Background verification | An employer and verifiers | Verification requests, results, "is it still current?" |
-| Cyber assurance | A vendor and its client banks | Control heartbeats, incidents, "where does this control stand?" |
+| Demo | What it shows |
+|---|---|
+| [Cyber assurance](cyber-assurance/README.md) | A bank sees at a glance which of a vendor's controls are working |
+| [Loans](loan-files/README.md) | Loan files, approvals and repayment reconciliation, with personal details masked |
+| [Background verification](background-verification/README.md) | An employer asks, a verifier answers, and "is it still current?" |
+
+To use the node for something else, see [your own use case](#your-own-use-case). This page covers what all the demos share.
 
 There are two ways to run them:
 
@@ -18,7 +20,8 @@ There are two ways to run them:
 
 ## What you need
 
-Docker with Compose, a JDK and Maven, `openssl`, `python3` (standard library only) and this repository. Every command
+Docker with Compose, `openssl`, `python3` (standard library only) and this repository. Building the node from the
+checkout also needs a JDK and Maven; setting `DX_IMAGE=tsicoop/tsi-dx-node:v0.5.0` uses the published image instead. Every command
 below runs from `examples/demo/`.
 
 ```bash
@@ -33,11 +36,11 @@ The first start builds the image `tsi-dx-node:demo` from your checkout, which ta
 The first machine runs its node and serves the registry. It invites each other organisation with a link; that machine
 joins with one command. The first machine needs Linux.
 
-| Demo | Command | First machine | Other machines | Guide |
-|---|---|---|---|---|
-| Loan approvals | `./loan.py` | `BANK-NODE` | `FINTECH-A`, `FINTECH-B`, ... | [loan](feeds/loan-approval/README.md) |
-| Background verification | `./bgv.py` | `EMPLOYER-NODE` | `VERIFIER-A`, ... | [bgv](feeds/background-verification/README.md) |
-| Cyber assurance | `./cyber.py` | `VENDOR-NODE` | `BANK-A`, `BANK-B`, ... | [cyber](feeds/cyber-assurance/README.md) |
+| Demo | Command | First machine | Other machines |
+|---|---|---|---|
+| Loan approvals | `./loan.py` | `BANK-NODE` | `FINTECH-A`, `FINTECH-B`, ... |
+| Background verification | `./bgv.py` | `EMPLOYER-NODE` | `VERIFIER-A`, ... |
+| Cyber assurance | `./cyber.py` | `VENDOR-NODE` | `BANK-A`, `BANK-B`, ... |
 
 Read [what partners need to know](tunnel/README.md#tell-partners-first) before inviting one: Cloudflare can read the
 traffic.
@@ -67,39 +70,7 @@ Wait for `Ready to exchange` on both machines. A new tunnel address can take a f
 
 ### Run
 
-Use a second terminal on each machine. IDs such as `BGV-4821` are printed by `send` and listed by `inbox`.
-
-#### Loan approvals
-
-```bash
-./loan.py send --amount 250000 --name "Asha"    # fintech
-./loan.py inbox                                  # bank: PAN and phone arrive masked
-./loan.py approve FINTECH-A-XXXXXX               # bank (--amount), or: reject ID --reason "income too low"
-./loan.py inbox                                  # fintech: the decision
-```
-
-#### Background verification
-
-```bash
-./bgv.py send --name "Asha"      # employer
-./bgv.py inbox                   # verifier: the ID number arrives masked
-./bgv.py verify BGV-4821         # verifier, or: discrepancy ID, unable ID (--reason)
-./bgv.py inbox                   # employer: the result
-./bgv.py ask BGV-4821            # employer: still current? answered while you wait
-./bgv.py withdraw BGV-4821       # verifier
-./bgv.py ask BGV-4821            # employer: now "NOT current"
-```
-
-#### Cyber assurance
-
-```bash
-./cyber.py heartbeat --due 2                 # vendor: all controls, to every bank; the next within 2 minutes
-./cyber.py inbox                             # bank: "on time"
-./cyber.py incident --severity critical      # vendor: --to BANK-A tells that bank only
-./cyber.py control encryption.at_rest fail   # vendor: its own record; nothing is sent
-./cyber.py ask encryption.at_rest            # bank: FAIL, answered by the vendor's node
-./cyber.py inbox                             # bank, 2 minutes later: "OVERDUE", and the incident
-```
+The commands for each demo are on its page.
 
 ### Pause, resume and tear down
 
@@ -164,12 +135,6 @@ These nodes (`DEMO-NODE-A` and `DEMO-NODE-B`) are separate from those used betwe
 console ports 28082 and 28083 (`DX_DEMO_PORT_A`, `DX_DEMO_PORT_B`), screens on 28090 (`DX_DEMO_PORT_SCREENS`), data in
 `.state/`.
 
-| Use case | Between |
-|---|---|
-| [`loan-files`](loan-files/README.md) | Bank and lending partner |
-| [`background-verification`](background-verification/README.md) | Employer and verifier |
-| [`cyber-assurance`](cyber-assurance/README.md) | Bank and vendor |
-
 ### The screens
 
 The screens use the same folders and code as the command line. Steps run in order; "Start this use case again" goes back
@@ -202,7 +167,32 @@ in the record, inside lists and objects too.
 
 A node set up with an earlier version of the demo cannot be carried over: run `reset` on every machine first.
 
-## Adding a use case
+## Your own use case
+
+**You do not need to write a pack to try your idea.** On the demo pack, an exchange is a JSON Schema and a few files:
+
+1. Copy `background-verification/` to a new folder, `<name>/`.
+2. Edit the schemas and sample data to match your records.
+3. Edit `usecase.json`: give it a new `title` (contracts are told apart by it), then set who the two parties are, the contracts and the steps. Edit `responses.json` if a party asks
+   questions that are answered at once.
+4. Run `./demo.py run <name>`, then `./demo.py screens`.
+5. Write a `README.md` with the same headings as the other demo pages.
+
+**Going live.** A general-purpose **common pack** is planned, to help you take your project live with the same JSON
+Schemas and no Java. It is not available yet.
+
+**Today, real data needs more.** The demo pack is for synthetic data only. The DPDP pack is for its own protocol. For real
+use in any other network you need your own [protocol pack](../../docs/design/architecture.md): a Java class that
+implements `ProtocolPack` (start from `pack/demo`), with its own registry type, added to `app/` and built into your
+own image. You also need a registry operator, and production mode, which turns on mutual TLS.
+
+| You want to | Do you need a pack? |
+|---|---|
+| Show or test an exchange with made-up data | No |
+| Exchange real data with partners | Yes, until the common pack is available |
+| Add roles, rules on who may call whom, or extra message checks | Yes |
+
+### Use case reference
 
 This covers the one-machine demo. A demo between machines also needs a folder under `feeds/` and a command module in
 `kit/` (see `kit/feed.py`).
@@ -226,6 +216,7 @@ and be called by it), `contracts` and `steps`. Schemas describe the business rec
 | `ask` | `contract`, `data`, `reply` or `refused` | The answer contains the fields in `reply` |
 | `reconcile` | `received_in`, `list`, `mine`, `key`, `compare`, `mismatches` | Exactly those mismatches are found |
 | `overdue` | `received_in` (steps, oldest first), `at`, `due`, `as_of`, `outcomes` | Each record's successor is judged as expected against its `due` time |
+| `board` | `received_in`, `board` (control list file), `as_of`, `expect` | The receiver's dashboard at that time shows the expected status and counts. A `send` step may carry `board` and `expect` too |
 | `suspend`, `reinstate` | `party` (for `suspend`) | Both nodes load the new registry |
 
 A step's optional `note` is shown under it on the screens. Every step needs `id` and `label`; `send` and `ask` also name the acting party in `by`. `refused` is text the refusal

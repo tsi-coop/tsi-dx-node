@@ -5,6 +5,7 @@ import json
 import re
 import uuid
 
+from . import board
 from .node import DemoError, message, wait_until
 from .stack import DEMO_DIR
 
@@ -221,6 +222,8 @@ class UseCase:
         if arrived != expected:
             raise DemoError("What arrived is not what was expected.\n  expected %s\n  arrived  %s" % (expected, arrived))
         self.arrived[step["id"]] = arrived
+        if "board" in step:
+            result["board"] = self._board(step, arrived, arrived["reporting_period_end"])
         return {**result, "arrived": arrived, "anonymised": sorted(set(c.get("pii", {})) & set(record))}
 
     def _step_ask(self, step):
@@ -295,6 +298,21 @@ class UseCase:
         if outcomes != step["outcomes"]:
             raise DemoError("Found %s, expected %s" % (outcomes, step["outcomes"]))
         return {"as_of": step["as_of"], "at_field": step["at"], "due_field": step["due"], "rows": rows}
+
+    def _board(self, step, heartbeat, as_of):
+        """The receiver's dashboard for one heartbeat, checked against what the step expects."""
+        made = board.build(self.load(step["board"]), heartbeat, as_of)
+        got = {"overall": made["overall"], **made["counts"]}
+        wrong = {k: got[k] for k, v in step.get("expect", {}).items() if got[k] != v}
+        if wrong:
+            raise DemoError("The dashboard shows %s, expected %s" % (wrong, step["expect"]))
+        return made
+
+    def _step_board(self, step):
+        """The dashboard again at a later time, from the last heartbeat that arrived."""
+        if step["received_in"] not in self.arrived:
+            raise DemoError("Run the step '%s' first" % step["received_in"])
+        return {"board": self._board(step, self.arrived[step["received_in"]], step["as_of"])}
 
     def _step_suspend(self, step):
         node = self.parties[step["party"]]

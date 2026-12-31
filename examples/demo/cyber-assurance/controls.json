@@ -1,0 +1,149 @@
+{
+  "vendor": "Example SaaS Co",
+  "service": "Onboarding and eSign",
+  "areas": [
+    {
+      "name": "Access control",
+      "controls": [
+        {
+          "id": "access.business_need",
+          "name": "Access only on business need"
+        },
+        {
+          "id": "access.privileged_review",
+          "name": "Privileged user activity reviewed"
+        },
+        {
+          "id": "access.mfa_enforced",
+          "name": "MFA for privileged users"
+        },
+        {
+          "id": "access.mfa_remote",
+          "name": "MFA for remote access"
+        },
+        {
+          "id": "access.exit_staff",
+          "name": "Exit staff access removed"
+        }
+      ]
+    },
+    {
+      "name": "Data protection",
+      "controls": [
+        {
+          "id": "encryption.in_transit",
+          "name": "Strong encryption in transit"
+        },
+        {
+          "id": "encryption.at_rest",
+          "name": "Stored files are encrypted"
+        },
+        {
+          "id": "data.in_india",
+          "name": "Data stays in India"
+        }
+      ]
+    },
+    {
+      "name": "Patch and change",
+      "controls": [
+        {
+          "id": "change.approved",
+          "name": "Changes approved before release"
+        },
+        {
+          "id": "patch.critical",
+          "name": "Critical patches applied"
+        },
+        {
+          "id": "software.supported",
+          "name": "No unsupported software"
+        },
+        {
+          "id": "software.no_known_flaws",
+          "name": "Application free of known flaws"
+        }
+      ]
+    },
+    {
+      "name": "Security testing",
+      "controls": [
+        {
+          "id": "testing.va",
+          "name": "VA done in last 6 months"
+        },
+        {
+          "id": "testing.pt",
+          "name": "PT done in last 12 months"
+        },
+        {
+          "id": "testing.findings",
+          "name": "Findings fixed on time"
+        }
+      ]
+    },
+    {
+      "name": "Logs and monitoring",
+      "controls": [
+        {
+          "id": "logs.audit_on",
+          "name": "Audit logging switched on"
+        },
+        {
+          "id": "logs.monitored",
+          "name": "Logs monitored for attacks"
+        },
+        {
+          "id": "logs.soc",
+          "name": "Security operations centre active"
+        }
+      ]
+    },
+    {
+      "name": "Backup and recovery",
+      "controls": [
+        {
+          "id": "backup.completed",
+          "name": "Backups completed"
+        },
+        {
+          "id": "backup.restore_verified",
+          "name": "Backup restore verified"
+        },
+        {
+          "id": "dr.drill",
+          "name": "DR drill in last 6 months"
+        },
+        {
+          "id": "dr.switchover",
+          "name": "DR switchover for a full day"
+        },
+        {
+          "id": "dr.patch_parity",
+          "name": "DR patches match main site"
+        }
+      ]
+    },
+    {
+      "name": "Incidents and assurance",
+      "controls": [
+        {
+          "id": "incident.plan",
+          "name": "Incident response plan current"
+        },
+        {
+          "id": "incident.none_open",
+          "name": "No open cyber incident"
+        },
+        {
+          "id": "audit.is_observations",
+          "name": "IS audit observations closed"
+        },
+        {
+          "id": "vendor.sub_vendor_risk",
+          "name": "Sub-vendor risk assessed"
+        }
+      ]
+    }
+  ]
+}
