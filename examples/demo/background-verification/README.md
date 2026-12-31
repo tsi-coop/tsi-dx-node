@@ -18,7 +18,7 @@ DX_IMAGE=tsicoop/tsi-dx-node:v0.5.0 ./demo.py run background-verification    # i
 DX_IMAGE=tsicoop/tsi-dx-node:v0.5.0 ./demo.py screens      # in a browser
 ```
 
-## What you will see
+You will see:
 
 1. The employer sends a verification request. The verifier receives only the last four characters of the ID number.
 2. The verifier returns the result.
@@ -39,8 +39,6 @@ machine and `VERIFIER-A` for the other. Then run, in a second terminal on each m
 | 5 | Employer | `./bgv.py ask BGV-4821` asks if the result still stands |
 | 6 | Verifier | `./bgv.py withdraw BGV-4821` |
 | 7 | Employer | `./bgv.py ask BGV-4821` now says it is not current |
-
-## Limits
 
 This is a demo with made-up data, not for real use. The nodes run in test mode, so **mutual TLS is off**; production
 mode turns it on. A real verifier would need

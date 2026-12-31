@@ -21,7 +21,7 @@ instead, leave out `DX_IMAGE`; that also needs a JDK and Maven.
 
 `./demo.py down` stops the nodes and keeps their data. `./demo.py reset` deletes it.
 
-## What you will see
+The dashboard changes like this:
 
 | Time | What happens | Dashboard |
 |---|---|---|
@@ -43,16 +43,14 @@ shows badly formed messages being refused. All times are UTC, fixed in the sampl
 
 `./demo.py run cyber-assurance` does the same in the terminal.
 
-## How the dashboard is worked out
-
-The bank's side does this ([`kit/board.py`](../kit/board.py)), not the node.
+The dashboard is worked out on the bank's side ([`kit/board.py`](../kit/board.py)), not by the node:
 
 - A failing control shows as FAILING.
 - A control past its `valid_until`, or left out of the heartbeat, shows as NOT CHECKED, never as OK.
 - The worst result in an area is the area's status.
 - Once `next_due_at` has passed with nothing newer, the dashboard shows NO HEARTBEAT.
 
-## Make it yours
+To make it your own, change these files:
 
 - [`controls.json`](controls.json): the areas and the 27 controls, chosen with RBI's NBFC Directions of 31 July 2026
   (Chapter V, Middle Layer) in mind. The mapping is this demo's reading, not an official checklist.
@@ -74,8 +72,6 @@ machine and `BANK-A` for the other. Then run, in a second terminal on each machi
 | 4 | Vendor | `./cyber.py control encryption.at_rest fail` changes the vendor's own record |
 | 5 | Bank | `./cyber.py ask encryption.at_rest` gets `FAIL` |
 | 6 | Bank | After 2 minutes with no new heartbeat, `./cyber.py inbox` shows "OVERDUE" |
-
-## Limits
 
 This is a demo, not for real use. The nodes run in test mode, so **mutual TLS is off**; production mode turns it on.
 A signed heartbeat shows who sent it, not that it is true.

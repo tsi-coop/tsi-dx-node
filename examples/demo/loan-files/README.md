@@ -21,7 +21,7 @@ DX_IMAGE=tsicoop/tsi-dx-node:v0.5.0 ./demo.py run loan-files    # in the termina
 DX_IMAGE=tsicoop/tsi-dx-node:v0.5.0 ./demo.py screens      # in a browser
 ```
 
-## What you will see
+You will see:
 
 1. The partner sends loan files. The bank holds only the last four characters of the PAN and phone.
 2. The bank sends the repayments it received. The partner compares them with its own collections and finds one amount
@@ -43,8 +43,6 @@ machine and `FINTECH-A` for the other. Then run, in a second terminal on each ma
 | 2 | Bank | `./loan.py inbox` shows the application and its ID, with PAN and phone masked |
 | 3 | Bank | `./loan.py approve FINTECH-A-XXXXXX` (`--amount`), or `reject ID --reason "income too low"` |
 | 4 | Fintech | `./loan.py inbox` shows the decision |
-
-## Limits
 
 This is a demo with made-up data, not for real use. The nodes run in test mode, so **mutual TLS is off**; production
 mode turns it on. The demo does not make or check a credit decision.
