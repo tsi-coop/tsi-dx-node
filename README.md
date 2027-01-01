@@ -1,12 +1,21 @@
 # TSI DX Node
 
-An open-source node that lets organisations exchange data directly, under agreed contracts.
+TSI DX Node is open-source software that lets organisations exchange data directly, under agreed contracts.
 
-Each organisation runs its own node. No central server holds the data: a signed registry only says who is taking part.
+Today, organisations often share data through a common platform, a custom API or file uploads. Later, it is hard to show
+what was sent, who received it and whether it was allowed.
 
-Data between two organisations usually moves through a shared platform, a bespoke API or a file drop. Afterwards nobody
-can say what was sent, to whom, under what agreement, and whether it was allowed. A node sits between your application
-and the network and does that work for you. You keep your existing platforms.
+With DX Node, each organisation runs its own node. Your application hands the data to your node. Your node checks it
+against the contract, sends it straight to the other node and keeps a record. You keep your existing systems.
+
+No central server holds the data. A list called the registry says who is in the network. There are two ways to use it:
+
+- **Start your own network.** You maintain the registry and invite your partners.
+- **Join a network.** A trusted party or an association maintains the registry. You join and become part of a
+  decentralised network.
+
+We are currently pilot testing in demo mode, with made-up data only. We will soon enable live mode, with mutual TLS
+(mTLS) connections between nodes.
 
 ## Try it
 
@@ -16,13 +25,16 @@ they send records to each other directly. You need Linux, Docker with Compose, `
 ```bash
 git clone https://github.com/tsi-coop/tsi-dx-node.git
 cd tsi-dx-node/examples/demo
-DX_IMAGE=tsicoop/tsi-dx-node:v0.5.0 ./demo.py screens
+docker pull tsicoop/tsi-dx-node:latest
+DX_IMAGE=tsicoop/tsi-dx-node:latest ./demo.py screens
 ```
 
 Open the address it prints, choose a demo and run its steps one at a time. Each step shows what one side sent and what
 the other received. Here a lending partner sends a loan file to a bank:
 
 ![What the lending partner sent beside what the bank received, with PAN and phone masked](examples/demo/images/exchange.png)
+
+**Looking inside a node.** On the screens, the "Consoles" line under each demo has a link to each party's node. Click "Show sign-in" on the same line for the email and password. Both nodes use the same sign-in. It is generated on your machine, so it is not published anywhere.
 
 The demos also show:
 

@@ -14,9 +14,12 @@ Employer  --request (ID number masked)-->  Verifier
 You need Linux, Docker with Compose, `openssl` and `python3`. From `examples/demo/`:
 
 ```bash
-DX_IMAGE=tsicoop/tsi-dx-node:v0.5.0 ./demo.py run background-verification    # in the terminal
-DX_IMAGE=tsicoop/tsi-dx-node:v0.5.0 ./demo.py screens      # in a browser
+docker pull tsicoop/tsi-dx-node:latest
+DX_IMAGE=tsicoop/tsi-dx-node:latest ./demo.py run background-verification    # in the terminal
+DX_IMAGE=tsicoop/tsi-dx-node:latest ./demo.py screens      # in a browser
 ```
+
+To look inside either node, use the links on the "Consoles" line of the screens. Click "Show sign-in" on the same line for the email and password.
 
 You will see:
 

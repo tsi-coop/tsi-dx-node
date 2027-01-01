@@ -21,7 +21,7 @@ There are two ways to run them:
 ## What you need
 
 Docker with Compose, `openssl`, `python3` (standard library only) and this repository. Building the node from the
-checkout also needs a JDK and Maven; setting `DX_IMAGE=tsicoop/tsi-dx-node:v0.5.0` uses the published image instead. Every command
+checkout also needs a JDK and Maven; setting `DX_IMAGE=tsicoop/tsi-dx-node:latest` uses the published image instead (run `docker pull` first to get the newest one). Every command
 below runs from `examples/demo/`.
 
 ```bash
@@ -136,6 +136,8 @@ console ports 28082 and 28083 (`DX_DEMO_PORT_A`, `DX_DEMO_PORT_B`), screens on 2
 `.state/`.
 
 ### The screens
+
+**Looking inside a node.** On the screens, the "Consoles" line under each demo has a link to each party's node. Click "Show sign-in" on the same line for the email and password. Both nodes use the same sign-in. It is generated on your machine, so it is not published anywhere.
 
 The screens use the same folders and code as the command line. Steps run in order; "Start this use case again" goes back
 to the first. They hold the nodes' credentials, so they listen on this machine only and need the key in the printed

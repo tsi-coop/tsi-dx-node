@@ -13,11 +13,14 @@ Vendor's system  --heartbeat every 6 hours, and at once on a failure-->  Bank's 
 You need Linux, Docker with Compose, `openssl` and `python3`. From `examples/demo/`:
 
 ```bash
-DX_IMAGE=tsicoop/tsi-dx-node:v0.5.0 ./demo.py screens
+docker pull tsicoop/tsi-dx-node:latest
+DX_IMAGE=tsicoop/tsi-dx-node:latest ./demo.py screens
 ```
 
 Open the address it prints, choose **Cyber assurance** and run the steps in order. To build the node from this checkout
 instead, leave out `DX_IMAGE`; that also needs a JDK and Maven.
+
+**Looking inside a node.** On the screens, the "Consoles" line under each demo has a link to each party's node. Click "Show sign-in" on the same line for the email and password. Both nodes use the same sign-in. It is generated on your machine, so it is not published anywhere.
 
 `./demo.py down` stops the nodes and keeps their data. `./demo.py reset` deletes it.
 
