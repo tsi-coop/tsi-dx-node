@@ -4,7 +4,7 @@ All notable changes to TSI DX Node are recorded here. The format follows [Keep a
 
 Releases before 0.2.1 were not formally versioned and are not itemised.
 
-## [0.5.1] - Unreleased
+## [0.5.1] - 2027-01-01
 
 Demo and documentation changes only. No change to the node's code, wire format, registry format, settings, APIs or database scripts.
 
