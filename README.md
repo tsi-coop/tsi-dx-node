@@ -30,9 +30,9 @@ DX_IMAGE=tsicoop/tsi-dx-node:latest ./demo.py screens
 ```
 
 Open the address it prints, choose a demo and run its steps one at a time. Each step shows what one side sent and what
-the other received. Here a lending partner sends a loan file to a bank:
-
-![What the lending partner sent beside what the bank received, with PAN and phone masked](examples/demo/images/exchange.png)
+the other received. Here a lending partner sends a loan file to a bank.
+The lending partner sends the full PAN and phone number. The bank receives only the last four characters of each.
+[See the screenshot](examples/demo/images/exchange.png).
 
 **Looking inside a node.** On the screens, the "Consoles" line under each demo has a link to each party's node. Click "Show sign-in" on the same line for the email and password. Both nodes use the same sign-in. It is generated on your machine, so it is not published anywhere.
 
